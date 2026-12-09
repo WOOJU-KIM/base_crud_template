@@ -609,11 +609,11 @@ export function MasterDataCrudTemplate<
                     }}
                   >
                     <Text type="supporting" color="secondary">
-                      전체 등록 데이터
+                      전체
                     </Text>
                     <Badge
                       variant="neutral"
-                      label={`총 ${items.length.toLocaleString()}건`}
+                      label={`${items.length.toLocaleString()}건`}
                     />
                   </HStack>
                 </VStack>
@@ -684,16 +684,15 @@ export function MasterDataCrudTemplate<
                 <HStack gap={2} vAlign="center">
                   {config.createDefaultItem && (
                     <Button
-                      label="+1,000건 대량 샘플 생성"
+                      label="+1,000 샘플"
                       size="sm"
                       variant="secondary"
                       icon={<Sparkles size={14} />}
-                      tooltip="수천 개 말단 요소 가상화 렌더링 성능 테스트를 위해 현재 노드에 1,000건을 즉시 추가합니다"
                       onClick={handleGenerateBulkMockItems}
                     />
                   )}
                   <Button
-                    label="+ 신규 항목 등록"
+                    label="신규 등록"
                     size="md"
                     variant="primary"
                     icon={<Plus size={16} />}
@@ -745,13 +744,12 @@ export function MasterDataCrudTemplate<
 
                 <HStack gap={3} vAlign="center">
                   <Switch
-                    label="하위 노드 항목 모두 포함"
+                    label="하위 포함"
                     size="sm"
                     value={includeSubtree}
                     onChange={setIncludeSubtree}
                   />
                   <Text type="supporting" color="secondary">
-                    조회 결과{' '}
                     <strong>{visibleItems.length.toLocaleString()}</strong>건
                   </Text>
                 </HStack>

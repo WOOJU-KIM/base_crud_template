@@ -418,21 +418,13 @@ export function FlatTableCrudTemplate<
             <VStack gap={3} style={{ height: '100%', minHeight: 0 }}>
               {/* 1. 상단 헤더: DB 테이블 타이틀 + KPI 요약 배지 + 우측 주요 액션 버튼 */}
               <HStack gap={3} vAlign="center" hAlign="between">
-                <VStack gap={1}>
-                  <HStack gap={2} vAlign="center">
-                    <Database size={18} />
-                    <Heading level={2}>{config.title}</Heading>
-                    {config.dbTableName && (
-                      <Badge variant="neutral" label={`DB: ${config.dbTableName}`} />
-                    )}
-                    <Badge variant="blue" label="단일 테이블(Flat Table) CRUD" />
-                  </HStack>
-                  {config.subtitle && (
-                    <Text type="supporting" color="secondary">
-                      {config.subtitle}
-                    </Text>
+                <HStack gap={2} vAlign="center">
+                  <Database size={18} />
+                  <Heading level={2}>{config.title}</Heading>
+                  {config.dbTableName && (
+                    <Badge variant="neutral" label={config.dbTableName} />
                   )}
-                </VStack>
+                </HStack>
 
                 {/* 우측 액션 툴바 */}
                 <HStack gap={2} vAlign="center">
@@ -443,7 +435,7 @@ export function FlatTableCrudTemplate<
                         <Badge
                           key={m.label}
                           variant={m.badgeVariant ?? 'neutral'}
-                          label={`${m.label}: ${m.computeValue(
+                          label={`${m.label} ${m.computeValue(
                             items,
                             filteredAndSortedItems
                           )}`}
@@ -454,7 +446,7 @@ export function FlatTableCrudTemplate<
 
                   {config.createDefaultItem && (
                     <Button
-                      label="+500건 샘플 추가"
+                      label="+500 샘플"
                       size="sm"
                       variant="secondary"
                       icon={<Sparkles size={14} />}
@@ -462,14 +454,14 @@ export function FlatTableCrudTemplate<
                     />
                   )}
                   <Button
-                    label="CSV 다운로드"
+                    label="CSV"
                     size="sm"
                     variant="secondary"
                     icon={<Download size={14} />}
                     onClick={handleExportCsv}
                   />
                   <Button
-                    label="+ 신규 레코드 등록"
+                    label="신규 등록"
                     size="md"
                     variant="primary"
                     icon={<Plus size={16} />}
@@ -572,20 +564,19 @@ export function FlatTableCrudTemplate<
                     >
                       <SegmentedControlItem
                         value="pagination"
-                        label="페이지 분할"
+                        label="페이지"
                       />
                       <SegmentedControlItem
                         value="virtual"
-                        label="가상화 연속 스크롤"
+                        label="연속 스크롤"
                       />
                     </SegmentedControl>
 
                     <Text type="supporting" color="secondary">
-                      조회{' '}
                       <strong>
                         {filteredAndSortedItems.length.toLocaleString()}
                       </strong>{' '}
-                      / 전체 {items.length.toLocaleString()}건
+                      / {items.length.toLocaleString()}건
                     </Text>
                   </HStack>
                 </HStack>

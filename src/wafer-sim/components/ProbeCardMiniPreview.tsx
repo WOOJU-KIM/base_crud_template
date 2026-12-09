@@ -17,7 +17,6 @@ export interface ProbeCardMiniPreviewProps {
  */
 export function ProbeCardMiniPreview({
   probeCard,
-  minParaInWafer,
   maxHeight = 190,
 }: ProbeCardMiniPreviewProps) {
   const cols = Math.max(1, probeCard.width);
@@ -38,16 +37,15 @@ export function ProbeCardMiniPreview({
 
   return (
     <VStack gap={2}>
-      <HStack gap={1.5} vAlign="center" hAlign="between" style={{ flexWrap: 'wrap' }}>
+      <HStack gap={1.5} vAlign="center" hAlign="between">
         <HStack gap={1} vAlign="center">
-          <Badge
-            variant={probeCard.source === 'CUSTOM_USER' ? 'purple' : 'blue'}
-            label={probeCard.source === 'CUSTOM_USER' ? '사용자 직접 제작' : '외부 DB 로드'}
-          />
-          <Badge variant="teal" label={`${para} Para (DUT 1~${para})`} />
+          <Badge variant="teal" label={`${para} Para`} />
+          {probeCard.source === 'CUSTOM_USER' && (
+            <Badge variant="purple" label="커스텀" />
+          )}
         </HStack>
         <Text type="supporting" color="secondary">
-          크기: {cols} × {rows} Pitch
+          {cols} × {rows}
         </Text>
       </HStack>
 
@@ -89,14 +87,6 @@ export function ProbeCardMiniPreview({
           )}
         </div>
       </div>
-
-      {minParaInWafer !== undefined && (
-        <Text type="supporting" color="secondary">
-          • 내부 안착 조건: 총 <strong>{para}개 DUT</strong> 중 최소{' '}
-          <strong>{Math.min(para, minParaInWafer)}개 이상</strong> 웨이퍼 내부 진입 필수
-          (최대 {Math.max(0, para - minParaInWafer)}개까지만 외곽 이탈 허용)
-        </Text>
-      )}
     </VStack>
   );
 }

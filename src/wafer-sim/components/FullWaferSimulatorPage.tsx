@@ -223,45 +223,42 @@ export function FullWaferSimulatorPage({
           <LayoutPanel width={380} padding={0}>
             <div className="ws-sidebar-scroll">
               <VStack gap={3}>
-                {/* 1. 외부 DB Wafer 선택 */}
+                {/* 1. Wafer 선택 */}
                 <Card padding={3}>
                   <VStack gap={2}>
                     <HStack gap={1.5} vAlign="center" hAlign="between">
                       <HStack gap={1.5} vAlign="center">
                         <Database size={15} />
-                        <Heading level={4}>1. 외부 DB Wafer 로드</Heading>
+                        <Heading level={4}>1. Wafer</Heading>
                       </HStack>
-                      <Badge variant="neutral" label="TB_WAFER_MAP_MST" />
+                      <Badge
+                        variant="teal"
+                        label={`${wafer.netDieCount.toLocaleString()} Dies`}
+                      />
                     </HStack>
 
                     <Selector
-                      label="대상 Wafer 선택 (넷다이 1만·1.5만·2만 포함)"
+                      label="Wafer 선택"
+                      isLabelHidden
                       options={waferOptions}
                       value={selectedWaferId}
                       onChange={handleWaferChange}
                       width="100%"
                     />
 
-                    <HStack gap={1.5} style={{ flexWrap: 'wrap' }}>
-                      <Badge
-                        variant="teal"
-                        label={`Net Dies: ${wafer.netDieCount.toLocaleString()}개`}
-                      />
-                      <Badge
-                        variant="neutral"
-                        label={`Ø${wafer.diameterMm}mm · Pitch ${wafer.dieSizeXMm}×${wafer.dieSizeYMm}mm`}
-                      />
-                    </HStack>
+                    <Text type="supporting" color="secondary">
+                      Ø{wafer.diameterMm}mm · Pitch {wafer.dieSizeXMm}×{wafer.dieSizeYMm}mm
+                    </Text>
                   </VStack>
                 </Card>
 
-                {/* 2. 외부 DB / 직접 제작 Probe Card + DUT 순서 표시 */}
+                {/* 2. Probe Card */}
                 <Card padding={3}>
                   <VStack gap={2}>
                     <HStack gap={1.5} vAlign="center" hAlign="between">
                       <HStack gap={1.5} vAlign="center">
                         <Cpu size={15} />
-                        <Heading level={4}>2. Probe Card & DUT 구조</Heading>
+                        <Heading level={4}>2. Probe Card</Heading>
                       </HStack>
                       <Button
                         size="sm"
@@ -273,7 +270,8 @@ export function FullWaferSimulatorPage({
                     </HStack>
 
                     <Selector
-                      label="프로브카드 선택 (DB 로드 및 커스텀)"
+                      label="프로브카드 선택"
+                      isLabelHidden
                       options={probeCardOptions}
                       value={activeProbeCard.id}
                       onChange={handleProbeCardChange}
@@ -287,21 +285,18 @@ export function FullWaferSimulatorPage({
                   </VStack>
                 </Card>
 
-                {/* 3. ILP / MIP 제약조건 및 정렬 설정 */}
+                {/* 3. 최적화 조건 */}
                 <Card padding={3}>
-                  <VStack gap={3}>
-                    <HStack gap={1.5} vAlign="center" hAlign="between">
-                      <HStack gap={1.5} vAlign="center">
-                        <Sparkles size={15} />
-                        <Heading level={4}>3. 최적화 제약조건 (ILP/MIP)</Heading>
-                      </HStack>
-                      <Badge variant="blue" label="외부이탈 억제" />
+                  <VStack gap={2}>
+                    <HStack gap={1.5} vAlign="center">
+                      <Sparkles size={15} />
+                      <Heading level={4}>3. 최적화 조건</Heading>
                     </HStack>
 
-                    {/* 제약 A: 최소 n개의 Para는 Wafer 내부 안착 필수 */}
+                    {/* 제약 A: 최소 내부 진입 Para */}
                     <VStack gap={1.5}>
                       <NumberInput
-                        label={`웨이퍼 내부 최소 진입 Para 수 (1 ~ ${para})`}
+                        label="최소 내부 진입 Para"
                         value={minParaInWafer}
                         onChange={(v) => {
                           if (v !== null) {
@@ -313,21 +308,20 @@ export function FullWaferSimulatorPage({
                         step={1}
                         isIntegerOnly
                         hasNumberSteppers
-                        units={`/ ${para} Para`}
-                        description={`예: ${para} Para 중 ${minParaInWafer} 설정 시, 웨이퍼 내부에 ${minParaInWafer}개 미만만 들어온 샷은 원천 배제됩니다.`}
+                        units={`/ ${para}P`}
                         width="100%"
                       />
                       <HStack gap={1} style={{ flexWrap: 'wrap' }}>
                         <Button
                           size="sm"
                           variant="ghost"
-                          label="최소 1개"
+                          label="1개"
                           onClick={() => setMinParaInWafer(1)}
                         />
                         <Button
                           size="sm"
                           variant="ghost"
-                          label={`절반 (${Math.max(1, Math.ceil(para / 2))}개)`}
+                          label={`절반 (${Math.max(1, Math.ceil(para / 2))})`}
                           onClick={() =>
                             setMinParaInWafer(Math.max(1, Math.ceil(para / 2)))
                           }
@@ -335,15 +329,15 @@ export function FullWaferSimulatorPage({
                         <Button
                           size="sm"
                           variant="ghost"
-                          label={`전부 내부 (${para}개)`}
+                          label={`전체 (${para})`}
                           onClick={() => setMinParaInWafer(para)}
                         />
                       </HStack>
                     </VStack>
 
-                    {/* 제약 B: 중복콘택 횟수 제한 */}
+                    {/* 제약 B: 중복콘택 제한 */}
                     <NumberInput
-                      label="칩당 중복콘택 허용 횟수 제한 (추가 콘택 상한)"
+                      label="중복 콘택 허용"
                       value={maxDuplicateContacts}
                       onChange={(v) => {
                         if (v !== null) {
@@ -356,15 +350,12 @@ export function FullWaferSimulatorPage({
                       isIntegerOnly
                       hasNumberSteppers
                       units="회"
-                      description={`0회 = 중복 금지(최대 1회 콘택) · 현재 칩당 최대 ${
-                        1 + maxDuplicateContacts
-                      }회 콘택 허용. 바깥 이탈 방지 시 내부 중복 여유로 사용됩니다.`}
                       width="100%"
                     />
 
-                    {/* 제약 C: Shot 경로 정렬 알고리즘 */}
+                    {/* 제약 C: 이동경로 정렬 */}
                     <Selector
-                      label="Shot 이동경로 정렬 알고리즘"
+                      label="이동 경로 정렬"
                       options={orderingOptions}
                       value={orderingAlgorithm}
                       onChange={(v) => {
@@ -378,38 +369,29 @@ export function FullWaferSimulatorPage({
                       width="100%"
                     />
 
-                    {/* 솔버 엔진 전략 */}
-                    <VStack gap={1}>
-                      <Text type="supporting" weight="semibold">
-                        희소행렬(CSC) 솔버 전략
-                      </Text>
-                      <SegmentedControl
-                        label="솔버 엔진 모드"
-                        size="sm"
-                        value={solverMode}
-                        onChange={(v) => setSolverMode(v as SolverEngineMode)}
-                      >
-                        <SegmentedControlItem
-                          value="milp-hybrid"
-                          label="Sparse Core + MILP (고속)"
-                        />
-                        <SegmentedControlItem
-                          value="milp-exact"
-                          label="Full 행렬 MILP"
-                        />
-                      </SegmentedControl>
-                    </VStack>
+                    {/* 솔버 엔진 모드 */}
+                    <SegmentedControl
+                      label="솔버 엔진 모드"
+                      size="sm"
+                      value={solverMode}
+                      onChange={(v) => setSolverMode(v as SolverEngineMode)}
+                    >
+                      <SegmentedControlItem
+                        value="milp-hybrid"
+                        label="고속 (Hybrid)"
+                      />
+                      <SegmentedControlItem
+                        value="milp-exact"
+                        label="정밀 (Full)"
+                      />
+                    </SegmentedControl>
 
                     <Button
                       variant="primary"
                       size="md"
                       icon={<Play size={15} />}
                       isLoading={isSolving}
-                      label={
-                        isSolving
-                          ? `${wafer.netDieCount.toLocaleString()} 다이 최적화 계산중...`
-                          : '전수 Shot Map 최적화 실행'
-                      }
+                      label={isSolving ? '최적화 계산 중...' : '최적화 실행'}
                       onClick={() => void runSimulation()}
                     />
                   </VStack>
@@ -424,35 +406,31 @@ export function FullWaferSimulatorPage({
               {/* 상단 핵심 지표 요약 스트립 */}
               <div className="ws-kpi-strip">
                 <div className="ws-kpi-card">
-                  <span className="ws-kpi-label">대상 Net Dies (전수)</span>
+                  <span className="ws-kpi-label">Net Dies</span>
                   <strong className="ws-kpi-val">
                     {wafer.netDieCount.toLocaleString()}
-                    <small> 개</small>
                   </strong>
                   <span className="ws-kpi-sub">
                     {result && result.status !== 'infeasible'
-                      ? `커버리지 ${result.coveragePercent.toFixed(1)}% 완료`
-                      : '전수 100% 커버 목표'}
+                      ? `커버리지 ${result.coveragePercent.toFixed(1)}%`
+                      : '전수 대상'}
                   </span>
                 </div>
 
                 <div className="ws-kpi-card">
-                  <span className="ws-kpi-label">도출된 총 Shot 수</span>
+                  <span className="ws-kpi-label">총 Shot</span>
                   <strong className="ws-kpi-val is-accent">
                     {result && result.status !== 'infeasible'
                       ? result.totalShots.toLocaleString()
                       : '-'}
-                    <small> Shots</small>
                   </strong>
                   <span className="ws-kpi-sub">
-                    이론 하한:{' '}
-                    {Math.ceil(wafer.netDieCount / Math.max(1, para)).toLocaleString()}{' '}
-                    Shots ({para}P)
+                    하한 {Math.ceil(wafer.netDieCount / Math.max(1, para)).toLocaleString()} ({para}P)
                   </span>
                 </div>
 
                 <div className="ws-kpi-card">
-                  <span className="ws-kpi-label">웨이퍼 외부 이탈 니들</span>
+                  <span className="ws-kpi-label">외부 이탈</span>
                   <strong
                     className={`ws-kpi-val ${
                       result && result.status !== 'infeasible'
@@ -465,37 +443,31 @@ export function FullWaferSimulatorPage({
                     {result && result.status !== 'infeasible'
                       ? result.totalOutWaferNeedles.toLocaleString()
                       : '-'}
-                    <small> 개</small>
                   </strong>
                   <span className="ws-kpi-sub">
                     {result && result.status !== 'infeasible'
-                      ? `이탈 발생 샷: ${result.outWaferShotsCount}개 (내부 ${minParaInWafer}P↑ 보장)`
-                      : `최소 내부 진입: ${minParaInWafer}/${para} Para`}
+                      ? `이탈 샷 ${result.outWaferShotsCount}개`
+                      : `최소 ${minParaInWafer}/${para}P`}
                   </span>
                 </div>
 
                 <div className="ws-kpi-card">
-                  <span className="ws-kpi-label">중복 콘택 발생량</span>
+                  <span className="ws-kpi-label">중복 콘택</span>
                   <strong className="ws-kpi-val">
                     {result && result.status !== 'infeasible'
                       ? result.totalDuplicateContacts.toLocaleString()
                       : '-'}
-                    <small> 회</small>
                   </strong>
                   <span className="ws-kpi-sub">
                     {result && result.status !== 'infeasible'
-                      ? `단일 칩 최대 콘택: ${result.maxContactsOnSingleDie}회 (제한 ${
-                          1 + maxDuplicateContacts
-                        }회)`
-                      : `허용 상한: 추가 ${maxDuplicateContacts}회 (총 ${
-                          1 + maxDuplicateContacts
-                        }회)`}
+                      ? `최대 ${result.maxContactsOnSingleDie}회/칩`
+                      : `제한 ${1 + maxDuplicateContacts}회/칩`}
                   </span>
                 </div>
 
                 <div className="ws-kpi-card">
                   <span className="ws-kpi-label">
-                    <Layers size={12} style={{ verticalAlign: '-1px' }} /> 희소행렬(CSC) & 연산
+                    <Layers size={12} style={{ verticalAlign: '-1px' }} /> 연산 시간
                   </span>
                   <strong className="ws-kpi-val">
                     {result
@@ -505,27 +477,26 @@ export function FullWaferSimulatorPage({
                   </strong>
                   <span className="ws-kpi-sub">
                     {result
-                      ? `${result.matrixStats.numRows.toLocaleString()}×${result.matrixStats.numCols.toLocaleString()} · 희소도 ${result.matrixStats.sparsityPercent.toFixed(2)}% (${result.matrixStats.sparseMemoryMb.toFixed(2)}MB)`
-                      : 'CSR/CSC 압축 대기중'}
+                      ? `희소도 ${result.matrixStats.sparsityPercent.toFixed(1)}%`
+                      : '대기'}
                   </span>
                 </div>
 
                 <div className="ws-kpi-card">
                   <span className="ws-kpi-label">
-                    <Route size={12} style={{ verticalAlign: '-1px' }} /> 정렬 이동 거리
+                    <Route size={12} style={{ verticalAlign: '-1px' }} /> 이동 거리
                   </span>
                   <strong className="ws-kpi-val">
                     {result && result.status !== 'infeasible'
                       ? result.stageTravelDistancePitch.toFixed(1)
                       : '-'}
-                    <small> Pitch</small>
+                    <small> P</small>
                   </strong>
                   <span className="ws-kpi-sub">
                     {
                       ORDERING_ALGORITHMS.find((a) => a.id === orderingAlgorithm)
                         ?.shortLabel
-                    }{' '}
-                    적용
+                    }
                   </span>
                 </div>
               </div>
@@ -577,15 +548,9 @@ export function FullWaferSimulatorPage({
                     <Card padding={3}>
                       <HStack gap={2} vAlign="center">
                         <Spinner size="md" />
-                        <VStack gap={0.5}>
-                          <Text type="body" weight="semibold">
-                            HiGHS WASM 희소행렬(CSC) ILP/MIP 최적화 수행 중...
-                          </Text>
-                          <Text type="supporting" color="secondary">
-                            대상 Net Dies: {wafer.netDieCount.toLocaleString()}개 · 최소 내부 진입{' '}
-                            {minParaInWafer}/{para} Para · 중복콘택 제한 {maxDuplicateContacts}회
-                          </Text>
-                        </VStack>
+                        <Text type="body" weight="semibold">
+                          최적화 계산 중...
+                        </Text>
                       </HStack>
                     </Card>
                   </div>

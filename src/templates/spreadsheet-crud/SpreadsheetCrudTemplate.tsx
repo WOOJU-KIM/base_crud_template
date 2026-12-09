@@ -862,17 +862,16 @@ export function SpreadsheetCrudTemplate<
                     <Heading level={2}>
                       {selectedNode ? selectedNode.name : config.title}
                     </Heading>
-                    <Badge variant="purple" label="Spreadsheet I/O 모드" />
                     {dirtyRowIds.size > 0 && (
                       <Badge
                         variant="blue"
-                        label={`수정됨 ${dirtyRowIds.size.toLocaleString()}건`}
+                        label={`수정 ${dirtyRowIds.size.toLocaleString()}`}
                       />
                     )}
                     {errorRowIds.size > 0 && (
                       <Badge
                         variant="error"
-                        label={`규격 오류 ${errorRowIds.size.toLocaleString()}건`}
+                        label={`오류 ${errorRowIds.size.toLocaleString()}`}
                       />
                     )}
                     {selectedNode && (
@@ -893,37 +892,35 @@ export function SpreadsheetCrudTemplate<
                 {/* 우측: 스프레드시트 입출력(Import/Paste/Export/Add/Commit) 툴바 */}
                 <HStack gap={1.5} vAlign="center">
                   <Button
-                    label="엑셀 복사·붙여넣기 입력"
+                    label="붙여넣기"
                     size="sm"
                     variant="secondary"
                     icon={<Upload size={14} />}
-                    tooltip="엑셀에서 복사한 다중 행/열(Ctrl+C)을 붙여넣어 일괄 등록 또는 수정합니다"
                     onClick={() => setIsPasteModalOpen(true)}
                   />
                   <Button
-                    label="CSV 업로드"
+                    label="CSV 열기"
                     size="sm"
                     variant="secondary"
                     icon={<FileSpreadsheet size={14} />}
                     onClick={() => fileInputRef.current?.click()}
                   />
                   <Button
-                    label="CSV 다운로드"
+                    label="CSV 저장"
                     size="sm"
                     variant="secondary"
                     icon={<Download size={14} />}
                     onClick={handleExportCsv}
                   />
                   <Button
-                    label="열 일괄 채우기"
+                    label="일괄 채우기"
                     size="sm"
                     variant="secondary"
                     icon={<Wand2 size={14} />}
-                    tooltip="선택한 행들의 USL, LSL, 분석기법 등 특정 컬럼 값을 한 번에 변경합니다"
                     onClick={() => setIsBulkFillOpen(true)}
                   />
                   <Button
-                    label="+ 빈 행 추가"
+                    label="행 추가"
                     size="sm"
                     variant="secondary"
                     icon={<Plus size={14} />}
@@ -932,14 +929,14 @@ export function SpreadsheetCrudTemplate<
                   {hasUnsavedChanges && (
                     <>
                       <Button
-                        label="되돌리기"
+                        label="취소"
                         size="sm"
                         variant="ghost"
                         icon={<RotateCcw size={14} />}
                         onClick={handleDiscardChanges}
                       />
                       <Button
-                        label={`변경사항 저장 (${dirtyRowIds.size})`}
+                        label={`저장 (${dirtyRowIds.size})`}
                         size="sm"
                         variant="primary"
                         icon={<Save size={14} />}
@@ -950,22 +947,11 @@ export function SpreadsheetCrudTemplate<
                 </HStack>
               </HStack>
 
-              {/* 2. 노드 요약 & 스프레드시트 조작 팁 배너 */}
-              {selectedNode && config.renderNodeSummary ? (
+              {/* 2. 노드 요약 */}
+              {selectedNode && config.renderNodeSummary && (
                 <div>
                   {config.renderNodeSummary(selectedNode, visibleRows.length)}
                 </div>
-              ) : (
-                <Card variant="muted" padding={2}>
-                  <HStack gap={3} vAlign="center" hAlign="between">
-                    <Text type="supporting" color="secondary">
-                      💡 <strong>스프레드시트 직접 편집:</strong> 셀을 클릭(또는 방향키·Enter·Tab)하여 즉시 값을 수정하고, 엑셀에서 복사한 영역을 시트 위에서 바로 <strong>Ctrl+V</strong> 하거나 상단 <strong>[엑셀 복사·붙여넣기 입력]</strong>으로 대량 입출력할 수 있습니다.
-                    </Text>
-                    <Text type="supporting" color="secondary">
-                      파란색 코너 마커 = 수정된 셀 · 빨간색 테두리 = USL/LSL 규격 역전 오류
-                    </Text>
-                  </HStack>
-                </Card>
               )}
 
               {/* 3. 검색 및 필터 바 */}
@@ -996,19 +982,19 @@ export function SpreadsheetCrudTemplate<
 
                 <HStack gap={3} vAlign="center">
                   <Switch
-                    label="수정됨/오류 행만 보기"
+                    label="수정/오류만"
                     size="sm"
                     value={onlyDirtyOrError}
                     onChange={setOnlyDirtyOrError}
                   />
                   <Switch
-                    label="하위 노드 모두 포함"
+                    label="하위 포함"
                     size="sm"
                     value={includeSubtree}
                     onChange={setIncludeSubtree}
                   />
                   <Text type="supporting" color="secondary">
-                    시트 행 <strong>{visibleRows.length.toLocaleString()}</strong>건
+                    <strong>{visibleRows.length.toLocaleString()}</strong>행
                   </Text>
                 </HStack>
               </HStack>

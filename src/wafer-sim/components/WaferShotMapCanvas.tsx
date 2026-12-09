@@ -991,7 +991,7 @@ export const WaferShotMapCanvas = memo(function WaferShotMapCanvas({
                 size="sm"
                 variant="secondary"
                 icon={<Maximize2 size={13} />}
-                label={`${Math.round(zoom * 100)}% 초기화`}
+                label={`${Math.round(zoom * 100)}%`}
                 onClick={() => {
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
@@ -1016,22 +1016,19 @@ export const WaferShotMapCanvas = memo(function WaferShotMapCanvas({
         {!compact && (
           <div className="ws-map-legend">
             <span className="ws-legend-item">
-              <i className="ws-dot is-good1" /> 1회 콘택
+              <i className="ws-dot is-good1" /> 1회
             </span>
             <span className="ws-legend-item">
-              <i className="ws-dot is-dup2" /> 중복(2회)
+              <i className="ws-dot is-dup2" /> 2회
             </span>
             <span className="ws-legend-item">
-              <i className="ws-dot is-dup3" /> 중복(3회+)
+              <i className="ws-dot is-dup3" /> 3회+
             </span>
             <span className="ws-legend-item">
-              <i className="ws-dot is-fail" /> L1 불량
+              <i className="ws-dot is-fail" /> 불량
             </span>
             <span className="ws-legend-item">
-              <i className="ws-dot is-out" /> 외부 이탈
-            </span>
-            <span className="ws-legend-hint">
-              휠: 줌 · 드래그: 이동 · <strong>순서 숫자 호버: 좌표 상세</strong>
+              <i className="ws-dot is-out" /> 이탈
             </span>
           </div>
         )}
@@ -1076,9 +1073,7 @@ export const WaferShotMapCanvas = memo(function WaferShotMapCanvas({
               label={
                 isPlaying
                   ? '일시정지'
-                  : playbackPos >= totalShots
-                    ? '처음부터 재생'
-                    : '계속 재생'
+                  : '재생'
               }
               onClick={handleTogglePlay}
             />

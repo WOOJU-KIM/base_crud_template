@@ -382,9 +382,9 @@ export const analysisSpecDomainConfig: MasterDataDomainConfig<
   statusFilterConfig: {
     fieldKey: 'status',
     options: [
-      { label: '양산 적용(Active)', value: 'ACTIVE' },
-      { label: '검토중(Review)', value: 'REVIEW' },
-      { label: '보류(Hold)', value: 'HOLD' },
+      { label: '적용', value: 'ACTIVE' },
+      { label: '검토', value: 'REVIEW' },
+      { label: '보류', value: 'HOLD' },
     ],
   },
   nodeMetaSchema: [
@@ -408,30 +408,26 @@ export const analysisSpecDomainConfig: MasterDataDomainConfig<
   ],
   renderNodeSummary: (node, itemCount) => {
     const meta = node.meta;
+    if (!meta?.defaultMethod && meta?.defaultLsl === undefined) {
+      return null;
+    }
     return (
       <Card variant="muted" padding={2}>
-        <HStack gap={4} vAlign="center" hAlign="between">
-          <HStack gap={3} vAlign="center">
-            <Text type="supporting" color="secondary">
-              기본 분석기법:{' '}
-              <strong>{meta?.defaultMethod || '하위 노드별 지정'}</strong>
-            </Text>
-            {meta?.defaultLsl !== undefined && meta?.defaultUsl !== undefined && (
-              <HStack gap={2} vAlign="center">
-                <Badge
-                  variant="teal"
-                  label={`기본 규격: LSL ${meta.defaultLsl} / Target ${meta.defaultTarget ?? '-'} / USL ${meta.defaultUsl} (${meta.unit ?? ''})`}
-                />
-              </HStack>
+        <HStack gap={3} vAlign="center" hAlign="between">
+          <HStack gap={2} vAlign="center">
+            {meta?.defaultMethod && (
+              <Badge variant="blue" label={meta.defaultMethod} />
             )}
-            {node.description && (
+            {meta?.defaultLsl !== undefined && meta?.defaultUsl !== undefined && (
               <Text type="supporting" color="secondary">
-                · {node.description}
+                LSL <strong>{meta.defaultLsl}</strong> · Target{' '}
+                <strong>{meta.defaultTarget ?? '-'}</strong> · USL{' '}
+                <strong>{meta.defaultUsl}</strong> {meta.unit ?? ''}
               </Text>
             )}
           </HStack>
           <Text type="supporting" color="secondary">
-            매핑된 대상 아이템 <strong>{itemCount.toLocaleString()}</strong>개
+            <strong>{itemCount.toLocaleString()}</strong>건
           </Text>
         </HStack>
       </Card>
@@ -1393,9 +1389,7 @@ function generateFlatDbTableRecords(count = 340): FlatAnalysisMethodRecord[] {
 export const flatDbTableDomainConfig: FlatTableDomainConfig<FlatAnalysisMethodRecord> = {
   domainKey: 'flat-db-analysis-method',
   dbTableName: 'TB_ANALYSIS_METHOD_MST',
-  title: '분석 기법 · 계측 장비 DB 마스터 테이블 관리',
-  subtitle:
-    '트리 구조 없이 단일 RDB 테이블을 다중 조건(공정 구분, 제조사, 담당팀, 상태)으로 조회·페이징·일괄 관리하는 표준 CRUD 템플릿',
+  title: '분석 기법 · 계측 장비 마스터',
   items: generateFlatDbTableRecords(340),
   searchKeys: ['methodCode', 'methodName', 'equipmentModel', 'vendor', 'ownerTeam'],
   selectFilters: [
@@ -1436,28 +1430,28 @@ export const flatDbTableDomainConfig: FlatTableDomainConfig<FlatAnalysisMethodRe
   statusFilterConfig: {
     fieldKey: 'status',
     options: [
-      { label: '사용중(Active)', value: 'ACTIVE' },
-      { label: '교정중(Calib)', value: 'CALIBRATION' },
-      { label: '미사용(Inactive)', value: 'INACTIVE' },
+      { label: '사용중', value: 'ACTIVE' },
+      { label: '교정중', value: 'CALIBRATION' },
+      { label: '미사용', value: 'INACTIVE' },
     ],
   },
   statMetrics: [
     {
-      label: '전체 레코드',
+      label: '전체',
       badgeVariant: 'neutral',
-      computeValue: (all) => `${all.length.toLocaleString()}건`,
+      computeValue: (all) => `${all.length.toLocaleString()}`,
     },
     {
-      label: '사용중(Active)',
+      label: '사용중',
       badgeVariant: 'teal',
       computeValue: (all) =>
-        `${all.filter((r) => r.status === 'ACTIVE').length.toLocaleString()}건`,
+        `${all.filter((r) => r.status === 'ACTIVE').length.toLocaleString()}`,
     },
     {
-      label: '교정중(Calib)',
+      label: '교정중',
       badgeVariant: 'orange',
       computeValue: (all) =>
-        `${all.filter((r) => r.status === 'CALIBRATION').length.toLocaleString()}건`,
+        `${all.filter((r) => r.status === 'CALIBRATION').length.toLocaleString()}`,
     },
   ],
   columns: [

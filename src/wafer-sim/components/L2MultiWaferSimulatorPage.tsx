@@ -551,17 +551,17 @@ export function L2MultiWaferSimulatorPage({
           <LayoutPanel width={380} padding={0}>
             <div className="ws-sidebar-scroll">
               <VStack gap={3}>
-                {/* 1. L2/L3 Wafer 입력 (타 DB vs 파일 불러오기, 최대 25개) */}
+                {/* 1. Wafer 소스 */}
                 <Card padding={3}>
                   <VStack gap={2}>
                     <HStack gap={1.5} vAlign="center" hAlign="between">
                       <HStack gap={1.5} vAlign="center">
                         <Server size={15} />
-                        <Heading level={4}>1. 후속(L2~L3) Wafer 소스</Heading>
+                        <Heading level={4}>1. Wafer 소스</Heading>
                       </HStack>
                       <Badge
                         variant="purple"
-                        label={`최대 ${MAX_L2_WAFERS}매 (5×5)`}
+                        label={`${batchItems.length} / ${MAX_L2_WAFERS}매`}
                       />
                     </HStack>
 
@@ -573,18 +573,19 @@ export function L2MultiWaferSimulatorPage({
                     >
                       <SegmentedControlItem
                         value="bin-db"
-                        label="타 DB (L1 양품 DB)"
+                        label="양품 DB"
                       />
                       <SegmentedControlItem
                         value="file-upload"
-                        label="파일 불러오기"
+                        label="파일 업로드"
                         icon={<FolderUp size={13} />}
                       />
                     </SegmentedControl>
 
                     {inputMode === 'bin-db' ? (
                       <Selector
-                        label="L1 테스트 생존(Good Chip) Lot DB 선택"
+                        label="Lot 선택"
+                        isLabelHidden
                         options={lotPresetOptions}
                         value={selectedLotPresetId}
                         onChange={handleSelectLotPreset}
@@ -593,44 +594,36 @@ export function L2MultiWaferSimulatorPage({
                     ) : (
                       <VStack gap={2}>
                         <FileInput
-                          label="Good Chip 웨이퍼 맵 파일 (.json, .csv)"
+                          label="웨이퍼 맵 파일 (.json, .csv)"
                           value={uploadedFiles}
                           onChange={handleFilesSelected}
                           accept=".json,.csv,.txt"
                           isMultiple
                           maxFiles={MAX_L2_WAFERS}
                           mode="dropzone"
-                          description={`최대 ${MAX_L2_WAFERS}개 웨이퍼까지 반영됩니다 (Good 칩만 최적화 대상 반영)`}
                           width="100%"
                         />
                         <Button
                           size="sm"
                           variant="secondary"
                           icon={<Download size={13} />}
-                          label="테스트용 샘플 L2 파일(.json) 다운로드"
+                          label="샘플 JSON 다운로드"
                           onClick={handleDownloadSampleFile}
                         />
                       </VStack>
                     )}
 
-                    <HStack gap={1.5} style={{ flexWrap: 'wrap' }}>
-                      <Badge
-                        variant="teal"
-                        label={`로드된 웨이퍼: ${batchItems.length} / ${MAX_L2_WAFERS}매`}
-                      />
-                      <Badge
-                        variant="neutral"
-                        label={`총 생존 Good Chip: ${summaryStats.totalGoodSum.toLocaleString()}개`}
-                      />
-                    </HStack>
+                    <Text type="supporting" color="secondary">
+                      총 Good Chip {summaryStats.totalGoodSum.toLocaleString()}개
+                    </Text>
                   </VStack>
                 </Card>
 
-                {/* 2. Probe Card & DUT 순서 표시 */}
+                {/* 2. Probe Card */}
                 <Card padding={3}>
                   <VStack gap={2}>
                     <HStack gap={1.5} vAlign="center" hAlign="between">
-                      <Heading level={4}>2. Probe Card & DUT 구조</Heading>
+                      <Heading level={4}>2. Probe Card</Heading>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -642,6 +635,7 @@ export function L2MultiWaferSimulatorPage({
 
                     <Selector
                       label="프로브카드 선택"
+                      isLabelHidden
                       options={probeCardOptions}
                       value={activeProbeCard.id}
                       onChange={(nextId) => {
@@ -665,19 +659,16 @@ export function L2MultiWaferSimulatorPage({
                   </VStack>
                 </Card>
 
-                {/* 3. 전수와 동일한 최적화 제약조건 + 순차 배치 실행 */}
+                {/* 3. 최적화 조건 */}
                 <Card padding={3}>
                   <VStack gap={2}>
-                    <HStack gap={1.5} vAlign="center" hAlign="between">
-                      <HStack gap={1.5} vAlign="center">
-                        <Sparkles size={15} />
-                        <Heading level={4}>3. 최적화 제약 & 순차 실행</Heading>
-                      </HStack>
-                      <Badge variant="blue" label="Good Chip 전용" />
+                    <HStack gap={1.5} vAlign="center">
+                      <Sparkles size={15} />
+                      <Heading level={4}>3. 최적화 조건</Heading>
                     </HStack>
 
                     <NumberInput
-                      label={`웨이퍼 내부 최소 진입 Para 수 (1 ~ ${para})`}
+                      label="최소 내부 진입 Para"
                       value={minParaInWafer}
                       onChange={(v) => {
                         if (v !== null) {
@@ -689,13 +680,12 @@ export function L2MultiWaferSimulatorPage({
                       step={1}
                       isIntegerOnly
                       hasNumberSteppers
-                      units={`/ ${para} Para`}
-                      description={`${minParaInWafer}개 미만만 실리콘 웨이퍼 내부에 걸치는 샷은 사용 불가`}
+                      units={`/ ${para}P`}
                       width="100%"
                     />
 
                     <NumberInput
-                      label="Good 칩 중복콘택 허용 횟수 제한"
+                      label="중복 콘택 허용"
                       value={maxDuplicateContacts}
                       onChange={(v) => {
                         if (v !== null) {
@@ -708,14 +698,11 @@ export function L2MultiWaferSimulatorPage({
                       isIntegerOnly
                       hasNumberSteppers
                       units="회"
-                      description={`0회 = 중복 금지 · 현재 양품 칩당 최대 ${
-                        1 + maxDuplicateContacts
-                      }회 콘택 허용`}
                       width="100%"
                     />
 
                     <Selector
-                      label="Shot 이동경로 정렬 알고리즘"
+                      label="이동 경로 정렬"
                       options={orderingOptions}
                       value={orderingAlgorithm}
                       onChange={(v) => {
@@ -747,11 +734,11 @@ export function L2MultiWaferSimulatorPage({
                     >
                       <SegmentedControlItem
                         value="milp-hybrid"
-                        label="Sparse Core + MILP"
+                        label="고속 (Hybrid)"
                       />
                       <SegmentedControlItem
                         value="milp-exact"
-                        label="Full 행렬 MILP"
+                        label="정밀 (Full)"
                       />
                     </SegmentedControl>
 
@@ -762,7 +749,7 @@ export function L2MultiWaferSimulatorPage({
                           size="md"
                           icon={<Play size={15} />}
                           isDisabled={batchItems.length === 0}
-                          label={`전체 ${batchItems.length}매 순차 최적화 시작`}
+                          label={`순차 최적화 (${batchItems.length}매)`}
                           onClick={() => void startSequentialBatchOptimization()}
                         />
                         {summaryStats.finishedTotal > 0 && (
@@ -788,7 +775,7 @@ export function L2MultiWaferSimulatorPage({
                         variant="destructive"
                         size="md"
                         icon={<Square size={14} />}
-                        label="순차 최적화 중단"
+                        label="중단"
                         onClick={stopSequentialBatch}
                       />
                     )}
@@ -812,23 +799,23 @@ export function L2MultiWaferSimulatorPage({
                   >
                     <HStack gap={2} vAlign="center" style={{ flexWrap: 'wrap' }}>
                       <Heading level={4}>
-                        L2~L3 멀티 웨이퍼 Shot Map (5 × 5 배열 · 총 {summaryStats.total}매)
+                        5×5 Multi-Wafer ({summaryStats.total}매)
                       </Heading>
                       <HStack gap={2} vAlign="center">
                         <HStack gap={1} vAlign="center">
-                          <StatusDot variant="neutral" label="대기중" />
+                          <StatusDot variant="neutral" label="대기" />
                           <Text type="supporting">
-                            대기중 <strong>{summaryStats.waiting}</strong>
+                            대기 <strong>{summaryStats.waiting}</strong>
                           </Text>
                         </HStack>
                         <HStack gap={1} vAlign="center">
                           <StatusDot
                             variant="accent"
                             isPulsing={summaryStats.running > 0}
-                            label="진행중"
+                            label="진행"
                           />
                           <Text type="supporting">
-                            진행중 <strong>{summaryStats.running}</strong>
+                            진행 <strong>{summaryStats.running}</strong>
                           </Text>
                         </HStack>
                         <HStack gap={1} vAlign="center">
@@ -839,9 +826,9 @@ export function L2MultiWaferSimulatorPage({
                         </HStack>
                         {summaryStats.infeasible > 0 && (
                           <HStack gap={1} vAlign="center">
-                            <StatusDot variant="error" label="최적해 없음" />
+                            <StatusDot variant="error" label="불가" />
                             <Text type="supporting">
-                              최적해 없음 <strong>{summaryStats.infeasible}</strong>
+                              불가 <strong>{summaryStats.infeasible}</strong>
                             </Text>
                           </HStack>
                         )}
@@ -851,13 +838,13 @@ export function L2MultiWaferSimulatorPage({
                     <HStack gap={1.5} vAlign="center">
                       <Badge
                         variant="blue"
-                        label={`누적 총 Shot: ${summaryStats.totalShotsSum.toLocaleString()}회`}
+                        label={`Shot ${summaryStats.totalShotsSum.toLocaleString()}`}
                       />
                       <Badge
                         variant={
                           summaryStats.totalOutNeedlesSum === 0 ? 'teal' : 'orange'
                         }
-                        label={`누적 외부이탈 니들: ${summaryStats.totalOutNeedlesSum.toLocaleString()}개`}
+                        label={`이탈 ${summaryStats.totalOutNeedlesSum.toLocaleString()}`}
                       />
                     </HStack>
                   </HStack>
@@ -865,15 +852,15 @@ export function L2MultiWaferSimulatorPage({
                   <ProgressBar
                     label={
                       isBatchRunning
-                        ? `순차 최적화 진행중: ${summaryStats.runningSlotLabel || '준비중'} (${summaryStats.finishedTotal} / ${summaryStats.total}매 처리 완료)`
+                        ? `진행 중: ${summaryStats.runningSlotLabel || '...'}`
                         : summaryStats.finishedTotal > 0
-                          ? `최적화 처리 현황 (${summaryStats.finishedTotal} / ${summaryStats.total}매 완료 — 각 맵의 순서 숫자 위에 마우스를 올리면 상세 좌표가 표시됩니다)`
-                          : '우측 5×5 배열에 로드된 웨이퍼들이 대기중입니다. [전체 순차 최적화 시작] 버튼을 눌러 1번부터 차례대로 실행하세요.'
+                          ? '최적화 완료'
+                          : '대기 중'
                     }
                     value={summaryStats.finishedTotal}
                     max={Math.max(1, summaryStats.total)}
                     hasValueLabel
-                    formatValueLabel={(v, m) => `${v} / ${m} 매`}
+                    formatValueLabel={(v, m) => `${v} / ${m}매`}
                     variant={
                       summaryStats.infeasible > 0
                         ? 'warning'
@@ -947,16 +934,12 @@ export function L2MultiWaferSimulatorPage({
             content={
               <LayoutContent>
                 <VStack gap={2}>
-                  <HStack gap={2} vAlign="center" hAlign="between" style={{ flexWrap: 'wrap' }}>
-                    <Badge
-                      variant="blue"
-                      label="하단 컨트롤 바의 [처음부터 재생] 버튼으로 Shot 생성 및 스테이지 이동 애니메이션을 확인할 수 있습니다"
-                    />
+                  <HStack gap={2} vAlign="center" hAlign="end">
                     <Selector
-                      label="모달 내 이동경로 전환"
+                      label="이동경로 정렬"
                       isLabelHidden
                       variant="secondary"
-                      width={265}
+                      width={240}
                       options={orderingOptions}
                       value={orderingAlgorithm}
                       onChange={(v) => {

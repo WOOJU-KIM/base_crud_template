@@ -161,31 +161,15 @@ export function App() {
             heading={
               <TopNavHeading
                 logo={<Layers size={18} />}
-                superheading="Meta Astryx · Unified Workspace"
+                superheading={activeMenuGroup.label}
                 heading={`${String(activeMenuItem.number).padStart(2, '0')}. ${activeMenuItem.label}`}
               />
             }
-            startContent={
-              <HStack gap={2} vAlign="center">
-                <Badge
-                  variant={isWaferTab ? 'teal' : 'blue'}
-                  label={activeMenuGroup.label}
-                />
-                <Text type="supporting" color="secondary">
-                  {activeMenuItem.description}
-                </Text>
-              </HStack>
-            }
             endContent={
               <HStack gap={2} vAlign="center">
-                {isWaferTab ? (
-                  <Badge
-                    variant="teal"
-                    label="HiGHS WASM · 20K Net Dies CSC"
-                  />
-                ) : (
+                {!isWaferTab && (
                   <Button
-                    label="4종 템플릿 가이드"
+                    label="가이드"
                     size="sm"
                     variant="secondary"
                     icon={<Code2 size={14} />}

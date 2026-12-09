@@ -508,47 +508,46 @@ export function SpecWorkbenchCrudTemplate({
                         />
                       )}
                       <Heading level={2}>{currentRule.ruleName}</Heading>
-                      <Badge variant="purple" label="상하 분할 워크벤치 & 셔틀 매핑" />
                       {isSpecValid ? (
                         <Badge
                           variant="teal"
-                          label={`허용 폭(Δ): ±${(specBandwidth / 2).toFixed(2)} ${currentRule.unit}`}
+                          label={`±${(specBandwidth / 2).toFixed(2)} ${currentRule.unit}`}
                         />
                       ) : (
                         <Badge
                           variant="error"
-                          label="규격 역전 오류 (LSL ≤ Target ≤ USL 확인)"
+                          label="규격 역전 오류"
                         />
                       )}
                     </HStack>
 
                     <HStack gap={1.5}>
                       <Button
-                        label="규격 삭제"
+                        label="삭제"
                         size="sm"
                         variant="destructive"
                         icon={<Trash2 size={14} />}
                         onClick={handleDeleteCurrentRule}
                       />
                       <Button
-                        label="규격 및 매핑 저장"
+                        label="저장"
                         size="sm"
                         variant="primary"
                         icon={<Save size={14} />}
                         onClick={() =>
                           toast({
-                            body: `[${currentRule.ruleCode}] 분석기법 규격(LSL:${currentRule.lsl} / USL:${currentRule.usl}) 및 매핑 아이템 ${currentAssignedSet.size.toLocaleString()}건이 저장되었습니다.`,
+                            body: `[${currentRule.ruleCode}] 저장 완료 (${currentAssignedSet.size.toLocaleString()}건 매핑)`,
                           })
                         }
                       />
                     </HStack>
                   </HStack>
 
-                  {/* 마스터 입력 폼 그리드 (한눈에 들어오는 2줄 구성) */}
+                  {/* 마스터 입력 폼 그리드 */}
                   <HStack gap={3} vAlign="end">
                     <StackItem size="fill">
                       <TextInput
-                        label="규격 코드 (Spec ID)"
+                        label="규격 코드"
                         size="sm"
                         value={currentRule.ruleCode}
                         onChange={(v) =>
@@ -559,7 +558,7 @@ export function SpecWorkbenchCrudTemplate({
                     </StackItem>
                     <StackItem size="fill">
                       <TextInput
-                        label="분석 규격 명칭"
+                        label="규격명"
                         size="sm"
                         value={currentRule.ruleName}
                         onChange={(v) =>
@@ -570,7 +569,7 @@ export function SpecWorkbenchCrudTemplate({
                     </StackItem>
                     <StackItem size="fill">
                       <Selector
-                        label="사용할 분석 기법 (Analysis Method)"
+                        label="분석 기법"
                         size="sm"
                         options={config.methodOptions}
                         value={currentRule.analysisMethod}
@@ -582,12 +581,12 @@ export function SpecWorkbenchCrudTemplate({
                     </StackItem>
                     <StackItem size="static">
                       <Selector
-                        label="운영 상태"
+                        label="상태"
                         size="sm"
                         options={[
-                          { label: 'ACTIVE (양산 적용)', value: 'ACTIVE' },
-                          { label: 'DRAFT (검토중)', value: 'DRAFT' },
-                          { label: 'DEPRECATED (폐기)', value: 'DEPRECATED' },
+                          { label: 'ACTIVE', value: 'ACTIVE' },
+                          { label: 'DRAFT', value: 'DRAFT' },
+                          { label: 'DEPRECATED', value: 'DEPRECATED' },
                         ]}
                         value={currentRule.status}
                         onChange={(v) =>
@@ -596,7 +595,7 @@ export function SpecWorkbenchCrudTemplate({
                             v as WorkbenchSpecRule['status']
                           )
                         }
-                        width={165}
+                        width={135}
                       />
                     </StackItem>
                   </HStack>
@@ -606,7 +605,7 @@ export function SpecWorkbenchCrudTemplate({
                     <HStack gap={2} style={{ flex: 1.1 }}>
                       <StackItem size="fill">
                         <NumberInput
-                          label="LSL (하한 규격)"
+                          label="LSL"
                           size="sm"
                           value={currentRule.lsl}
                           onChange={(v) =>
@@ -624,7 +623,7 @@ export function SpecWorkbenchCrudTemplate({
                       </StackItem>
                       <StackItem size="fill">
                         <NumberInput
-                          label="Target (목표 중심값)"
+                          label="Target"
                           size="sm"
                           value={currentRule.target}
                           onChange={(v) =>
@@ -637,7 +636,7 @@ export function SpecWorkbenchCrudTemplate({
                       </StackItem>
                       <StackItem size="fill">
                         <NumberInput
-                          label="USL (상한 규격)"
+                          label="USL"
                           size="sm"
                           value={currentRule.usl}
                           onChange={(v) =>
@@ -655,33 +654,28 @@ export function SpecWorkbenchCrudTemplate({
                       </StackItem>
                       <StackItem size="static">
                         <Selector
-                          label="단위 (Unit)"
+                          label="단위"
                           size="sm"
                           options={config.unitOptions}
                           value={currentRule.unit}
                           onChange={(v) =>
                             handleUpdateCurrentRuleField('unit', v)
                           }
-                          width={110}
+                          width={100}
                         />
                       </StackItem>
                     </HStack>
 
                     {/* 시각적 USL / Target / LSL Tolerance Band 프리뷰 */}
                     <div className="wb-gauge-box" style={{ flex: 0.9 }}>
-                      <HStack gap={2} vAlign="center" hAlign="between">
-                        <HStack gap={1} vAlign="center">
-                          {isSpecValid ? (
-                            <CheckCircle2 size={14} color="#10b981" />
-                          ) : (
-                            <AlertCircle size={14} color="#ef4444" />
-                          )}
-                          <Text type="supporting" weight="semibold">
-                            Spec Tolerance Band ({currentRule.analysisMethod})
-                          </Text>
-                        </HStack>
-                        <Text type="supporting" color="secondary">
-                          Out-of-Spec 임계 구간 시각화
+                      <HStack gap={1} vAlign="center">
+                        {isSpecValid ? (
+                          <CheckCircle2 size={14} color="#10b981" />
+                        ) : (
+                          <AlertCircle size={14} color="#ef4444" />
+                        )}
+                        <Text type="supporting" weight="semibold">
+                          Spec Band ({currentRule.analysisMethod})
                         </Text>
                       </HStack>
                       <div className="wb-gauge-track">

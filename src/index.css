@@ -1316,7 +1316,7 @@ html, body, #root {
 }
 
 .app-workspace-frame.is-nav-pinned {
-  padding-left: 298px;
+  padding-left: 254px;
 }
 
 .float-nav {
@@ -1355,7 +1355,7 @@ html, body, #root {
 }
 
 .float-nav.is-expanded {
-  width: 278px;
+  width: 234px;
 }
 
 .float-nav.is-expanded.is-floating {
@@ -1566,7 +1566,7 @@ html, body, #root {
 .float-nav-item {
   width: 100%;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 9px;
   padding: 8px 9px;
   border-radius: 10px;
@@ -1730,23 +1730,18 @@ html, body, #root {
 /* 접힘(레일) 모드 우측 호버 툴팁 */
 .float-nav-rail-tooltip {
   position: absolute;
-  left: calc(100% + 12px);
+  left: calc(100% + 10px);
   top: 50%;
   transform: translateY(-50%) translateX(-4px);
   opacity: 0;
   pointer-events: none;
   z-index: 80;
-  min-width: 210px;
-  max-width: 260px;
-  padding: 8px 11px;
-  border-radius: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
   background: rgba(15, 23, 42, 0.94);
   color: #f8fafc;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.28);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+  white-space: nowrap;
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
 

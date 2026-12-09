@@ -44,13 +44,13 @@ export interface NavMenuGroup {
 export const NAV_MENU_GROUPS: NavMenuGroup[] = [
   {
     id: 'base-crud',
-    label: 'Base CRUD 템플릿',
+    label: 'Base CRUD',
     shortTag: 'BASE',
   },
   {
     id: 'wafer-sim',
-    label: 'Wafer Shot Map',
-    shortTag: 'WAFER',
+    label: 'Wafer Map',
+    shortTag: 'MAP',
   },
 ];
 
@@ -62,55 +62,49 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
   {
     id: 'analysis-spec',
     group: 'base-crud',
-    label: '트리 + Drawer 폼형',
+    label: '트리 + Drawer',
     shortLabel: '트리 + Drawer',
-    description: 'N단 계층 트리 · 가상화 테이블 · Slide-over 폼',
-    badge: 'CRUD',
+    description: '계층 트리 · 테이블 · 상세 폼',
     icon: <Cpu size={15} />,
   },
   {
     id: 'spreadsheet-io',
     group: 'base-crud',
-    label: '트리 + 스프레드시트 I/O형',
+    label: '스프레드시트 I/O',
     shortLabel: '스프레드시트 I/O',
-    description: '인라인 엑셀 셀 편집 · Ctrl+C/V 대량 입출력',
-    badge: 'EXCEL',
+    description: '인라인 편집 · 엑셀 붙여넣기',
     icon: <Table2 size={15} />,
   },
   {
     id: 'spec-workbench',
     group: 'base-crud',
-    label: '상하 분할 워크벤치 & 셔틀형',
+    label: '워크벤치 & 셔틀',
     shortLabel: '워크벤치 & 셔틀',
-    description: '규격 마스터 폼 · 스펙 게이지 · Dual-List 매핑',
-    badge: 'SPEC',
+    description: '규격 편집 · 대상 셔틀 매핑',
     icon: <Sliders size={15} />,
   },
   {
     id: 'flat-db-table',
     group: 'base-crud',
-    label: '단순 DB 테이블 조회 · 관리형',
+    label: '단순 DB 테이블',
     shortLabel: '단순 DB 테이블',
-    description: '단일 RDB 다중 필터 · 페이징/가상스크롤',
-    badge: 'RDB',
+    description: '단일 테이블 필터 · 조회',
     icon: <ListFilter size={15} />,
   },
   {
     id: 'wafer-full-sim',
     group: 'wafer-sim',
-    label: '전수 테스트 Shot Map',
+    label: '전수 Shot Map',
     shortLabel: 'Full Wafer',
-    description: 'Full Wafer · Sparse ILP/MIP Shot 최적화',
-    badge: 'FULL',
+    description: 'Full Wafer 최적화',
     icon: <Disc size={15} />,
   },
   {
     id: 'wafer-l2-sim',
     group: 'wafer-sim',
-    label: '후속 테스트 Shot Map (L2~L3)',
+    label: '후속 Shot Map (5×5)',
     shortLabel: 'L2~L3 5×5',
-    description: '5×5 Multi-Wafer 동시 최적화 · 재생 애니메이션',
-    badge: '5×5',
+    description: 'L2~L3 Multi-Wafer 최적화',
     icon: <Grid3X3 size={15} />,
   },
 ];
@@ -190,12 +184,7 @@ export function FloatingNavMenu({
               <span className="float-nav-brand-icon">
                 <Layers size={14} />
               </span>
-              <div className="float-nav-brand-text">
-                <span className="float-nav-brand-title">전체 메뉴</span>
-                <span className="float-nav-brand-count">
-                  총 {NAV_MENU_ITEMS.length}개 화면
-                </span>
-              </div>
+              <span className="float-nav-brand-title">메뉴</span>
             </div>
             <div className="float-nav-header-actions">
               <button
@@ -286,17 +275,12 @@ export function FloatingNavMenu({
                         </span>
 
                         {isExpanded ? (
-                          <div className="float-nav-item-content">
-                            <div className="float-nav-item-top">
-                              <span className="float-nav-item-icon">
-                                {item.icon}
-                              </span>
-                              <span className="float-nav-item-title">
-                                {item.label}
-                              </span>
-                            </div>
-                            <span className="float-nav-item-desc">
-                              {item.description}
+                          <div className="float-nav-item-top">
+                            <span className="float-nav-item-icon">
+                              {item.icon}
+                            </span>
+                            <span className="float-nav-item-title">
+                              {item.label}
                             </span>
                           </div>
                         ) : (
@@ -304,7 +288,6 @@ export function FloatingNavMenu({
                             <strong>
                               {item.number}. {item.label}
                             </strong>
-                            <span>{item.description}</span>
                           </span>
                         )}
                       </button>
@@ -323,16 +306,11 @@ export function FloatingNavMenu({
           type="button"
           className="float-nav-guide-btn"
           onClick={onOpenGuide}
-          title="Base CRUD 4종 템플릿 재사용 가이드"
+          title="템플릿 가이드"
         >
           <Code2 size={14} />
-          {isExpanded && <span>CRUD 4종 가이드</span>}
+          {isExpanded && <span>템플릿 가이드</span>}
         </button>
-        {isExpanded && (
-          <div className="float-nav-shortcut-hint">
-            <kbd>Alt</kbd> + <kbd>1~{NAV_MENU_ITEMS.length}</kbd> 빠른 전환
-          </div>
-        )}
       </div>
     </aside>
   );
