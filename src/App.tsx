@@ -39,6 +39,7 @@ import { MasterDataCrudTemplate } from './templates/master-crud';
 import { SpreadsheetCrudTemplate } from './templates/spreadsheet-crud';
 import { SpecWorkbenchCrudTemplate } from './templates/spec-workbench-crud';
 import { FlatTableCrudTemplate } from './templates/flat-table-crud';
+import { DesignMasterPage } from './design-master';
 import {
   analysisSpecDomainConfig,
   analysisSpreadsheetDomainConfig,
@@ -83,7 +84,7 @@ class AppErrorBoundary extends Component<
 
 export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
-  const [activeTab, setActiveTab] = useState<ActivePageTab>('analysis-spec');
+  const [activeTab, setActiveTab] = useState<ActivePageTab>('design-master');
   const [isNavExpanded, setIsNavExpanded] = useState<boolean>(true);
   const [isNavPinned, setIsNavPinned] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
@@ -245,6 +246,7 @@ export function App() {
                 onAddCustomProbeCard={handleAddCustomProbeCard}
               />
             )}
+            {activeTab === 'design-master' && <DesignMasterPage />}
           </AppErrorBoundary>
         </div>
       </AppShell>

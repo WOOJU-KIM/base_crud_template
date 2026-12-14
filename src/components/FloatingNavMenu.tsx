@@ -12,6 +12,7 @@ import {
   PinOff,
   Code2,
   Layers,
+  Compass,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -20,9 +21,10 @@ export type ActivePageTab =
   | 'spec-workbench'
   | 'flat-db-table'
   | 'wafer-full-sim'
-  | 'wafer-l2-sim';
+  | 'wafer-l2-sim'
+  | 'design-master';
 
-export type NavMenuGroupId = 'base-crud' | 'wafer-sim';
+export type NavMenuGroupId = 'base-crud' | 'wafer-sim' | 'design-master';
 
 export interface NavMenuItem {
   id: ActivePageTab;
@@ -51,6 +53,11 @@ export const NAV_MENU_GROUPS: NavMenuGroup[] = [
     id: 'wafer-sim',
     label: 'Wafer Map',
     shortTag: 'MAP',
+  },
+  {
+    id: 'design-master',
+    label: 'Design Master',
+    shortTag: 'DSN',
   },
 ];
 
@@ -106,6 +113,14 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     shortLabel: 'L2~L3 5×5',
     description: 'L2~L3 Multi-Wafer 최적화',
     icon: <Grid3X3 size={15} />,
+  },
+  {
+    id: 'design-master',
+    group: 'design-master',
+    label: '디자인 기준정보',
+    shortLabel: '디자인 기준정보',
+    description: '신규 · 조회·결재 · 매핑',
+    icon: <Compass size={15} />,
   },
 ];
 
