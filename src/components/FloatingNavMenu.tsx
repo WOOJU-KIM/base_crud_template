@@ -13,6 +13,10 @@ import {
   Code2,
   Layers,
   Compass,
+  Columns2,
+  Rows2,
+  PanelRightOpen,
+  PanelBottom,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -22,9 +26,17 @@ export type ActivePageTab =
   | 'flat-db-table'
   | 'wafer-full-sim'
   | 'wafer-l2-sim'
-  | 'design-master';
+  | 'design-master'
+  | 'full-inverted-split'
+  | 'full-top-bottom'
+  | 'full-table-drawer'
+  | 'full-table-chip-dock';
 
-export type NavMenuGroupId = 'base-crud' | 'wafer-sim' | 'design-master';
+export type NavMenuGroupId =
+  | 'base-crud'
+  | 'wafer-sim'
+  | 'design-master'
+  | 'mapping-ux';
 
 export interface NavMenuItem {
   id: ActivePageTab;
@@ -58,6 +70,11 @@ export const NAV_MENU_GROUPS: NavMenuGroup[] = [
     id: 'design-master',
     label: 'Design Master',
     shortTag: 'DSN',
+  },
+  {
+    id: 'mapping-ux',
+    label: 'Child 입력 UX',
+    shortTag: 'INP',
   },
 ];
 
@@ -121,6 +138,38 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     shortLabel: '디자인 기준정보',
     description: '신규 · 조회·결재 · 매핑',
     icon: <Compass size={15} />,
+  },
+  {
+    id: 'full-inverted-split',
+    group: 'mapping-ux',
+    label: '좌65표 : 우35입력',
+    shortLabel: '좌65:우35',
+    description: 'Parent 조회표 + 우측 Child 입력',
+    icon: <Columns2 size={15} />,
+  },
+  {
+    id: 'full-top-bottom',
+    group: 'mapping-ux',
+    label: '상하 분할 (표+카드)',
+    shortLabel: '상하 분할',
+    description: '상단 Parent표 + 하단 4열 Child',
+    icon: <Rows2 size={15} />,
+  },
+  {
+    id: 'full-table-drawer',
+    group: 'mapping-ux',
+    label: '풀 테이블 + Drawer',
+    shortLabel: '풀표+Drawer',
+    description: '100% 풀표 + 우측 슬라이드 입력',
+    icon: <PanelRightOpen size={15} />,
+  },
+  {
+    id: 'full-table-chip-dock',
+    group: 'mapping-ux',
+    label: '풀 테이블 + 하단 도크',
+    shortLabel: '풀표+칩도크',
+    description: '100% 풀표 + 하단 칩 입력 도크',
+    icon: <PanelBottom size={15} />,
   },
 ];
 

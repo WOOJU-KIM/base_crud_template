@@ -1108,6 +1108,7 @@ export function DesignNewPage({ onSaveDesignRecord }: DesignNewPageProps) {
                                 return (
                                   <ClickableCard
                                     key={mod.id}
+                                    label={`${mod.name} 선택`}
                                     padding={1.5}
                                     variant={cardVariant}
                                     onClick={() =>
