@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
+import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Token } from '@astryxdesign/core/Token';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { TextArea } from '@astryxdesign/core/TextArea';
@@ -21,17 +24,33 @@ import {
 import {
   Table,
   pixel,
+  proportional,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
 import { useToast } from '@astryxdesign/core/Toast';
-import { Plus, Copy, Trash2 } from 'lucide-react';
+import {
+  Plus,
+  Copy,
+  Trash2,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Layers,
+  Tag,
+  Cpu,
+  RotateCcw,
+} from 'lucide-react';
 import { getItemsOfType, kvLines, nextUid, splitList } from '../engine';
 import type { TpAlg, TpItem, TpState, TpType } from '../types';
+
+export type MasterLayoutVariant = 'left-panel' | 'top-tabs';
+type MasterSectionId = 'type' | 'category' | 'algorithm';
 
 export interface MasterCatalogTabProps {
   state: TpState;
   excelModeGlobal: boolean;
+  layoutVariant?: MasterLayoutVariant;
   onUpdateTypes: (updater: (prev: TpType[]) => TpType[]) => void;
   onUpdateItems: (updater: (prev: TpItem[]) => TpItem[]) => void;
   onUpdateAlgs: (updater: (prev: TpAlg[]) => TpAlg[]) => void;
@@ -228,6 +247,7 @@ function ListEditPopover({
       <Button
         size="sm"
         variant="ghost"
+        width="100%"
         label={normalizedDisplay || emptyText}
       />
     </Popover>
@@ -390,7 +410,7 @@ function AlgParamsEditPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" label={triggerLabel} />
+      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
     </Popover>
   );
 }
@@ -503,7 +523,7 @@ function CategoryPinMapPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" label={triggerLabel} />
+      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
     </Popover>
   );
 }
@@ -649,7 +669,7 @@ function CategoryParamsPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" label={triggerLabel} />
+      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
     </Popover>
   );
 }
@@ -757,23 +777,31 @@ function CategoryOutputMapPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" label={triggerLabel} />
+      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
     </Popover>
   );
 }
 
 /**
- * ② 기준정보 (원본 testplan_v20_final.html 양식 그대로 — Pure Astryx)
- * - A. Type / B. Category / C. Algorithm 3개 인라인 편집 테이블을 세로로 배치
+ * ② 기준정보 (Pure Meta Astryx — 좌측 패널형 / 상단 탭 와이드형 2종 비교)
  */
 export function MasterCatalogTab({
   state,
   excelModeGlobal,
+  layoutVariant = 'left-panel',
   onUpdateTypes,
   onUpdateItems,
   onUpdateAlgs,
 }: MasterCatalogTabProps) {
   const toast = useToast();
+
+  const [activeSection, setActiveSection] = useState<MasterSectionId>('type');
+  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typePinFilter, setTypePinFilter] = useState<'ALL' | 'DEFINED' | 'UNDEF'>('ALL');
+  const [catFilterType, setCatFilterType] = useState('ALL');
+  const [catFilterAlg, setCatFilterAlg] = useState('ALL');
+  const [algUsedFilter, setAlgUsedFilter] = useState<'ALL' | 'USED' | 'UNUSED'>('ALL');
 
   const [selTypeId, setSelTypeId] = useState<string>(state.types[0]?.id ?? '');
   const [selItemId, setSelItemId] = useState<string>(state.items[0]?.id ?? '');
@@ -900,18 +928,68 @@ export function MasterCatalogTab({
     onUpdateAlgs((prev) => prev.filter((x) => x.id !== selAlgId));
   };
 
-  const typeRows: TypeRow[] = useMemo(
-    () => state.types.map((t, i) => ({ ...t, rowNum: i + 1 })),
-    [state.types]
-  );
-  const itemRows: ItemRow[] = useMemo(
-    () => state.items.map((it, i) => ({ ...it, rowNum: i + 1 })),
-    [state.items]
-  );
-  const algRows: AlgRow[] = useMemo(
-    () => state.algs.map((a, i) => ({ ...a, rowNum: i + 1 })),
-    [state.algs]
-  );
+  const algUsageMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of state.items) {
+      const k = it.algorithm.trim();
+      if (k) m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  }, [state.items]);
+
+  const typeRows: TypeRow[] = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return state.types
+      .map((t, i) => ({ ...t, rowNum: i + 1 }))
+      .filter((t) => {
+        if (typePinFilter === 'DEFINED' && splitList(t.pin_order).length === 0) return false;
+        if (typePinFilter === 'UNDEF' && splitList(t.pin_order).length > 0) return false;
+        if (q) {
+          const hay = `${t.type} ${t.subtypes} ${t.pin_order} ${t.categories} ${t.specs}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [searchQuery, state.types, typePinFilter]);
+
+  const itemRows: ItemRow[] = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const typeCatSet =
+      catFilterType !== 'ALL'
+        ? new Set(
+            splitList(
+              state.types.find((t) => t.type === catFilterType)?.categories ?? ''
+            )
+          )
+        : null;
+    return state.items
+      .map((it, i) => ({ ...it, rowNum: i + 1 }))
+      .filter((it) => {
+        if (typeCatSet && !typeCatSet.has(it.item.trim())) return false;
+        if (catFilterAlg !== 'ALL' && it.algorithm.trim() !== catFilterAlg) return false;
+        if (q) {
+          const hay = `${it.item} ${it.algorithm} ${it.required_specs} ${it.optional_specs} ${it.use_pins}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [catFilterAlg, catFilterType, searchQuery, state.items, state.types]);
+
+  const algRows: AlgRow[] = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return state.algs
+      .map((a, i) => ({ ...a, rowNum: i + 1 }))
+      .filter((a) => {
+        const usedCnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
+        if (algUsedFilter === 'USED' && usedCnt === 0) return false;
+        if (algUsedFilter === 'UNUSED' && usedCnt > 0) return false;
+        if (q) {
+          const hay = `${a.algorithm} ${a.pins} ${a.outputs} ${a.params}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [algUsageMap, algUsedFilter, searchQuery, state.algs]);
 
   const typeColumns: TableColumn<TypeRow>[] = useMemo(() => {
     const patchType = (id: string, patch: Partial<TpType>) => {
@@ -922,7 +1000,7 @@ export function MasterCatalogTab({
       {
         key: 'rowNum',
         header: '#',
-        width: pixel(64),
+        width: pixel(60),
         align: 'center',
         renderCell: (item) => (
           <Button
@@ -936,7 +1014,7 @@ export function MasterCatalogTab({
       {
         key: 'type',
         header: 'type',
-        width: pixel(140),
+        width: isClickEditT ? proportional(1.1, { minWidth: 86 }) : pixel(140),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{item.type}</Text>;
           if (isClickEditT) {
@@ -981,7 +1059,7 @@ export function MasterCatalogTab({
       {
         key: 'subtypes',
         header: 'subtype',
-        width: pixel(130),
+        width: isClickEditT ? proportional(0.9, { minWidth: 68 }) : pixel(130),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{item.subtypes || '-'}</Text>;
           if (isClickEditT) {
@@ -1027,7 +1105,7 @@ export function MasterCatalogTab({
       {
         key: 'pin_order',
         header: 'pin_order',
-        width: pixel(240),
+        width: isClickEditT ? proportional(1.6, { minWidth: 104 }) : pixel(240),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.pin_order).join(', ') || '미정'}</Text>;
           if (isClickEditT) {
@@ -1055,7 +1133,7 @@ export function MasterCatalogTab({
       {
         key: 'optional_pins',
         header: 'optional_pins',
-        width: pixel(140),
+        width: isClickEditT ? proportional(1, { minWidth: 78 }) : pixel(140),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.optional_pins).join(', ') || '-'}</Text>;
           if (isClickEditT) {
@@ -1082,7 +1160,7 @@ export function MasterCatalogTab({
       {
         key: 'categories',
         header: 'categories',
-        width: pixel(240),
+        width: isClickEditT ? proportional(1.6, { minWidth: 104 }) : pixel(240),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.categories).join(', ') || '-'}</Text>;
           if (isClickEditT) {
@@ -1109,7 +1187,7 @@ export function MasterCatalogTab({
       {
         key: 'specs',
         header: '스펙',
-        width: pixel(320),
+        width: isClickEditT ? proportional(2, { minWidth: 120 }) : pixel(320),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.specs).join(', ') || '-'}</Text>;
           if (isClickEditT) {
@@ -1136,7 +1214,7 @@ export function MasterCatalogTab({
       {
         key: 'catCount',
         header: 'category 수',
-        width: pixel(108),
+        width: pixel(isClickEditT ? 88 : 108),
         align: 'center',
         renderCell: (item) => {
           const cnt = getItemsOfType(state, item.type).length;
@@ -1169,7 +1247,7 @@ export function MasterCatalogTab({
       {
         key: 'rowNum',
         header: '#',
-        width: pixel(64),
+        width: pixel(60),
         align: 'center',
         renderCell: (item) => (
           <Button
@@ -1183,7 +1261,7 @@ export function MasterCatalogTab({
       {
         key: 'item',
         header: 'category',
-        width: pixel(136),
+        width: isClickEditI ? proportional(1.1, { minWidth: 82 }) : pixel(136),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{item.item}</Text>;
           if (isClickEditI) {
@@ -1228,7 +1306,7 @@ export function MasterCatalogTab({
       {
         key: 'use_pins',
         header: '사용 핀',
-        width: pixel(150),
+        width: isClickEditI ? proportional(0.85, { minWidth: 64 }) : pixel(150),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{splitList(item.use_pins).join(', ') || '전체'}</Text>;
           if (isClickEditI) {
@@ -1257,7 +1335,7 @@ export function MasterCatalogTab({
       {
         key: 'required_specs',
         header: 'required_specs',
-        width: pixel(210),
+        width: isClickEditI ? proportional(1.4, { minWidth: 96 }) : pixel(210),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{splitList(item.required_specs).join(', ') || '-'}</Text>;
           if (isClickEditI) {
@@ -1284,7 +1362,7 @@ export function MasterCatalogTab({
       {
         key: 'optional_specs',
         header: 'optional_specs',
-        width: pixel(210),
+        width: isClickEditI ? proportional(1.1, { minWidth: 82 }) : pixel(210),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{splitList(item.optional_specs).join(', ') || '-'}</Text>;
           if (isClickEditI) {
@@ -1311,7 +1389,7 @@ export function MasterCatalogTab({
       {
         key: 'algorithm',
         header: 'algorithm',
-        width: pixel(230),
+        width: isClickEditI ? proportional(1.6, { minWidth: 112 }) : pixel(230),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{item.algorithm || '-'}</Text>;
           if (isClickEditI) {
@@ -1360,7 +1438,7 @@ export function MasterCatalogTab({
       {
         key: 'pin_map',
         header: '핀 맵핑',
-        width: pixel(isClickEditI ? 140 : 210),
+        width: isClickEditI ? proportional(0.85, { minWidth: 68 }) : pixel(210),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{item.pin_map.replace(/\n/g, ', ') || '-'}</Text>;
           const alg = algByKey.get(item.algorithm.trim());
@@ -1389,7 +1467,7 @@ export function MasterCatalogTab({
       {
         key: 'params_dev',
         header: '소자 파라미터',
-        width: pixel(isClickEditI ? 140 : 220),
+        width: isClickEditI ? proportional(0.85, { minWidth: 68 }) : pixel(220),
         renderCell: (item) => {
           const alg = algByKey.get(item.algorithm.trim());
           const algPars = parseAlgParams(alg?.params ?? '');
@@ -1431,7 +1509,7 @@ export function MasterCatalogTab({
       {
         key: 'params_test',
         header: '테스트 파라미터',
-        width: pixel(isClickEditI ? 140 : 220),
+        width: isClickEditI ? proportional(0.85, { minWidth: 68 }) : pixel(220),
         renderCell: (item) => {
           const alg = algByKey.get(item.algorithm.trim());
           const algPars = parseAlgParams(alg?.params ?? '');
@@ -1469,7 +1547,7 @@ export function MasterCatalogTab({
       {
         key: 'output_map',
         header: 'output 맵핑',
-        width: pixel(isClickEditI ? 140 : 230),
+        width: isClickEditI ? proportional(0.85, { minWidth: 68 }) : pixel(230),
         renderCell: (item) => {
           if (isExcelI) {
             return (
@@ -1513,7 +1591,7 @@ export function MasterCatalogTab({
       {
         key: 'rowNum',
         header: '#',
-        width: pixel(64),
+        width: pixel(60),
         align: 'center',
         renderCell: (item) => (
           <Button
@@ -1527,7 +1605,7 @@ export function MasterCatalogTab({
       {
         key: 'algorithm',
         header: 'algorithm',
-        width: pixel(250),
+        width: isClickEditA ? proportional(1.8, { minWidth: 130 }) : pixel(250),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{item.algorithm}</Text>;
           if (isClickEditA) {
@@ -1572,7 +1650,7 @@ export function MasterCatalogTab({
       {
         key: 'pins',
         header: 'pin_keys',
-        width: pixel(230),
+        width: isClickEditA ? proportional(1.8, { minWidth: 120 }) : pixel(230),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{splitTokens(item.pins).join(', ') || '-'}</Text>;
           if (isClickEditA) {
@@ -1599,7 +1677,7 @@ export function MasterCatalogTab({
       {
         key: 'params',
         header: '파라미터',
-        width: pixel(isClickEditA ? 200 : 360),
+        width: isClickEditA ? proportional(1.3, { minWidth: 110 }) : pixel(360),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{item.params.replace(/\n/g, '; ') || '-'}</Text>;
           if (isClickEditA) {
@@ -1625,7 +1703,7 @@ export function MasterCatalogTab({
       {
         key: 'outputs',
         header: '출력 키',
-        width: pixel(250),
+        width: isClickEditA ? proportional(1.8, { minWidth: 120 }) : pixel(250),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{splitTokens(item.outputs).join(', ') || '-'}</Text>;
           if (isClickEditA) {
@@ -1652,7 +1730,7 @@ export function MasterCatalogTab({
       {
         key: 'usedCatCount',
         header: '사용 category 수',
-        width: pixel(130),
+        width: pixel(isClickEditA ? 108 : 130),
         align: 'center',
         renderCell: (item) => {
           const key = item.algorithm.trim();
@@ -1667,181 +1745,576 @@ export function MasterCatalogTab({
     ];
   }, [activeAlgCell, isClickEditA, isExcelA, onUpdateAlgs, selAlgId, state.items]);
 
-  return (
-    <ScrollableArea label="기준정보 Type·Category·Algorithm 스크롤" axis="block">
-      <VStack gap={4} padding={1}>
-      {/* A. Type */}
-      <VStack gap={2}>
-        <Heading level={5}>A. Type ({state.types.length})</Heading>
-        <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-          <HStack gap={1.5}>
+  const hasActiveFilter =
+    searchQuery.trim().length > 0 ||
+    (activeSection === 'type' && typePinFilter !== 'ALL') ||
+    (activeSection === 'category' &&
+      (catFilterType !== 'ALL' || catFilterAlg !== 'ALL')) ||
+    (activeSection === 'algorithm' && algUsedFilter !== 'ALL');
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setTypePinFilter('ALL');
+    setCatFilterType('ALL');
+    setCatFilterAlg('ALL');
+    setAlgUsedFilter('ALL');
+  };
+
+  const activeTotalCount =
+    activeSection === 'type'
+      ? state.types.length
+      : activeSection === 'category'
+      ? state.items.length
+      : state.algs.length;
+
+  const activeVisibleCount =
+    activeSection === 'type'
+      ? typeRows.length
+      : activeSection === 'category'
+      ? itemRows.length
+      : algRows.length;
+
+  const currentMode: TableViewMode =
+    activeSection === 'type'
+      ? effectiveTypeMode
+      : activeSection === 'category'
+      ? effectiveItemMode
+      : effectiveAlgMode;
+
+  const handleModeChange = (mode: TableViewMode) => {
+    if (activeSection === 'type') {
+      setTypeViewMode(mode);
+      setActiveTypeCell(null);
+    } else if (activeSection === 'category') {
+      setItemViewMode(mode);
+      setActiveItemCell(null);
+    } else {
+      setAlgViewMode(mode);
+      setActiveAlgCell(null);
+    }
+  };
+
+  const handleAddCurrent = () => {
+    if (activeSection === 'type') handleAddType();
+    else if (activeSection === 'category') handleAddItem();
+    else handleAddAlg();
+  };
+  const handleCopyCurrent = () => {
+    if (activeSection === 'type') handleCopyType();
+    else if (activeSection === 'category') handleCopyItem();
+    else handleCopyAlg();
+  };
+  const handleDeleteCurrent = () => {
+    if (activeSection === 'type') handleDeleteType();
+    else if (activeSection === 'category') handleDeleteItem();
+    else handleDeleteAlg();
+  };
+
+  const addBtnLabel =
+    activeSection === 'type'
+      ? 'Type 추가'
+      : activeSection === 'category'
+      ? 'Category 추가'
+      : 'Algorithm 추가';
+
+  const typeDefinedPinCount = useMemo(
+    () => state.types.filter((t) => splitList(t.pin_order).length > 0).length,
+    [state.types]
+  );
+  const algUsedCount = useMemo(
+    () =>
+      state.algs.filter((a) => (algUsageMap.get(a.algorithm.trim()) ?? 0) > 0)
+        .length,
+    [algUsageMap, state.algs]
+  );
+
+  const mainContent = (
+    <VStack
+      gap={2}
+      padding={layoutVariant === 'left-panel' ? 3 : 0}
+      height="100%"
+      minHeight={0}
+      width="100%"
+    >
+      {/* 상단 1줄 툴바 */}
+      <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+        <HStack gap={1.5} vAlign="center" wrap="wrap">
+          {layoutVariant === 'left-panel' ? (
             <Button
               size="sm"
-              variant="secondary"
-              icon={<Plus size={13} />}
-              label="type 추가"
-              onClick={handleAddType}
+              variant="ghost"
+              icon={
+                isLeftPanelOpen ? (
+                  <PanelLeftClose size={14} />
+                ) : (
+                  <PanelLeftOpen size={14} />
+                )
+              }
+              label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
+              isIconOnly
+              onClick={() => setIsLeftPanelOpen((v) => !v)}
             />
-            <Button
+          ) : (
+            <SegmentedControl
+              label="기준정보 섹션 전환"
               size="sm"
-              variant="secondary"
-              icon={<Copy size={13} />}
-              label="type 복사"
-              onClick={handleCopyType}
-            />
-            <Button
-              size="sm"
-              variant="destructive"
-              icon={<Trash2 size={13} />}
-              label="type 삭제"
-              onClick={handleDeleteType}
-            />
-          </HStack>
-          <SegmentedControl
-            label="Type 테이블 편집 모드"
+              value={activeSection}
+              onChange={(v) => {
+                setActiveSection(v as MasterSectionId);
+                clearFilters();
+              }}
+            >
+              <SegmentedControlItem
+                value="type"
+                label={`A. Type (${state.types.length})`}
+              />
+              <SegmentedControlItem
+                value="category"
+                label={`B. Category (${state.items.length})`}
+              />
+              <SegmentedControlItem
+                value="algorithm"
+                label={`C. Algorithm (${state.algs.length})`}
+              />
+            </SegmentedControl>
+          )}
+
+          <TextInput
+            label="기준정보 검색"
+            isLabelHidden
             size="sm"
-            value={effectiveTypeMode}
-            onChange={(v) => {
-              setTypeViewMode(v as TableViewMode);
-              setActiveTypeCell(null);
-            }}
-          >
-            <SegmentedControlItem value="click-edit" label="클릭 편집 (기본)" />
-            <SegmentedControlItem value="inline-form" label="전체 입력 폼" />
-            <SegmentedControlItem value="excel" label="엑셀 보기" />
-          </SegmentedControl>
-        </HStack>
-        <Card padding={0} variant="default" width="100%">
-          <Table
-            idKey="id"
-            data={typeRows}
-            columns={typeColumns}
-            density={isExcelT || isClickEditT ? 'compact' : 'balanced'}
-            dividers={isExcelT ? 'grid' : 'rows'}
-            textOverflow="truncate"
-            plugins={{ stickyColumns: typeStickyPlugin }}
+            width={200}
+            startContent={<Search size={13} />}
+            placeholder={
+              activeSection === 'type'
+                ? 'Type · 핀 · 스펙 검색'
+                : activeSection === 'category'
+                ? 'Category · 알고리즘 검색'
+                : 'Algorithm · 키 · 출력 검색'
+            }
+            value={searchQuery}
+            onChange={setSearchQuery}
           />
-        </Card>
-      </VStack>
 
-      <Divider />
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Plus size={13} />}
+            label={addBtnLabel}
+            onClick={handleAddCurrent}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Copy size={13} />}
+            label="복사"
+            onClick={handleCopyCurrent}
+          />
+          <Button
+            size="sm"
+            variant="destructive"
+            icon={<Trash2 size={13} />}
+            label="삭제"
+            onClick={handleDeleteCurrent}
+          />
+        </HStack>
 
-      {/* B. Category */}
-      <VStack gap={2}>
-        <Heading level={5}>B. Category ({state.items.length})</Heading>
+        <SegmentedControl
+          label="기준정보 테이블 편집 모드"
+          size="sm"
+          value={currentMode}
+          onChange={(v) => handleModeChange(v as TableViewMode)}
+        >
+          <SegmentedControlItem value="click-edit" label="클릭 편집" />
+          <SegmentedControlItem value="inline-form" label="전체 폼" />
+          <SegmentedControlItem value="excel" label="엑셀 보기" />
+        </SegmentedControl>
+      </HStack>
+
+      {/* 활성 필터 칩 바 */}
+      {hasActiveFilter && (
         <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-          <HStack gap={1.5}>
+          <HStack gap={1} vAlign="center" wrap="wrap">
+            <Text type="supporting" color="secondary">
+              필터:
+            </Text>
+            {activeSection === 'type' && typePinFilter !== 'ALL' && (
+              <Token
+                size="sm"
+                color="teal"
+                label={typePinFilter === 'DEFINED' ? '핀 정의됨' : '핀 미정'}
+                onRemove={() => setTypePinFilter('ALL')}
+              />
+            )}
+            {activeSection === 'category' && catFilterType !== 'ALL' && (
+              <Token
+                size="sm"
+                color="teal"
+                label={`Type: ${catFilterType}`}
+                onRemove={() => setCatFilterType('ALL')}
+              />
+            )}
+            {activeSection === 'category' && catFilterAlg !== 'ALL' && (
+              <Token
+                size="sm"
+                color="blue"
+                label={`Algorithm: ${catFilterAlg}`}
+                onRemove={() => setCatFilterAlg('ALL')}
+              />
+            )}
+            {activeSection === 'algorithm' && algUsedFilter !== 'ALL' && (
+              <Token
+                size="sm"
+                color="blue"
+                label={algUsedFilter === 'USED' ? '사용 중' : '미사용'}
+                onRemove={() => setAlgUsedFilter('ALL')}
+              />
+            )}
+            {searchQuery.trim() && (
+              <Token
+                size="sm"
+                label={`검색: "${searchQuery.trim()}"`}
+                onRemove={() => setSearchQuery('')}
+              />
+            )}
+          </HStack>
+          <HStack gap={1.5} vAlign="center">
+            <Text type="supporting" color="secondary">
+              표시 {activeVisibleCount} / 전체 {activeTotalCount}건
+            </Text>
             <Button
               size="sm"
-              variant="secondary"
-              icon={<Plus size={13} />}
-              label="category 추가"
-              onClick={handleAddItem}
-            />
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Copy size={13} />}
-              label="category 복사"
-              onClick={handleCopyItem}
-            />
-            <Button
-              size="sm"
-              variant="destructive"
-              icon={<Trash2 size={13} />}
-              label="category 삭제"
-              onClick={handleDeleteItem}
+              variant="ghost"
+              icon={<RotateCcw size={12} />}
+              label="초기화"
+              onClick={clearFilters}
             />
           </HStack>
-          <SegmentedControl
-            label="Category 테이블 편집 모드"
-            size="sm"
-            value={effectiveItemMode}
-            onChange={(v) => {
-              setItemViewMode(v as TableViewMode);
-              setActiveItemCell(null);
-            }}
-          >
-            <SegmentedControlItem value="click-edit" label="클릭 편집 (기본)" />
-            <SegmentedControlItem value="inline-form" label="전체 입력 폼" />
-            <SegmentedControlItem value="excel" label="엑셀 보기" />
-          </SegmentedControl>
         </HStack>
+      )}
+
+      {/* 섹션 보조 안내 (간결하게 1줄) */}
+      {activeSection === 'category' && (
         <Text type="supporting" color="secondary">
           ± 표시 파라미터는 P형 DUT에서 자동으로 -1배가 적용됩니다. N형은 그대로입니다.
         </Text>
-        <Card padding={0} variant="default" width="100%">
-          <Table
-            idKey="id"
-            data={itemRows}
-            columns={itemColumns}
-            density={isExcelI || isClickEditI ? 'compact' : 'balanced'}
-            dividers={isExcelI ? 'grid' : 'rows'}
-            textOverflow="truncate"
-            plugins={{ stickyColumns: itemStickyPlugin }}
-          />
-        </Card>
-      </VStack>
-
-      <Divider />
-
-      {/* C. Algorithm */}
-      <VStack gap={2}>
-        <Heading level={5}>C. Algorithm ({state.algs.length})</Heading>
-        <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-          <HStack gap={1.5}>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Plus size={13} />}
-              label="algorithm 추가"
-              onClick={handleAddAlg}
-            />
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Copy size={13} />}
-              label="algorithm 복사"
-              onClick={handleCopyAlg}
-            />
-            <Button
-              size="sm"
-              variant="destructive"
-              icon={<Trash2 size={13} />}
-              label="algorithm 삭제"
-              onClick={handleDeleteAlg}
-            />
-          </HStack>
-          <SegmentedControl
-            label="Algorithm 테이블 편집 모드"
-            size="sm"
-            value={effectiveAlgMode}
-            onChange={(v) => {
-              setAlgViewMode(v as TableViewMode);
-              setActiveAlgCell(null);
-            }}
-          >
-            <SegmentedControlItem value="click-edit" label="클릭 편집 (기본)" />
-            <SegmentedControlItem value="inline-form" label="전체 입력 폼" />
-            <SegmentedControlItem value="excel" label="엑셀 보기" />
-          </SegmentedControl>
-        </HStack>
+      )}
+      {activeSection === 'algorithm' && (
         <Text type="supporting" color="secondary">
-          파라미터는 이름과 변수 타입만 정의합니다. 소자 또는 테스트 그룹은 B의 두 열에 대응합니다.
+          파라미터는 이름과 변수 타입만 정의합니다. 소자 또는 테스트 그룹은 B. Category의 두 열에 대응합니다.
         </Text>
-        <Card padding={0} variant="default" width="100%">
-          <Table
-            idKey="id"
-            data={algRows}
-            columns={algColumns}
-            density={isExcelA || isClickEditA ? 'compact' : 'balanced'}
-            dividers={isExcelA ? 'grid' : 'rows'}
-            textOverflow="truncate"
-            plugins={{ stickyColumns: algStickyPlugin }}
-          />
+      )}
+
+      {/* 풀 높이 단일 스프레드 (내부 세로 스크롤만, 클릭 편집 시 가로 스크롤 0) */}
+      <StackItem size="fill" isScrollable>
+        <Card padding={0} variant="default" height="100%" width="100%">
+          {activeSection === 'type' && (
+            <Table
+              idKey="id"
+              data={typeRows}
+              columns={typeColumns}
+              density={isExcelT || isClickEditT ? 'compact' : 'balanced'}
+              dividers={isExcelT ? 'grid' : 'rows'}
+              textOverflow="truncate"
+              plugins={
+                isClickEditT ? undefined : { stickyColumns: typeStickyPlugin }
+              }
+            />
+          )}
+          {activeSection === 'category' && (
+            <Table
+              idKey="id"
+              data={itemRows}
+              columns={itemColumns}
+              density={isExcelI || isClickEditI ? 'compact' : 'balanced'}
+              dividers={isExcelI ? 'grid' : 'rows'}
+              textOverflow="truncate"
+              plugins={
+                isClickEditI ? undefined : { stickyColumns: itemStickyPlugin }
+              }
+            />
+          )}
+          {activeSection === 'algorithm' && (
+            <Table
+              idKey="id"
+              data={algRows}
+              columns={algColumns}
+              density={isExcelA || isClickEditA ? 'compact' : 'balanced'}
+              dividers={isExcelA ? 'grid' : 'rows'}
+              textOverflow="truncate"
+              plugins={
+                isClickEditA ? undefined : { stickyColumns: algStickyPlugin }
+              }
+            />
+          )}
         </Card>
-      </VStack>
-      </VStack>
-    </ScrollableArea>
+      </StackItem>
+    </VStack>
+  );
+
+  // Variant 2: 상단 탭 와이드형 (좌측 패널 없이 100% 풀와이드)
+  if (layoutVariant === 'top-tabs') {
+    return mainContent;
+  }
+
+  // Variant 1: 좌측 패널형 (A/B/C 전환 + 섹션별 연관 필터)
+  return (
+    <Layout
+      defaultHasDividers
+      start={
+        isLeftPanelOpen ? (
+          <LayoutPanel width={224} padding={3}>
+            <ScrollableArea
+              label="기준정보 섹션 및 연관 필터"
+              axis="block"
+              height="100%"
+            >
+              <VStack gap={3}>
+                {/* A / B / C 마스터 섹션 전환 */}
+                <VStack gap={1}>
+                  <Text type="supporting" weight="semibold" color="secondary">
+                    기준정보 테이블
+                  </Text>
+                  <List density="compact">
+                    <ListItem
+                      label="A. Type"
+                      startContent={<Layers size={14} />}
+                      endContent={
+                        <Badge
+                          variant={activeSection === 'type' ? 'teal' : 'neutral'}
+                          label={`${state.types.length}`}
+                        />
+                      }
+                      isSelected={activeSection === 'type'}
+                      onClick={() => {
+                        setActiveSection('type');
+                        clearFilters();
+                      }}
+                    />
+                    <ListItem
+                      label="B. Category"
+                      startContent={<Tag size={14} />}
+                      endContent={
+                        <Badge
+                          variant={
+                            activeSection === 'category' ? 'blue' : 'neutral'
+                          }
+                          label={`${state.items.length}`}
+                        />
+                      }
+                      isSelected={activeSection === 'category'}
+                      onClick={() => {
+                        setActiveSection('category');
+                        clearFilters();
+                      }}
+                    />
+                    <ListItem
+                      label="C. Algorithm"
+                      startContent={<Cpu size={14} />}
+                      endContent={
+                        <Badge
+                          variant={
+                            activeSection === 'algorithm' ? 'blue' : 'neutral'
+                          }
+                          label={`${state.algs.length}`}
+                        />
+                      }
+                      isSelected={activeSection === 'algorithm'}
+                      onClick={() => {
+                        setActiveSection('algorithm');
+                        clearFilters();
+                      }}
+                    />
+                  </List>
+                </VStack>
+
+                <Divider />
+
+                {/* 섹션별 연관 필터 */}
+                {activeSection === 'type' && (
+                  <VStack gap={1}>
+                    <Text type="supporting" weight="semibold" color="secondary">
+                      핀 정의 상태
+                    </Text>
+                    <List density="compact">
+                      <ListItem
+                        label="전체 Type"
+                        endContent={
+                          <Badge variant="neutral" label={`${state.types.length}`} />
+                        }
+                        isSelected={typePinFilter === 'ALL'}
+                        onClick={() => setTypePinFilter('ALL')}
+                      />
+                      <ListItem
+                        label="핀 정의됨"
+                        startContent={<StatusDot variant="success" />}
+                        endContent={
+                          <Badge variant="green" label={`${typeDefinedPinCount}`} />
+                        }
+                        isSelected={typePinFilter === 'DEFINED'}
+                        onClick={() => setTypePinFilter('DEFINED')}
+                      />
+                      <ListItem
+                        label="핀 미정"
+                        startContent={<StatusDot variant="warning" />}
+                        endContent={
+                          <Badge
+                            variant="neutral"
+                            label={`${state.types.length - typeDefinedPinCount}`}
+                          />
+                        }
+                        isSelected={typePinFilter === 'UNDEF'}
+                        onClick={() => setTypePinFilter('UNDEF')}
+                      />
+                    </List>
+                  </VStack>
+                )}
+
+                {activeSection === 'category' && (
+                  <>
+                    <VStack gap={1}>
+                      <HStack hAlign="between" vAlign="center">
+                        <Text
+                          type="supporting"
+                          weight="semibold"
+                          color="secondary"
+                        >
+                          Type별 필터
+                        </Text>
+                        {catFilterType !== 'ALL' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            label="전체"
+                            onClick={() => setCatFilterType('ALL')}
+                          />
+                        )}
+                      </HStack>
+                      <List density="compact">
+                        {state.types.map((t) => {
+                          const cnt = splitList(t.categories).length;
+                          if (cnt === 0) return null;
+                          return (
+                            <ListItem
+                              key={t.id}
+                              label={t.type}
+                              startContent={<StatusDot variant="accent" />}
+                              endContent={
+                                <Badge
+                                  variant={
+                                    catFilterType === t.type ? 'blue' : 'neutral'
+                                  }
+                                  label={`${cnt}`}
+                                />
+                              }
+                              isSelected={catFilterType === t.type}
+                              onClick={() =>
+                                setCatFilterType((cur) =>
+                                  cur === t.type ? 'ALL' : t.type
+                                )
+                              }
+                            />
+                          );
+                        })}
+                      </List>
+                    </VStack>
+
+                    <Divider />
+
+                    <VStack gap={1}>
+                      <HStack hAlign="between" vAlign="center">
+                        <Text
+                          type="supporting"
+                          weight="semibold"
+                          color="secondary"
+                        >
+                          Algorithm별 필터
+                        </Text>
+                        {catFilterAlg !== 'ALL' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            label="전체"
+                            onClick={() => setCatFilterAlg('ALL')}
+                          />
+                        )}
+                      </HStack>
+                      <List density="compact">
+                        {state.algs.map((a) => {
+                          const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
+                          if (cnt === 0) return null;
+                          return (
+                            <ListItem
+                              key={a.id}
+                              label={a.algorithm}
+                              endContent={
+                                <Badge
+                                  variant={
+                                    catFilterAlg === a.algorithm
+                                      ? 'blue'
+                                      : 'neutral'
+                                  }
+                                  label={`${cnt}`}
+                                />
+                              }
+                              isSelected={catFilterAlg === a.algorithm}
+                              onClick={() =>
+                                setCatFilterAlg((cur) =>
+                                  cur === a.algorithm ? 'ALL' : a.algorithm
+                                )
+                              }
+                            />
+                          );
+                        })}
+                      </List>
+                    </VStack>
+                  </>
+                )}
+
+                {activeSection === 'algorithm' && (
+                  <VStack gap={1}>
+                    <Text type="supporting" weight="semibold" color="secondary">
+                      사용 상태
+                    </Text>
+                    <List density="compact">
+                      <ListItem
+                        label="전체 Algorithm"
+                        endContent={
+                          <Badge variant="neutral" label={`${state.algs.length}`} />
+                        }
+                        isSelected={algUsedFilter === 'ALL'}
+                        onClick={() => setAlgUsedFilter('ALL')}
+                      />
+                      <ListItem
+                        label="Category에서 사용 중"
+                        startContent={<StatusDot variant="success" />}
+                        endContent={
+                          <Badge variant="blue" label={`${algUsedCount}`} />
+                        }
+                        isSelected={algUsedFilter === 'USED'}
+                        onClick={() => setAlgUsedFilter('USED')}
+                      />
+                      <ListItem
+                        label="미사용"
+                        startContent={<StatusDot variant="neutral" />}
+                        endContent={
+                          <Badge
+                            variant="neutral"
+                            label={`${state.algs.length - algUsedCount}`}
+                          />
+                        }
+                        isSelected={algUsedFilter === 'UNUSED'}
+                        onClick={() => setAlgUsedFilter('UNUSED')}
+                      />
+                    </List>
+                  </VStack>
+                )}
+              </VStack>
+            </ScrollableArea>
+          </LayoutPanel>
+        ) : undefined
+      }
+      content={<LayoutContent padding={0}>{mainContent}</LayoutContent>}
+    />
   );
 }

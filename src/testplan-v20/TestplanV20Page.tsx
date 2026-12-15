@@ -33,7 +33,10 @@ import {
 } from './engine';
 import type { TpState } from './types';
 import { DutSpecTab } from './components/DutSpecTab';
-import { MasterCatalogTab } from './components/MasterCatalogTab';
+import {
+  MasterCatalogTab,
+  type MasterLayoutVariant,
+} from './components/MasterCatalogTab';
 import { FinalPlanTab } from './components/FinalPlanTab';
 
 export type TestplanSection = 'master' | 'dut-spec';
@@ -42,16 +45,18 @@ type DbStatus = 'loading' | 'connected' | 'saving' | 'offline';
 
 export interface TestplanV20PageProps {
   section?: TestplanSection;
+  masterLayoutVariant?: MasterLayoutVariant;
   onSelectSection?: (section: TestplanSection) => void;
 }
 
 /**
  * [Testplan v20 — 100% Pure Meta Astryx + 실 DB 연동]
- * - 사이드바 중메뉴 [기준정보] / [모듈·DUT·스펙 정보(좌측 필터 패널 + Edge-to-Edge 테이블)] 분리
+ * - 사이드바 중메뉴 [기준정보] / [모듈·DUT·스펙 정보] 분리
  * - Lumos 스타일 SQLite3 (Oracle 호환 스키마) 백엔드(/api/testplan/*)와 실시간 자동 동기화
  */
 export function TestplanV20Page({
   section = 'dut-spec',
+  masterLayoutVariant = 'left-panel',
   onSelectSection,
 }: TestplanV20PageProps) {
   const toast = useToast();
@@ -344,7 +349,12 @@ export function TestplanV20Page({
         <LayoutContent padding={0}>
           <VStack
             gap={2}
-            padding={section === 'dut-spec' && dutSubPane === 'p1' ? 0 : 3}
+            padding={
+              (section === 'dut-spec' && dutSubPane === 'p1') ||
+              (section === 'master' && masterLayoutVariant === 'left-panel')
+                ? 0
+                : 3
+            }
             height="100%"
             minHeight={0}
             width="100%"
@@ -355,6 +365,7 @@ export function TestplanV20Page({
                 <MasterCatalogTab
                   state={state}
                   excelModeGlobal={excelAll}
+                  layoutVariant={masterLayoutVariant}
                   onUpdateTypes={(updater) =>
                     setState((prev) => ({
                       ...prev,
