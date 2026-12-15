@@ -1,17 +1,25 @@
 import { useMemo, useState } from 'react';
+import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
+import { Grid } from '@astryxdesign/core/Grid';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Card } from '@astryxdesign/core/Card';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { Token } from '@astryxdesign/core/Token';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Popover } from '@astryxdesign/core/Popover';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
+import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
+import { Divider } from '@astryxdesign/core/Divider';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import {
   SegmentedControl,
@@ -20,11 +28,25 @@ import {
 import {
   Table,
   pixel,
+  proportional,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
 import { useToast } from '@astryxdesign/core/Toast';
-import { Plus, Copy, Trash2, Sparkles } from 'lucide-react';
+import {
+  Plus,
+  Copy,
+  Trash2,
+  Sparkles,
+  Search,
+  PanelRightOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Layers,
+  AlertCircle,
+  Folder,
+  RotateCcw,
+} from 'lucide-react';
 import {
   fillMissingSpecDefaults,
   getItemsOfType,
@@ -69,6 +91,14 @@ export function DutSpecTab({
   const [viewMode, setViewMode] = useState<DutViewMode>('click-edit');
   const [activeCell, setActiveCell] = useState<string | null>(null);
   const [excelLocalS, setExcelLocalS] = useState(false);
+
+  // Filters & variant UI states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterType, setFilterType] = useState('ALL');
+  const [filterModule, setFilterModule] = useState('ALL');
+  const [onlyErrors, setOnlyErrors] = useState(false);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
 
   const effectiveMode: DutViewMode = excelModeGlobal ? 'excel' : viewMode;
   const isExcelD = effectiveMode === 'excel';
@@ -198,10 +228,92 @@ export function DutSpecTab({
     onUpdateSpecs((prev) => [...prev, rec]);
   };
 
-  const dutRows: DutRow[] = useMemo(
-    () => state.duts.map((d, idx) => ({ ...d, rowNum: idx + 1 })),
-    [state.duts]
+  const dutRows: DutRow[] = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return state.duts
+      .map((d, idx) => ({ ...d, rowNum: idx + 1 }))
+      .filter((d) => {
+        if (filterType !== 'ALL' && d.type !== filterType) return false;
+        if (filterModule !== 'ALL' && d.module !== filterModule) return false;
+        if (onlyErrors) {
+          const info = plan.dutInfoMap[d.id];
+          if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
+            return false;
+          }
+        }
+        if (q) {
+          const hay = `${d.module} ${d.dut} ${d.group} ${d.type} ${d.subtype} ${d.items}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [filterModule, filterType, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
+
+  const moduleCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const d of state.duts) {
+      const k = d.module || '(미지정)';
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return Array.from(m.entries());
+  }, [state.duts]);
+
+  const typeCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const d of state.duts) {
+      const k = d.type || '(미지정)';
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return Array.from(m.entries());
+  }, [state.duts]);
+
+  const errorDutCount = useMemo(
+    () =>
+      state.duts.filter((d) => {
+        const info = plan.dutInfoMap[d.id];
+        return Boolean(info && (info.errs.length > 0 || info.errorRowCount > 0));
+      }).length,
+    [plan.dutInfoMap, state.duts]
   );
+
+  const typeErrorSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const d of state.duts) {
+      const info = plan.dutInfoMap[d.id];
+      if (info && (info.errs.length > 0 || info.errorRowCount > 0)) {
+        s.add(d.type);
+      }
+    }
+    return s;
+  }, [plan.dutInfoMap, state.duts]);
+
+  const selectedDut = useMemo(
+    () => state.duts.find((d) => d.id === selectedDutId) ?? state.duts[0] ?? null,
+    [selectedDutId, state.duts]
+  );
+
+  const selectedDutPlanRows = useMemo(
+    () => (selectedDut ? plan.rows.filter((r) => r.dutId === selectedDut.id) : []),
+    [plan.rows, selectedDut]
+  );
+
+  const passPct =
+    plan.rows.length > 0
+      ? Math.round((plan.okCount / plan.rows.length) * 100)
+      : 100;
+
+  const hasActiveFilter =
+    filterModule !== 'ALL' ||
+    filterType !== 'ALL' ||
+    onlyErrors ||
+    searchQuery.trim().length > 0;
+
+  const clearAllFilters = () => {
+    setFilterModule('ALL');
+    setFilterType('ALL');
+    setOnlyErrors(false);
+    setSearchQuery('');
+  };
 
   const specRows: SpecRow[] = useMemo(
     () => state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 })),
@@ -257,7 +369,7 @@ export function DutSpecTab({
       {
         key: 'rowNum',
         header: '#',
-        width: pixel(64),
+        width: pixel(60),
         align: 'center',
         renderCell: (item) => (
           <Button
@@ -271,25 +383,25 @@ export function DutSpecTab({
       {
         key: 'module',
         header: 'module',
-        width: pixel(104),
+        width: isClickEdit ? proportional(1, { minWidth: 74 }) : pixel(104),
         renderCell: (item) => renderTextField(item, 'module'),
       },
       {
         key: 'dut',
         header: 'DUT 이름',
-        width: pixel(136),
+        width: isClickEdit ? proportional(1.2, { minWidth: 88 }) : pixel(136),
         renderCell: (item) => renderTextField(item, 'dut'),
       },
       {
         key: 'group',
         header: 'group',
-        width: pixel(108),
+        width: isClickEdit ? proportional(0.9, { minWidth: 68 }) : pixel(108),
         renderCell: (item) => renderTextField(item, 'group'),
       },
       {
         key: 'type',
         header: 'type',
-        width: pixel(148),
+        width: isClickEdit ? proportional(1.1, { minWidth: 86 }) : pixel(148),
         renderCell: (item) => {
           if (isExcelD) return <Text type="code">{item.type}</Text>;
           if (isClickEdit) {
@@ -348,7 +460,7 @@ export function DutSpecTab({
       {
         key: 'subtype',
         header: 'subtype',
-        width: pixel(136),
+        width: isClickEdit ? proportional(1, { minWidth: 78 }) : pixel(136),
         renderCell: (item) => {
           const subs = getSubtypeOptions(state, item.type);
           if (isExcelD) return <Text type="code">{item.subtype || 'DEFAULT'}</Text>;
@@ -396,9 +508,11 @@ export function DutSpecTab({
       {
         key: 'pins',
         header: isClickEdit
-          ? '핀 번호 배정 (클릭 편집)'
+          ? '핀 번호'
           : `핀 번호 배정 (최대 ${maxPinCount})`,
-        width: pixel(isClickEdit ? 280 : pinsColWidth),
+        width: isClickEdit
+          ? proportional(1.5, { minWidth: 96 })
+          : pixel(pinsColWidth),
         renderCell: (item) => {
           const { slots, requiredCount } = getPinSlots(state, item.type);
           const summary =
@@ -453,7 +567,7 @@ export function DutSpecTab({
                   </VStack>
                 }
               >
-                <Button size="sm" variant="ghost" label={summary} />
+                <Button size="sm" variant="ghost" width="100%" label={summary} />
               </Popover>
             );
           }
@@ -487,8 +601,10 @@ export function DutSpecTab({
       },
       {
         key: 'specs',
-        header: isClickEdit ? '스펙 값 (클릭 편집)' : '스펙 값',
-        width: pixel(isClickEdit ? 380 : specsColWidth),
+        header: '스펙 값',
+        width: isClickEdit
+          ? proportional(1.8, { minWidth: 110 })
+          : pixel(specsColWidth),
         renderCell: (item) => {
           const fields = getSpecFieldsForDut(state, item);
           const polOpts = getPolarityOptions(state, item.type);
@@ -578,7 +694,7 @@ export function DutSpecTab({
                   </VStack>
                 }
               >
-                <Button size="sm" variant="ghost" label={summary} />
+                <Button size="sm" variant="ghost" width="100%" label={summary} />
               </Popover>
             );
           }
@@ -624,8 +740,10 @@ export function DutSpecTab({
       },
       {
         key: 'items',
-        header: isClickEdit ? 'category (클릭 토글)' : 'category',
-        width: pixel(isClickEdit ? 230 : catsColWidth),
+        header: 'category',
+        width: isClickEdit
+          ? proportional(1.6, { minWidth: 108 })
+          : pixel(catsColWidth),
         renderCell: (item) => {
           const typeItems = getItemsOfType(state, item.type);
           const activeSet = new Set(splitList(item.items));
@@ -637,11 +755,11 @@ export function DutSpecTab({
                 width={260}
                 padding={3}
                 placement="below"
-                label={`${item.dut} Category 토글`}
+                label={`${item.dut || '새 DUT'} Category 토글`}
                 content={
                   <VStack gap={1.5}>
                     <Text type="supporting" weight="semibold">
-                      {item.dut} · 측정 항목 (ON/OFF)
+                      {item.dut || '(새 DUT)'} · 측정 항목 (ON/OFF)
                     </Text>
                     {typeItems.map((it) => {
                       const code = it.item.trim();
@@ -670,6 +788,7 @@ export function DutSpecTab({
                 <Button
                   size="sm"
                   variant="ghost"
+                  width="100%"
                   label={item.items || '(미선택)'}
                 />
               </Popover>
@@ -715,7 +834,7 @@ export function DutSpecTab({
       {
         key: 'status',
         header: '상태',
-        width: pixel(160),
+        width: pixel(isClickEdit ? 84 : 160),
         renderCell: (item) => {
           const info = plan.dutInfoMap[item.id];
           if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
@@ -826,57 +945,86 @@ export function DutSpecTab({
     [isExcelS, onUpdateSpecs]
   );
 
-  return (
-    <VStack gap={2} height="100%" minHeight={0} width="100%">
-      {/* 상단 툴바: DUT CRUD + 보기/편집 모드 전환 */}
-      <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-        <HStack gap={1.5} vAlign="center" wrap="wrap">
-          <Badge variant="blue" label="DUT 1개 = 1행" />
-          <DropdownMenu
-            button={{
-              size: 'sm',
-              variant: 'secondary',
-              icon: <Plus size={13} />,
-              label: 'DUT 추가',
-            }}
-            items={[
-              {
-                id: 'below-current',
-                label: '현재 행 아래',
-                description: (() => {
-                  const idx = state.duts.findIndex(
-                    (d) => d.id === selectedDutId
-                  );
-                  return idx >= 0
-                    ? `#${idx + 1} 행 바로 아래에 삽입`
-                    : '선택된 행 아래에 삽입';
-                })(),
-                onClick: () => handleAddDut('below'),
-              },
-              {
-                id: 'bottom-row',
-                label: '맨 아래 행',
-                description: `마지막(#${state.duts.length + 1}) 행에 추가`,
-                onClick: () => handleAddDut('bottom'),
-              },
-            ]}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Copy size={13} />}
-            label="DUT 복사"
-            onClick={handleCopyDut}
-          />
-          <Button
-            size="sm"
-            variant="destructive"
-            icon={<Trash2 size={13} />}
-            label="DUT 삭제"
-            onClick={handleDeleteDut}
-          />
-        </HStack>
+  const toolbarBlock = (
+    <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+      <HStack gap={1.5} vAlign="center" wrap="wrap">
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={
+            isLeftPanelOpen ? (
+              <PanelLeftClose size={14} />
+            ) : (
+              <PanelLeftOpen size={14} />
+            )
+          }
+          label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
+          isIconOnly
+          onClick={() => setIsLeftPanelOpen((v) => !v)}
+        />
+        <TextInput
+          label="DUT 검색"
+          isLabelHidden
+          size="sm"
+          width={210}
+          startContent={<Search size={13} />}
+          placeholder="DUT · Module · 항목 검색"
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
+        <DropdownMenu
+          button={{
+            size: 'sm',
+            variant: 'secondary',
+            icon: <Plus size={13} />,
+            label: 'DUT 추가',
+          }}
+          items={[
+            {
+              id: 'below-current',
+              label: '현재 행 아래',
+              description: (() => {
+                const idx = state.duts.findIndex(
+                  (d) => d.id === selectedDutId
+                );
+                return idx >= 0
+                  ? `#${idx + 1} 행 바로 아래에 삽입`
+                  : '선택된 행 아래에 삽입';
+              })(),
+              onClick: () => handleAddDut('below'),
+            },
+            {
+              id: 'bottom-row',
+              label: '맨 아래 행',
+              description: `마지막(#${state.duts.length + 1}) 행에 추가`,
+              onClick: () => handleAddDut('bottom'),
+            },
+          ]}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<Copy size={13} />}
+          label="복사"
+          onClick={handleCopyDut}
+        />
+        <Button
+          size="sm"
+          variant="destructive"
+          icon={<Trash2 size={13} />}
+          label="삭제"
+          onClick={handleDeleteDut}
+        />
+      </HStack>
 
+      <HStack gap={1.5} vAlign="center" wrap="wrap">
+        <Button
+          size="sm"
+          variant={isInspectorOpen ? 'primary' : 'secondary'}
+          icon={<PanelRightOpen size={13} />}
+          label="상세 인스펙터"
+          onClick={() => setIsInspectorOpen((v) => !v)}
+        />
         <SegmentedControl
           label="DUT 테이블 편집 모드"
           size="sm"
@@ -886,67 +1034,524 @@ export function DutSpecTab({
             setActiveCell(null);
           }}
         >
-          <SegmentedControlItem value="click-edit" label="클릭 편집 (기본)" />
-          <SegmentedControlItem value="inline-form" label="전체 입력 폼" />
+          <SegmentedControlItem value="click-edit" label="클릭 편집" />
+          <SegmentedControlItem value="inline-form" label="전체 폼" />
           <SegmentedControlItem value="excel" label="엑셀 보기" />
         </SegmentedControl>
       </HStack>
+    </HStack>
+  );
 
-      {/* 메인 DUT 스프레드: 남은 화면 높이를 꽉 채우고 내부 세로·가로 스크롤 */}
-      <StackItem size="fill" isScrollable>
-        <Card padding={0} variant="default" height="100%" width="100%">
-          <Table
-            idKey="id"
-            data={dutRows}
-            columns={dutColumns}
-            density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
-            dividers={isExcelD ? 'grid' : 'rows'}
-            textOverflow="truncate"
-            plugins={{ stickyColumns: dutStickyPlugin }}
+  const activeFilterStrip = hasActiveFilter ? (
+    <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+      <HStack gap={1} vAlign="center" wrap="wrap">
+        <Text type="supporting" color="secondary">
+          필터 적용:
+        </Text>
+        {filterModule !== 'ALL' && (
+          <Token
+            size="sm"
+            color="blue"
+            label={`Module: ${filterModule}`}
+            onRemove={() => setFilterModule('ALL')}
           />
-        </Card>
-      </StackItem>
+        )}
+        {filterType !== 'ALL' && (
+          <Token
+            size="sm"
+            color="teal"
+            label={`Type: ${filterType}`}
+            onRemove={() => setFilterType('ALL')}
+          />
+        )}
+        {onlyErrors && (
+          <Token
+            size="sm"
+            color="red"
+            label="오류 DUT만"
+            onRemove={() => setOnlyErrors(false)}
+          />
+        )}
+        {searchQuery.trim() && (
+          <Token
+            size="sm"
+            label={`검색: "${searchQuery.trim()}"`}
+            onRemove={() => setSearchQuery('')}
+          />
+        )}
+      </HStack>
+      <HStack gap={1.5} vAlign="center">
+        <Text type="supporting" color="secondary">
+          표시 {dutRows.length} / 전체 {state.duts.length} DUT
+        </Text>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<RotateCcw size={12} />}
+          label="초기화"
+          onClick={clearAllFilters}
+        />
+      </HStack>
+    </HStack>
+  ) : null;
 
-      {/* 하단 접이식: 스펙 단위·기본값 */}
-      <Collapsible
-        defaultIsOpen={false}
-        trigger={
-          <Text type="supporting" weight="semibold">
-            스펙 단위·기본값 ({state.specs.length})
-          </Text>
+  return (
+    <>
+      <Layout
+        defaultHasDividers
+        start={
+          isLeftPanelOpen ? (
+            <LayoutPanel width={224} padding={3}>
+              <ScrollableArea
+                label="Module 및 Type 필터 패널"
+                axis="block"
+                height="100%"
+              >
+                <VStack gap={3}>
+                  {/* 검증 요약 카드 (Astryx ProgressBar + 상태 배지) */}
+                  <Card variant="muted" padding={3}>
+                    <VStack gap={1.5}>
+                      <HStack hAlign="between" vAlign="center">
+                        <Text type="supporting" weight="semibold">
+                          테스트플랜 검증
+                        </Text>
+                        <Badge
+                          variant={plan.errCount > 0 ? 'red' : 'green'}
+                          label={
+                            plan.errCount > 0
+                              ? `오류 ${plan.errCount}`
+                              : '모두 정상'
+                          }
+                        />
+                      </HStack>
+                      <ProgressBar
+                        label="검증 통과율"
+                        isLabelHidden
+                        value={passPct}
+                        max={100}
+                        variant={plan.errCount > 0 ? 'warning' : 'success'}
+                      />
+                      <HStack hAlign="between" vAlign="center">
+                        <Text type="supporting" color="secondary">
+                          정상 {plan.okCount} / {plan.rows.length}행
+                        </Text>
+                        <Text type="supporting" weight="semibold">
+                          {passPct}%
+                        </Text>
+                      </HStack>
+                    </VStack>
+                  </Card>
+
+                  {/* 빠른 보기 (List + ListItem) */}
+                  <VStack gap={1}>
+                    <HStack hAlign="between" vAlign="center">
+                      <Text type="supporting" weight="semibold" color="secondary">
+                        빠른 보기
+                      </Text>
+                      {hasActiveFilter && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          label="초기화"
+                          onClick={clearAllFilters}
+                        />
+                      )}
+                    </HStack>
+                    <List density="compact">
+                      <ListItem
+                        label="전체 DUT"
+                        startContent={<Layers size={14} />}
+                        endContent={
+                          <Badge
+                            variant={
+                              filterModule === 'ALL' &&
+                              filterType === 'ALL' &&
+                              !onlyErrors
+                                ? 'blue'
+                                : 'neutral'
+                            }
+                            label={`${state.duts.length}`}
+                          />
+                        }
+                        isSelected={
+                          filterModule === 'ALL' &&
+                          filterType === 'ALL' &&
+                          !onlyErrors
+                        }
+                        onClick={() => {
+                          setFilterModule('ALL');
+                          setFilterType('ALL');
+                          setOnlyErrors(false);
+                        }}
+                      />
+                      <ListItem
+                        label="오류 DUT만"
+                        startContent={<AlertCircle size={14} />}
+                        endContent={
+                          <Badge
+                            variant={errorDutCount > 0 ? 'red' : 'green'}
+                            label={`${errorDutCount}`}
+                          />
+                        }
+                        isSelected={onlyErrors}
+                        onClick={() => setOnlyErrors((v) => !v)}
+                      />
+                    </List>
+                  </VStack>
+
+                  <Divider />
+
+                  {/* Module별 필터 */}
+                  <VStack gap={1}>
+                    <HStack hAlign="between" vAlign="center">
+                      <Text type="supporting" weight="semibold" color="secondary">
+                        Module
+                      </Text>
+                      <Text type="supporting" color="secondary">
+                        {moduleCounts.length}
+                      </Text>
+                    </HStack>
+                    <List density="compact">
+                      {moduleCounts.map(([mod, cnt]) => (
+                        <ListItem
+                          key={mod}
+                          label={mod}
+                          startContent={<Folder size={13} />}
+                          endContent={
+                            <Badge
+                              variant={
+                                filterModule === mod ? 'blue' : 'neutral'
+                              }
+                              label={`${cnt}`}
+                            />
+                          }
+                          isSelected={filterModule === mod}
+                          onClick={() =>
+                            setFilterModule((cur) =>
+                              cur === mod ? 'ALL' : mod
+                            )
+                          }
+                        />
+                      ))}
+                    </List>
+                  </VStack>
+
+                  <Divider />
+
+                  {/* Type별 필터 (오류 여부 StatusDot 표시) */}
+                  <VStack gap={1}>
+                    <HStack hAlign="between" vAlign="center">
+                      <Text type="supporting" weight="semibold" color="secondary">
+                        Type
+                      </Text>
+                      <Text type="supporting" color="secondary">
+                        {typeCounts.length}
+                      </Text>
+                    </HStack>
+                    <List density="compact">
+                      {typeCounts.map(([tp, cnt]) => {
+                        const hasErr = typeErrorSet.has(tp);
+                        return (
+                          <ListItem
+                            key={tp}
+                            label={tp}
+                            startContent={
+                              <StatusDot
+                                variant={hasErr ? 'error' : 'accent'}
+                              />
+                            }
+                            endContent={
+                              <Badge
+                                variant={
+                                  filterType === tp
+                                    ? 'blue'
+                                    : hasErr
+                                    ? 'red'
+                                    : 'neutral'
+                                }
+                                label={`${cnt}`}
+                              />
+                            }
+                            isSelected={filterType === tp}
+                            onClick={() =>
+                              setFilterType((cur) => (cur === tp ? 'ALL' : tp))
+                            }
+                          />
+                        );
+                      })}
+                    </List>
+                  </VStack>
+                </VStack>
+              </ScrollableArea>
+            </LayoutPanel>
+          ) : undefined
         }
-      >
-        <VStack gap={2} padding={2}>
-          <HStack hAlign="between" vAlign="center">
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Plus size={13} />}
-              label="스펙 추가"
-              onClick={handleAddSpec}
-            />
-            <HStack gap={1.5} vAlign="center">
-              <Text type="supporting" color="secondary">
-                엑셀 보기
-              </Text>
-              <Switch
-                label="스펙 엑셀 보기"
-                isLabelHidden
-                size="sm"
-                value={isExcelS}
-                onChange={setExcelLocalS}
+        content={
+          <LayoutContent padding={0}>
+            <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
+              {toolbarBlock}
+              {activeFilterStrip}
+
+              {/* 메인 DUT 스프레드: 남은 화면 높이를 꽉 채우고 내부 세로·가로 스크롤 */}
+              <StackItem size="fill" isScrollable>
+                <Card padding={0} variant="default" height="100%" width="100%">
+                  <Table
+                    idKey="id"
+                    data={dutRows}
+                    columns={dutColumns}
+                    density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
+                    dividers={isExcelD ? 'grid' : 'rows'}
+                    textOverflow="truncate"
+                    plugins={
+                      isClickEdit
+                        ? undefined
+                        : { stickyColumns: dutStickyPlugin }
+                    }
+                  />
+                </Card>
+              </StackItem>
+
+              {/* 하단 접이식: 스펙 단위·기본값 */}
+              <Collapsible
+                defaultIsOpen={false}
+                trigger={
+                  <Text type="supporting" weight="semibold">
+                    스펙 단위·기본값 ({state.specs.length})
+                  </Text>
+                }
+              >
+                <VStack gap={2} padding={2}>
+                  <HStack hAlign="between" vAlign="center">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Plus size={13} />}
+                      label="스펙 추가"
+                      onClick={handleAddSpec}
+                    />
+                    <HStack gap={1.5} vAlign="center">
+                      <Text type="supporting" color="secondary">
+                        엑셀 보기
+                      </Text>
+                      <Switch
+                        label="스펙 엑셀 보기"
+                        isLabelHidden
+                        size="sm"
+                        value={isExcelS}
+                        onChange={setExcelLocalS}
+                      />
+                    </HStack>
+                  </HStack>
+                  <Table
+                    idKey="id"
+                    data={specRows}
+                    columns={specColumns}
+                    density={isExcelS ? 'compact' : 'balanced'}
+                    dividers={isExcelS ? 'grid' : 'rows'}
+                  />
+                </VStack>
+              </Collapsible>
+            </VStack>
+          </LayoutContent>
+        }
+      />
+
+      {/* 우측 상세 인스펙터 Drawer (선택 DUT 빠른 편집 + 실시간 생성 플랜 미리보기) */}
+      {selectedDut && (
+        <Drawer
+          isOpen={isInspectorOpen}
+          onOpenChange={setIsInspectorOpen}
+          side="end"
+          width={440}
+          hasScrim={false}
+          label="DUT 상세 인스펙터"
+        >
+          <Layout
+            defaultHasDividers
+            header={
+              <DrawerHeader
+                title={`${selectedDut.dut || '(새 DUT)'} 상세 인스펙터`}
+                subtitle={`${selectedDut.module} · ${selectedDut.type} / ${selectedDut.subtype || 'DEFAULT'}`}
+                onOpenChange={setIsInspectorOpen}
               />
-            </HStack>
-          </HStack>
-          <Table
-            idKey="id"
-            data={specRows}
-            columns={specColumns}
-            density={isExcelS ? 'compact' : 'balanced'}
-            dividers={isExcelS ? 'grid' : 'rows'}
+            }
+            content={
+              <LayoutContent>
+                <VStack gap={3}>
+                  {/* 기본 상태 요약 */}
+                  <HStack gap={1.5} wrap="wrap">
+                    <Badge variant="blue" label={selectedDut.type} />
+                    <Badge
+                      variant="neutral"
+                      label={`생성 플랜 ${selectedDutPlanRows.length}행`}
+                    />
+                    {(() => {
+                      const info = plan.dutInfoMap[selectedDut.id];
+                      const hasErr = Boolean(
+                        info && (info.errs.length > 0 || info.errorRowCount > 0)
+                      );
+                      return (
+                        <Badge
+                          variant={hasErr ? 'red' : 'green'}
+                          label={hasErr ? info?.errs[0] || '오류 있음' : '검증 정상'}
+                        />
+                      );
+                    })()}
+                  </HStack>
+
+                  {/* 핀 번호 빠른 편집 */}
+                  <VStack gap={1.5}>
+                    <Text type="supporting" weight="semibold">
+                      핀 번호 배정
+                    </Text>
+                    {(() => {
+                      const { slots, requiredCount } = getPinSlots(
+                        state,
+                        selectedDut.type
+                      );
+                      return slots.length === 0 ? (
+                        <Text type="supporting" color="secondary">
+                          핀 슬롯 없음
+                        </Text>
+                      ) : (
+                        <Grid columns={2} gap={1.5}>
+                          {slots.map((slotName, idx) => (
+                            <TextInput
+                              key={slotName}
+                              label={
+                                idx < requiredCount ? `${slotName} *` : slotName
+                              }
+                              size="sm"
+                              value={selectedDut.pins[idx] ?? ''}
+                              onChange={(v) => {
+                                const nextPins = [...selectedDut.pins];
+                                nextPins[idx] = v;
+                                patchDut(selectedDut.id, { pins: nextPins });
+                              }}
+                            />
+                          ))}
+                        </Grid>
+                      );
+                    })()}
+                  </VStack>
+
+                  <Divider />
+
+                  {/* 스펙 빠른 편집 */}
+                  <VStack gap={1.5}>
+                    <HStack hAlign="between" vAlign="center">
+                      <Text type="supporting" weight="semibold">
+                        소자 스펙 값
+                      </Text>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<Sparkles size={12} />}
+                        label="기본값 채우기"
+                        onClick={() => {
+                          const filled = fillMissingSpecDefaults(
+                            state,
+                            selectedDut
+                          );
+                          patchDut(selectedDut.id, { specValues: filled });
+                        }}
+                      />
+                    </HStack>
+                    {(() => {
+                      const fields = getSpecFieldsForDut(state, selectedDut);
+                      const polOpts = getPolarityOptions(state, selectedDut.type);
+                      return (
+                        <Grid columns={2} gap={1.5}>
+                          {fields.map((f) =>
+                            f.name === 'polarity' && polOpts.length > 0 ? (
+                              <Selector
+                                key={f.name}
+                                label="polarity *"
+                                size="sm"
+                                value={
+                                  selectedDut.specValues.polarity || polOpts[0]
+                                }
+                                options={polOpts.map((p) => ({
+                                  value: p,
+                                  label: p === 'P' ? 'P (-1×)' : 'N (+1×)',
+                                }))}
+                                onChange={(v) =>
+                                  patchDut(selectedDut.id, {
+                                    specValues: {
+                                      ...selectedDut.specValues,
+                                      polarity: v,
+                                    },
+                                  })
+                                }
+                              />
+                            ) : (
+                              <TextInput
+                                key={f.name}
+                                label={`${f.name}${f.unit ? `(${f.unit})` : ''}${
+                                  f.req ? ' *' : ''
+                                }`}
+                                size="sm"
+                                value={selectedDut.specValues[f.name] ?? ''}
+                                onChange={(v) =>
+                                  patchDut(selectedDut.id, {
+                                    specValues: {
+                                      ...selectedDut.specValues,
+                                      [f.name]: v,
+                                    },
+                                  })
+                                }
+                              />
+                            )
+                          )}
+                        </Grid>
+                      );
+                    })()}
+                  </VStack>
+
+                  <Divider />
+
+                  {/* 실시간 생성 테스트플랜 미리보기 */}
+                  <VStack gap={1.5}>
+                    <Text type="supporting" weight="semibold">
+                      실시간 생성 테스트플랜 ({selectedDutPlanRows.length}행)
+                    </Text>
+                    {selectedDutPlanRows.length === 0 ? (
+                      <Text type="supporting" color="secondary">
+                        생성된 플랜 항목이 없습니다.
+                      </Text>
+                    ) : (
+                      <VStack gap={1.5}>
+                        {selectedDutPlanRows.map((row) => (
+                          <Card key={row.seq} padding={2} variant="muted">
+                            <VStack gap={0.5}>
+                              <HStack hAlign="between" vAlign="center">
+                                <Text type="code" weight="semibold">
+                                  {row.measCode}
+                                </Text>
+                                <Badge
+                                  variant={
+                                    row.errs.length > 0 ? 'red' : 'green'
+                                  }
+                                  label={
+                                    row.errs.length > 0 ? '오류' : 'OK'
+                                  }
+                                />
+                              </HStack>
+                              <Text type="supporting" color="secondary">
+                                {row.sdkAlgorithm}
+                              </Text>
+                            </VStack>
+                          </Card>
+                        ))}
+                      </VStack>
+                    )}
+                  </VStack>
+                </VStack>
+              </LayoutContent>
+            }
           />
-        </VStack>
-      </Collapsible>
-    </VStack>
+        </Drawer>
+      )}
+    </>
   );
 }

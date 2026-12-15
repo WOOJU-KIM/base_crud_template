@@ -250,8 +250,7 @@ export function App() {
               />
             )}
             {activeTab === 'design-master' && <DesignMasterPage />}
-            {(activeTab === 'testplan-master' ||
-              activeTab === 'testplan-dut-spec') && (
+            {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
                 section={
                   activeTab === 'testplan-master' ? 'master' : 'dut-spec'

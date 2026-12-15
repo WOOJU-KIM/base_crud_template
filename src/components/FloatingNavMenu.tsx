@@ -34,6 +34,12 @@ export type NavMenuGroupId =
   | 'design-master'
   | 'testplan';
 
+export interface NavSubMenuItem {
+  id: ActivePageTab;
+  label: string;
+  description: string;
+}
+
 export interface NavMenuItem {
   id: ActivePageTab;
   number: number;
@@ -43,6 +49,7 @@ export interface NavMenuItem {
   description: string;
   badge?: string;
   icon: ReactNode;
+  children?: NavSubMenuItem[];
 }
 
 export interface NavMenuGroup {
@@ -148,7 +155,7 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     group: 'testplan',
     label: '모듈·DUT·스펙 정보',
     shortLabel: '모듈·DUT·스펙',
-    description: 'DUT·스펙 입력 · 최종 테스트플랜',
+    description: '좌측 필터 패널 · DUT 입력 · 플랜',
     icon: <FlaskConical size={15} />,
   },
 ];
@@ -298,7 +305,11 @@ export function FloatingNavMenu({
 
               <ul className="float-nav-list">
                 {groupItems.map((item) => {
-                  const isSelected = activeTab === item.id;
+                  const hasChildren = Boolean(item.children && item.children.length > 0);
+                  const isSelected =
+                    activeTab === item.id ||
+                    (hasChildren &&
+                      item.children!.some((c) => c.id === activeTab));
                   return (
                     <li key={item.id} className="float-nav-item-wrap">
                       <button
@@ -335,6 +346,33 @@ export function FloatingNavMenu({
                           </span>
                         )}
                       </button>
+
+                      {isExpanded && hasChildren && (
+                        <ul className="float-nav-sublist">
+                          {item.children!.map((sub) => {
+                            const isSubActive = activeTab === sub.id;
+                            return (
+                              <li key={sub.id}>
+                                <button
+                                  type="button"
+                                  className={`float-nav-subitem ${
+                                    isSubActive ? 'is-active' : ''
+                                  }`}
+                                  onClick={() => onSelectTab(sub.id)}
+                                  aria-current={isSubActive ? 'page' : undefined}
+                                >
+                                  <span className="float-nav-subitem-title">
+                                    {sub.label}
+                                  </span>
+                                  <span className="float-nav-subitem-desc">
+                                    {sub.description}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </li>
                   );
                 })}

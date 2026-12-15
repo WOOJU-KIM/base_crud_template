@@ -3,27 +3,25 @@ import { Layout, LayoutHeader, LayoutContent } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Button } from '@astryxdesign/core/Button';
-import { Switch } from '@astryxdesign/core/Switch';
+import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
-import { Divider } from '@astryxdesign/core/Divider';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Download,
   FileJson,
   FileSpreadsheet,
   RotateCcw,
-  Plus,
-  ArrowRight,
-  Database,
   Save,
+  MoreHorizontal,
+  Database,
 } from 'lucide-react';
 import {
   buildBundleJsonPayload,
@@ -48,8 +46,8 @@ export interface TestplanV20PageProps {
 }
 
 /**
- * [Testplan v20 — 원본 testplan_v20_final.html 양식 그대로, 100% Pure Meta Astryx + 실 DB 연동]
- * - 사이드바 중메뉴로 [기준정보] / [모듈·DUT·스펙 정보]를 분리 제공
+ * [Testplan v20 — 100% Pure Meta Astryx + 실 DB 연동]
+ * - 사이드바 중메뉴 [기준정보] / [모듈·DUT·스펙 정보(좌측 필터 패널 + Edge-to-Edge 테이블)] 분리
  * - Lumos 스타일 SQLite3 (Oracle 호환 스키마) 백엔드(/api/testplan/*)와 실시간 자동 동기화
  */
 export function TestplanV20Page({
@@ -199,53 +197,71 @@ export function TestplanV20Page({
       });
   };
 
+  const dbStatusTone: 'success' | 'warning' | 'accent' | 'neutral' =
+    dbStatus === 'connected'
+      ? 'success'
+      : dbStatus === 'saving'
+      ? 'accent'
+      : dbStatus === 'loading'
+      ? 'neutral'
+      : 'warning';
+
+  const dbStatusText =
+    dbStatus === 'connected'
+      ? lastSavedAt
+        ? `DB 저장됨 (${lastSavedAt.slice(11)})`
+        : 'DB 연결됨'
+      : dbStatus === 'saving'
+      ? 'DB 저장 중...'
+      : dbStatus === 'loading'
+      ? '불러오는 중...'
+      : '오프라인';
+
   return (
     <Layout
       defaultHasDividers
       header={
         <LayoutHeader padding={3}>
           <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-            <HStack gap={1.5} vAlign="center" wrap="wrap">
+            {/* 좌측: 간결한 1줄 타이틀 + DB 상태 도트 + 핵심 요약 */}
+            <HStack gap={2} vAlign="center" wrap="wrap">
               <Heading level={4}>
-                {section === 'master'
-                  ? 'Testplan · 기준정보'
-                  : 'Testplan · 모듈·DUT·스펙 정보'}
+                {section === 'master' ? '기준정보' : '모듈·DUT·스펙 정보'}
               </Heading>
-              <Badge
-                variant={
-                  dbStatus === 'connected'
-                    ? 'green'
-                    : dbStatus === 'saving'
-                    ? 'blue'
-                    : dbStatus === 'loading'
-                    ? 'neutral'
-                    : 'orange'
-                }
-                icon={<Database size={12} />}
-                label={
-                  dbStatus === 'connected'
-                    ? lastSavedAt
-                      ? `DB 저장됨 (${lastSavedAt.slice(11)})`
-                      : 'DB 연결됨 (SQLite·Oracle 호환)'
-                    : dbStatus === 'saving'
-                    ? 'DB 저장 중...'
-                    : dbStatus === 'loading'
-                    ? 'DB 불러오는 중...'
-                    : '오프라인 (로컬 모드)'
-                }
-              />
-              <Badge variant="neutral" label={`DUT ${state.duts.length}`} />
-              <Badge variant="blue" label={`플랜 ${plan.rows.length}`} />
-              <Badge variant="green" label={`정상 ${plan.okCount}`} />
-              {plan.errCount > 0 && (
-                <Badge variant="red" label={`오류 ${plan.errCount}`} />
-              )}
-              {plan.warnCount > 0 && (
-                <Badge variant="orange" label={`경고 ${plan.warnCount}`} />
+              <HStack gap={1} vAlign="center">
+                <StatusDot variant={dbStatusTone} />
+                <Text type="supporting" color="secondary">
+                  {dbStatusText}
+                </Text>
+              </HStack>
+              {section === 'master' ? (
+                <HStack gap={1} vAlign="center">
+                  <Badge variant="teal" label={`Type ${state.types.length}`} />
+                  <Badge variant="blue" label={`Category ${state.items.length}`} />
+                  <Badge variant="neutral" label={`Algorithm ${state.algs.length}`} />
+                  <Badge variant="neutral" label={`총 ${masterCount}`} />
+                </HStack>
+              ) : (
+                <SegmentedControl
+                  label="DUT 및 최종 테스트플랜 전환"
+                  size="sm"
+                  value={dutSubPane}
+                  onChange={(v) => setDutSubPane(v as DutSubPaneId)}
+                >
+                  <SegmentedControlItem
+                    value="p1"
+                    label={`DUT·스펙 (${state.duts.length})`}
+                  />
+                  <SegmentedControlItem
+                    value="p3"
+                    label={`최종 테스트플랜 (${plan.rows.length})`}
+                  />
+                </SegmentedControl>
               )}
             </HStack>
 
-            <HStack gap={1.5} vAlign="center" wrap="wrap">
+            {/* 우측: Primary 1개(DB 저장) + 내보내기 드롭다운 + 더보기 메뉴 */}
+            <HStack gap={1.5} vAlign="center">
               <Button
                 size="sm"
                 variant="primary"
@@ -253,45 +269,72 @@ export function TestplanV20Page({
                 label="DB 저장"
                 onClick={handleManualDbSave}
               />
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<FileSpreadsheet size={13} />}
-                label="엑셀(CSV)로 저장"
-                onClick={handleExportCsv}
+              <DropdownMenu
+                button={{
+                  size: 'sm',
+                  variant: 'secondary',
+                  icon: <Download size={13} />,
+                  label: '내보내기',
+                }}
+                items={[
+                  {
+                    id: 'export-csv',
+                    label: '엑셀 (CSV) 저장',
+                    icon: <FileSpreadsheet size={13} />,
+                    onClick: handleExportCsv,
+                  },
+                  {
+                    id: 'export-items',
+                    label: 'testplan_items.json 저장',
+                    icon: <FileJson size={13} />,
+                    onClick: handleExportItemsJson,
+                  },
+                  {
+                    id: 'export-bundle',
+                    label: 'testplan_items_bundle.json 저장',
+                    icon: <Download size={13} />,
+                    onClick: handleExportBundleJson,
+                  },
+                ]}
               />
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<FileJson size={13} />}
-                label="testplan_items.json으로 저장"
-                onClick={handleExportItemsJson}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Download size={13} />}
-                label="testplan_items_bundle.json으로 저장"
-                onClick={handleExportBundleJson}
-              />
-              <HStack gap={1} vAlign="center">
-                <Switch
-                  label="엑셀 보기 (전체)"
-                  isLabelHidden
-                  size="sm"
-                  value={excelAll}
-                  onChange={setExcelAll}
-                />
-                <Text type="supporting" color="secondary">
-                  엑셀 보기 (전체)
-                </Text>
-              </HStack>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<RotateCcw size={13} />}
-                label="초기화"
-                onClick={handleReset}
+              <DropdownMenu
+                button={{
+                  size: 'sm',
+                  variant: 'ghost',
+                  icon: <MoreHorizontal size={15} />,
+                  label: '더보기',
+                  isIconOnly: true,
+                }}
+                items={[
+                  {
+                    id: 'go-other',
+                    label:
+                      section === 'master'
+                        ? '모듈·DUT·스펙 정보로 이동'
+                        : '기준정보(Type·Category·Alg)로 이동',
+                    icon: <Database size={13} />,
+                    onClick: () =>
+                      onSelectSection?.(
+                        section === 'master' ? 'dut-spec' : 'master'
+                      ),
+                  },
+                  {
+                    id: 'toggle-excel-all',
+                    label: excelAll
+                      ? '엑셀 보기 (전체) 끄기'
+                      : '엑셀 보기 (전체) 켜기',
+                    icon: <FileSpreadsheet size={13} />,
+                    onClick: () => setExcelAll((v) => !v),
+                  },
+                  { type: 'divider' },
+                  {
+                    id: 'reset-seed',
+                    label: '초기 시드 데이터로 복원',
+                    icon: <RotateCcw size={13} />,
+                    variant: 'destructive',
+                    onClick: handleReset,
+                  },
+                ]}
               />
             </HStack>
           </HStack>
@@ -299,102 +342,13 @@ export function TestplanV20Page({
       }
       content={
         <LayoutContent padding={0}>
-          <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
-            {/* 상단 플로우 바 + 서브 탭 (기준정보 / 모듈·DUT·스펙 분리) */}
-            <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-              <HStack gap={1.5} vAlign="center" wrap="wrap">
-                <ClickableCard
-                  label="① 모듈·DUT·스펙 정보로 이동"
-                  padding={1.5}
-                  variant={
-                    section === 'dut-spec' && dutSubPane === 'p1'
-                      ? 'blue'
-                      : 'muted'
-                  }
-                  onClick={() => {
-                    onSelectSection?.('dut-spec');
-                    setDutSubPane('p1');
-                  }}
-                >
-                  <HStack gap={1.5} vAlign="center">
-                    <Text type="supporting" weight="semibold">
-                      ① 모듈·DUT·스펙
-                    </Text>
-                    <Badge variant="neutral" label={`${state.duts.length}행`} />
-                  </HStack>
-                </ClickableCard>
-
-                <Plus size={15} />
-
-                <ClickableCard
-                  label="② 기준정보로 이동"
-                  padding={1.5}
-                  variant={section === 'master' ? 'teal' : 'muted'}
-                  onClick={() => onSelectSection?.('master')}
-                >
-                  <HStack gap={1.5} vAlign="center">
-                    <Text type="supporting" weight="semibold">
-                      ② 기준정보
-                    </Text>
-                    <Badge
-                      variant="neutral"
-                      label={`T${state.types.length}·C${state.items.length}·A${state.algs.length}`}
-                    />
-                  </HStack>
-                </ClickableCard>
-
-                <ArrowRight size={16} />
-
-                <ClickableCard
-                  label="③ 최종 테스트플랜으로 이동"
-                  padding={1.5}
-                  variant={
-                    section === 'dut-spec' && dutSubPane === 'p3'
-                      ? 'blue'
-                      : 'muted'
-                  }
-                  onClick={() => {
-                    onSelectSection?.('dut-spec');
-                    setDutSubPane('p3');
-                  }}
-                >
-                  <HStack gap={1.5} vAlign="center">
-                    <Text type="supporting" weight="semibold">
-                      ③ 최종 테스트플랜
-                    </Text>
-                    <Badge variant="blue" label={`${plan.rows.length}행`} />
-                  </HStack>
-                </ClickableCard>
-              </HStack>
-
-              {section === 'dut-spec' ? (
-                <SegmentedControl
-                  label="모듈·DUT·스펙 보기 전환"
-                  size="sm"
-                  value={dutSubPane}
-                  onChange={(v) => setDutSubPane(v as DutSubPaneId)}
-                >
-                  <SegmentedControlItem
-                    value="p1"
-                    label={`모듈·DUT·스펙 (${state.duts.length})`}
-                  />
-                  <SegmentedControlItem
-                    value="p3"
-                    label={`최종 테스트플랜 (${plan.rows.length})`}
-                  />
-                </SegmentedControl>
-              ) : (
-                <HStack gap={1.5} vAlign="center">
-                  <Badge variant="teal" label={`A. Type ${state.types.length}`} />
-                  <Badge variant="blue" label={`B. Category ${state.items.length}`} />
-                  <Badge variant="neutral" label={`C. Algorithm ${state.algs.length}`} />
-                  <Badge variant="neutral" label={`총 ${masterCount}건`} />
-                </HStack>
-              )}
-            </HStack>
-
-            <Divider />
-
+          <VStack
+            gap={2}
+            padding={section === 'dut-spec' && dutSubPane === 'p1' ? 0 : 3}
+            height="100%"
+            minHeight={0}
+            width="100%"
+          >
             {/* 활성 섹션 본문: 남은 화면 높이를 100% 차지하며 내부 스프레드만 스크롤 */}
             <StackItem size="fill" isScrollable={false}>
               {section === 'master' ? (
