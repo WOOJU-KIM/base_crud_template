@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Python & Local SQLite runtime DB
+__pycache__/
+*.py[cod]
+*.db
+*.db-wal
+*.db-shm

@@ -40,12 +40,7 @@ import { SpreadsheetCrudTemplate } from './templates/spreadsheet-crud';
 import { SpecWorkbenchCrudTemplate } from './templates/spec-workbench-crud';
 import { FlatTableCrudTemplate } from './templates/flat-table-crud';
 import { DesignMasterPage } from './design-master';
-import {
-  InvertedSplitMappingPage,
-  TopBottomSplitMappingPage,
-  FullTableDrawerInputPage,
-  FullTableChipDockPage,
-} from './examples/mapping-patterns';
+import { TestplanV20Page } from './testplan-v20';
 import {
   analysisSpecDomainConfig,
   analysisSpreadsheetDomainConfig,
@@ -90,7 +85,7 @@ class AppErrorBoundary extends Component<
 
 export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
-  const [activeTab, setActiveTab] = useState<ActivePageTab>('full-inverted-split');
+  const [activeTab, setActiveTab] = useState<ActivePageTab>('testplan-dut-spec');
   const [isNavExpanded, setIsNavExpanded] = useState<boolean>(true);
   const [isNavPinned, setIsNavPinned] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
@@ -211,7 +206,9 @@ export function App() {
             isNavExpanded && isNavPinned ? 'is-nav-pinned' : ''
           }`}
         >
-          <AppErrorBoundary key={activeTab}>
+          <AppErrorBoundary
+            key={activeTab.startsWith('testplan-') ? 'testplan' : activeTab}
+          >
             {activeTab === 'analysis-spec' && (
               <MasterDataCrudTemplate
                 key="analysis-spec"
@@ -253,10 +250,19 @@ export function App() {
               />
             )}
             {activeTab === 'design-master' && <DesignMasterPage />}
-            {activeTab === 'full-inverted-split' && <InvertedSplitMappingPage />}
-            {activeTab === 'full-top-bottom' && <TopBottomSplitMappingPage />}
-            {activeTab === 'full-table-drawer' && <FullTableDrawerInputPage />}
-            {activeTab === 'full-table-chip-dock' && <FullTableChipDockPage />}
+            {(activeTab === 'testplan-master' ||
+              activeTab === 'testplan-dut-spec') && (
+              <TestplanV20Page
+                section={
+                  activeTab === 'testplan-master' ? 'master' : 'dut-spec'
+                }
+                onSelectSection={(sec) =>
+                  setActiveTab(
+                    sec === 'master' ? 'testplan-master' : 'testplan-dut-spec'
+                  )
+                }
+              />
+            )}
           </AppErrorBoundary>
         </div>
       </AppShell>

@@ -1843,3 +1843,87 @@ html, body, #root {
   border-color: rgba(255, 255, 255, 0.18);
   color: #e2e8f0;
 }
+
+/* =========================================================
+   Astryx Table Sticky(고정) 열 세련된 시각 구분 (헤더 틴트 + 미세 엣지 섀도우)
+   ========================================================= */
+/* Flex 컨테이너 내부 Table이 뷰포트 폭을 넘어 팽창하지 않도록 가로/세로 스크롤을 테이블 래퍼에 가둠 */
+.astryx-card:has(.astryx-table-scroll-wrapper) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.astryx-card:has(.astryx-table-scroll-wrapper) > .astryx-table-scroll-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+
+.astryx-table-scroll-wrapper,
+table {
+  --table-sticky-background: var(--color-background-surface);
+}
+
+/* 본문 고정 열은 깔끔한 기본 Surface 유지 (무거운 회색 덩어리 제거) */
+td[data-astryx-table-pinned] {
+  background-color: var(--color-background-surface);
+}
+
+/* 고정 열 헤더에만 은은한 Astryx 액센트 틴트 + 하단 얇은 포인트 라인 + 상단 고정 */
+th[data-astryx-table-pinned] {
+  position: sticky;
+  top: 0;
+  z-index: 6 !important;
+  background-color: color-mix(
+    in srgb,
+    var(--color-data-categorical-blue) 7%,
+    var(--color-background-surface)
+  ) !important;
+  color: var(--color-text-primary);
+  box-shadow: inset 0 -2px 0
+    color-mix(in srgb, var(--color-data-categorical-blue) 42%, transparent);
+}
+
+/* 나머지 스크롤 영역 헤더는 연한 회색 틴트 + 하단 포인트 라인 + 상단 고정 */
+.astryx-table-scroll-wrapper thead th:not([data-astryx-table-pinned]),
+table thead th:not([data-astryx-table-pinned]) {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background-color: color-mix(
+    in srgb,
+    var(--color-background-body) 65%,
+    var(--color-background-surface)
+  );
+  color: var(--color-text-secondary);
+  box-shadow: inset 0 -2px 0
+    color-mix(in srgb, var(--color-text-secondary) 38%, transparent);
+}
+
+/* 마지막 고정 열(subtype) 우측 경계: 굵은 선 대신 1px 헤어라인 + 은은한 플로팅 그림자 */
+th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])),
+td[data-astryx-table-pinned]:not(:has(+ td[data-astryx-table-pinned])) {
+  border-inline-end: 1px solid var(--color-border) !important;
+  box-shadow: 6px 0 12px -6px
+    color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+}
+
+/* 마지막 고정 헤더 셀은 하단 포인트 라인 + 우측 플로팅 그림자 동시 유지 */
+th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
+  box-shadow:
+    inset 0 -2px 0
+      color-mix(in srgb, var(--color-data-categorical-blue) 42%, transparent),
+    6px 0 12px -6px
+      color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+}
+
+/* 핀 번호 / 스펙 값 입력 라벨(예: CMU_GUARD *, meas1_after_state)이 줄바꿈되지 않도록 1줄 고정 */
+.astryx-table-scroll-wrapper label,
+[role="dialog"] label {
+  white-space: nowrap;
+}

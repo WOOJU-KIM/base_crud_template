@@ -13,10 +13,8 @@ import {
   Code2,
   Layers,
   Compass,
-  Columns2,
-  Rows2,
-  PanelRightOpen,
-  PanelBottom,
+  Database,
+  FlaskConical,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -27,16 +25,14 @@ export type ActivePageTab =
   | 'wafer-full-sim'
   | 'wafer-l2-sim'
   | 'design-master'
-  | 'full-inverted-split'
-  | 'full-top-bottom'
-  | 'full-table-drawer'
-  | 'full-table-chip-dock';
+  | 'testplan-master'
+  | 'testplan-dut-spec';
 
 export type NavMenuGroupId =
   | 'base-crud'
   | 'wafer-sim'
   | 'design-master'
-  | 'mapping-ux';
+  | 'testplan';
 
 export interface NavMenuItem {
   id: ActivePageTab;
@@ -72,9 +68,9 @@ export const NAV_MENU_GROUPS: NavMenuGroup[] = [
     shortTag: 'DSN',
   },
   {
-    id: 'mapping-ux',
-    label: 'Child 입력 UX',
-    shortTag: 'INP',
+    id: 'testplan',
+    label: 'Testplan',
+    shortTag: 'TP',
   },
 ];
 
@@ -140,36 +136,20 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     icon: <Compass size={15} />,
   },
   {
-    id: 'full-inverted-split',
-    group: 'mapping-ux',
-    label: '좌65표 : 우35입력',
-    shortLabel: '좌65:우35',
-    description: 'Parent 조회표 + 우측 Child 입력',
-    icon: <Columns2 size={15} />,
+    id: 'testplan-master',
+    group: 'testplan',
+    label: '기준정보',
+    shortLabel: '기준정보',
+    description: 'Type · Category · Algorithm 관리',
+    icon: <Database size={15} />,
   },
   {
-    id: 'full-top-bottom',
-    group: 'mapping-ux',
-    label: '상하 분할 (표+카드)',
-    shortLabel: '상하 분할',
-    description: '상단 Parent표 + 하단 4열 Child',
-    icon: <Rows2 size={15} />,
-  },
-  {
-    id: 'full-table-drawer',
-    group: 'mapping-ux',
-    label: '풀 테이블 + Drawer',
-    shortLabel: '풀표+Drawer',
-    description: '100% 풀표 + 우측 슬라이드 입력',
-    icon: <PanelRightOpen size={15} />,
-  },
-  {
-    id: 'full-table-chip-dock',
-    group: 'mapping-ux',
-    label: '풀 테이블 + 하단 도크',
-    shortLabel: '풀표+칩도크',
-    description: '100% 풀표 + 하단 칩 입력 도크',
-    icon: <PanelBottom size={15} />,
+    id: 'testplan-dut-spec',
+    group: 'testplan',
+    label: '모듈·DUT·스펙 정보',
+    shortLabel: '모듈·DUT·스펙',
+    description: 'DUT·스펙 입력 · 최종 테스트플랜',
+    icon: <FlaskConical size={15} />,
   },
 ];
 

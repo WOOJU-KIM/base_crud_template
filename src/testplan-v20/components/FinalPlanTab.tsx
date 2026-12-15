@@ -1,0 +1,222 @@
+import { useMemo, useState } from 'react';
+import { VStack } from '@astryxdesign/core/VStack';
+import { HStack } from '@astryxdesign/core/HStack';
+import { StackItem } from '@astryxdesign/core/Stack';
+import { Card } from '@astryxdesign/core/Card';
+import { Text } from '@astryxdesign/core/Text';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Switch } from '@astryxdesign/core/Switch';
+import {
+  Table,
+  pixel,
+  useTableStickyColumns,
+  type TableColumn,
+} from '@astryxdesign/core/Table';
+import type { BuildPlanResult, PlanRow } from '../types';
+
+export interface FinalPlanTabProps {
+  plan: BuildPlanResult;
+  excelModeGlobal: boolean;
+}
+
+type PlanTableRow = PlanRow & Record<string, unknown>;
+
+/**
+ * ③ 최종 테스트플랜 (원본 testplan_v20_final.html 양식 그대로 — Pure Astryx)
+ * - ① + ② → ③ 읽기 전용 전체 계산 테이블 (핀, 계산 인자 resolved_values, 출력 outputs 모두 직접 표시)
+ */
+export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
+  const [excelLocalP, setExcelLocalP] = useState(false);
+  const isExcelP = excelModeGlobal || excelLocalP;
+
+  const planStickyPlugin = useTableStickyColumns<PlanTableRow>({
+    startKeys: ['seq', 'item_key', 'module', 'dut', 'group', 'dut_type'],
+  });
+
+  const rows: PlanTableRow[] = useMemo(
+    () => plan.rows.map((r) => ({ ...r })),
+    [plan.rows]
+  );
+
+  const columns: TableColumn<PlanTableRow>[] = useMemo(
+    () => [
+      {
+        key: 'seq',
+        header: '#',
+        width: pixel(60),
+        align: 'center',
+        renderCell: (item) => (
+          <Text type="supporting" color="secondary">
+            {item.seq}
+          </Text>
+        ),
+      },
+      {
+        key: 'item_key',
+        header: 'item_key',
+        width: pixel(210),
+        renderCell: (item) => <Text type="code">{item.item_key}</Text>,
+      },
+      {
+        key: 'module',
+        header: 'module',
+        width: pixel(82),
+        renderCell: (item) => <Text type="code">{item.module}</Text>,
+      },
+      {
+        key: 'dut',
+        header: 'dut',
+        width: pixel(104),
+        renderCell: (item) => <Text type="code">{item.dut}</Text>,
+      },
+      {
+        key: 'group',
+        header: 'group',
+        width: pixel(74),
+        renderCell: (item) => <Badge variant="neutral" label={item.group} />,
+      },
+      {
+        key: 'dut_type',
+        header: 'type',
+        width: pixel(100),
+        renderCell: (item) => <Badge variant="teal" label={item.dut_type} />,
+      },
+      {
+        key: 'meas_code',
+        header: 'meas_code',
+        width: pixel(96),
+        renderCell: (item) => (
+          <Text type="supporting" weight="semibold">
+            {item.meas_code || '-'}
+          </Text>
+        ),
+      },
+      {
+        key: 'sdk_algorithm',
+        header: 'sdk_algorithm',
+        width: pixel(190),
+        renderCell: (item) => (
+          <Text type="code">{item.sdk_algorithm || '-'}</Text>
+        ),
+      },
+      {
+        key: 'resolved_values',
+        header: 'resolved_values (핀 · 인자)',
+        width: pixel(640),
+        renderCell: (item) => {
+          const entries = Object.entries(item.resolved_values);
+          if (isExcelP) {
+            return (
+              <Text type="code">
+                {entries.map(([k, v]) => `${k}=${v}`).join('; ')}
+              </Text>
+            );
+          }
+          return (
+            <HStack gap={1.5} vAlign="center">
+              {entries.map(([k, v]) => (
+                <HStack key={k} gap={0.5} vAlign="center">
+                  <Text type="code">
+                    {k}={String(v)}
+                  </Text>
+                  {item.param_owners[k] && (
+                    <Badge
+                      variant={
+                        item.param_owners[k] === 'device' ? 'orange' : 'neutral'
+                      }
+                      label={item.param_owners[k]}
+                    />
+                  )}
+                </HStack>
+              ))}
+            </HStack>
+          );
+        },
+      },
+      {
+        key: 'outputs',
+        header: 'outputs',
+        width: pixel(460),
+        renderCell: (item) => {
+          if (isExcelP) {
+            return (
+              <Text type="code">
+                {item.outputs.map((o) => `${o.name}=${o.source_key}`).join('; ')}
+              </Text>
+            );
+          }
+          return (
+            <HStack gap={1.5} vAlign="center">
+              {item.outputs.map((o) => (
+                <Badge
+                  key={`${o.source_key}-${o.code}`}
+                  variant="neutral"
+                  label={`${o.name} ← ${o.source_key}`}
+                />
+              ))}
+            </HStack>
+          );
+        },
+      },
+      {
+        key: 'status',
+        header: '상태',
+        width: pixel(160),
+        renderCell: (item) =>
+          item.errs.length > 0 ? (
+            <Badge variant="red" label={item.errs.join(', ')} />
+          ) : item.warns.length > 0 ? (
+            <Badge variant="orange" label={item.warns.join(', ')} />
+          ) : (
+            <Badge variant="green" label="OK" />
+          ),
+      },
+    ],
+    [isExcelP]
+  );
+
+  return (
+    <VStack gap={2} height="100%" minHeight={0} width="100%">
+      <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+        <HStack gap={1.5} vAlign="center" wrap="wrap">
+          <Badge variant="blue" label="① + ② → ③ 읽기 전용" />
+          <Badge variant="neutral" label={`총 ${plan.rows.length}행`} />
+          <Badge variant="green" label={`정상 ${plan.okCount}`} />
+          {plan.errCount > 0 && (
+            <Badge variant="red" label={`오류 ${plan.errCount}`} />
+          )}
+          {plan.warnCount > 0 && (
+            <Badge variant="orange" label={`경고 ${plan.warnCount}`} />
+          )}
+        </HStack>
+
+        <HStack gap={1.5} vAlign="center">
+          <Text type="supporting" color="secondary">
+            엑셀 보기
+          </Text>
+          <Switch
+            label="최종 테스트플랜 엑셀 보기"
+            isLabelHidden
+            size="sm"
+            value={isExcelP}
+            onChange={setExcelLocalP}
+          />
+        </HStack>
+      </HStack>
+
+      <StackItem size="fill" isScrollable>
+        <Card padding={0} variant="default" height="100%" width="100%">
+          <Table
+            idKey="id"
+            data={rows}
+            columns={columns}
+            density={isExcelP ? 'compact' : 'balanced'}
+            dividers={isExcelP ? 'grid' : 'rows'}
+            textOverflow="truncate"
+            plugins={{ stickyColumns: planStickyPlugin }}
+          />
+        </Card>
+      </StackItem>
+    </VStack>
+  );
+}

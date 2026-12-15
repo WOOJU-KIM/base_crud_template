@@ -1,0 +1,821 @@
+import rawSeedData from './seedData.json';
+import type {
+  BuildPlanResult,
+  DutValidationInfo,
+  PlanOutput,
+  PlanRow,
+  SpecFieldDef,
+  TpAlg,
+  TpDut,
+  TpItem,
+  TpSpec,
+  TpState,
+  TpType,
+} from './types';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const SEED: any = rawSeedData;
+
+let uidCounter = 1;
+export function nextUid(prefix = 'tp'): string {
+  return `${prefix}-${uidCounter++}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function splitList(s?: string | null): string[] {
+  return String(s ?? '')
+    .split(/[,;\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+export function uniqStrings(arr: string[]): string[] {
+  return Array.from(new Set(arr));
+}
+
+export function kvLines(text?: string | null): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  String(text ?? '')
+    .split(/\r?\n/)
+    .forEach((line) => {
+      const idx = line.indexOf('=');
+      if (idx > 0) {
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k) out.push([k, v]);
+      }
+    });
+  return out;
+}
+
+export function parseKV(s?: string | null): Record<string, string> {
+  const o: Record<string, string> = {};
+  String(s ?? '')
+    .split(/[;\n]/)
+    .forEach((part) => {
+      const i = part.indexOf('=');
+      if (i > 0) {
+        const k = part.slice(0, i).trim();
+        const v = part.slice(i + 1).trim();
+        if (k) o[k] = v;
+      }
+    });
+  return o;
+}
+
+export function parseMapReversed(text?: string | null): Record<string, string> {
+  const o: Record<string, string> = {};
+  kvLines(text).forEach(([k, v]) => {
+    o[v] = k;
+  });
+  return o;
+}
+
+const DUMMY_DEFAULTS: Record<string, string> = {
+  i_comp: '0.001',
+  vstart: '0',
+  vstep: '0.1',
+  vstop: '2',
+};
+
+interface RawAlgParam {
+  name: string;
+  type: string;
+  domain: 'device' | 'test';
+  signed: boolean;
+}
+
+function sdkNameOf(k: string): string {
+  return String(k || '').split(' / ')[0].trim();
+}
+
+function splitKeyList(t: string): string[] {
+  return String(t || '')
+    .split(/[,\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+function parseRawAlgParams(text: string): RawAlgParam[] {
+  let dom: 'device' | 'test' = 'test';
+  const out: RawAlgParam[] = [];
+  String(text || '')
+    .split(/\r?\n/)
+    .forEach((raw) => {
+      const l = raw.trim();
+      if (!l) return;
+      if (l === '[소자]') {
+        dom = 'device';
+        return;
+      }
+      if (l === '[테스트]') {
+        dom = 'test';
+        return;
+      }
+      const i = l.indexOf(':');
+      const nm = (i > 0 ? l.slice(0, i) : l).trim();
+      const rest = i > 0 ? l.slice(i + 1).split(':') : [''];
+      const ty = (rest[0] || '').trim() || 'STRING';
+      if (nm) {
+        out.push({
+          name: nm,
+          type: ty,
+          domain: dom,
+          signed: (rest[1] || '').trim() === '±',
+        });
+      }
+    });
+  return out;
+}
+
+function serializeRawAlgParams(ps: RawAlgParam[]): string {
+  const out: string[] = [];
+  const groups: Array<{ domain: 'device' | 'test'; header: string }> = [
+    { domain: 'device', header: '[소자]' },
+    { domain: 'test', header: '[테스트]' },
+  ];
+  for (const g of groups) {
+    const list = ps.filter((p) => p.domain === g.domain);
+    if (list.length > 0) {
+      out.push(g.header);
+      for (const p of list) {
+        out.push(`${p.name}:${p.type}${p.signed ? ':±' : ''}`);
+      }
+    }
+  }
+  return out.join('\n');
+}
+
+function majorityOf(arr: string[]): string {
+  const counts: Record<string, number> = {};
+  let best = arr[0] ?? '';
+  for (const x of arr) {
+    counts[x] = (counts[x] ?? 0) + 1;
+    if (counts[x] > (counts[best] ?? 0)) best = x;
+  }
+  return best;
+}
+
+export function createInitialState(): TpState {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const types: TpType[] = (SEED.types ?? []).map((t: any, idx: number) => ({
+    id: `type-${idx + 1}`,
+    type: String(t.type ?? ''),
+    subtypes: String(t.subtypes ?? ''),
+    pin_order: String(t.pin_order ?? ''),
+    optional_pins: String(t.optional_pins ?? ''),
+    categories: String(t.categories ?? ''),
+    polarity: String(t.polarity ?? ''),
+    specs: String(t.specs ?? ''),
+    memo: String(t.memo ?? ''),
+  }));
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rawAlgs: any[] = SEED.algs ?? [];
+  const rawAlgByExact = new Map<string, typeof rawAlgs[number]>();
+  for (const a of rawAlgs) {
+    const key = String(a.algorithm ?? '').trim();
+    if (key && !rawAlgByExact.has(key)) rawAlgByExact.set(key, a);
+  }
+
+  // normV19: SDK algorithm(슬래시 앞부분) 단위로 병합하여 1행으로 정규화
+  const sdkOrder: string[] = [];
+  const bySdk = new Map<string, typeof rawAlgs>();
+  for (const a of rawAlgs) {
+    const sdk = sdkNameOf(String(a.algorithm ?? ''));
+    if (!sdk) continue;
+    if (!bySdk.has(sdk)) {
+      bySdk.set(sdk, []);
+      sdkOrder.push(sdk);
+    }
+    bySdk.get(sdk)!.push(a);
+  }
+
+  const algs: TpAlg[] = sdkOrder.map((sdk, idx) => {
+    const rows = bySdk.get(sdk) ?? [];
+    const names: string[] = [];
+    const info: Record<string, { types: string[]; doms: string[] }> = {};
+    const pins: string[] = [];
+    const outs: string[] = [];
+    for (const r of rows) {
+      for (const p of parseRawAlgParams(String(r.params ?? ''))) {
+        if (!info[p.name]) {
+          info[p.name] = { types: [], doms: [] };
+          names.push(p.name);
+        }
+        info[p.name].types.push(p.type);
+        info[p.name].doms.push(p.domain);
+      }
+      for (const k of splitKeyList(String(r.pin_keys ?? r.pins ?? ''))) {
+        if (!pins.includes(k)) pins.push(k);
+      }
+      for (const k of splitKeyList(String(r.outputs ?? ''))) {
+        if (!outs.includes(k)) outs.push(k);
+      }
+    }
+    const mergedParams: RawAlgParam[] = names.map((n) => ({
+      name: n,
+      type: majorityOf(info[n].types),
+      domain: majorityOf(info[n].doms) as 'device' | 'test',
+      signed: false,
+    }));
+    return {
+      id: `alg-${idx + 1}`,
+      algorithm: sdk,
+      pins: pins.join(', '),
+      params: serializeRawAlgParams(mergedParams),
+      outputs: outs.join(', '),
+      memo: String(rows[0]?.memo ?? ''),
+    };
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const items: TpItem[] = (SEED.items ?? []).map((it: any, idx: number) => {
+    const origAlgKey = String(it.algorithm ?? '').trim();
+    const srcAlg = rawAlgByExact.get(origAlgKey);
+    const signedFromSrc = srcAlg
+      ? parseRawAlgParams(String(srcAlg.params ?? ''))
+          .filter((p) => p.signed)
+          .map((p) => p.name)
+      : [];
+    const signedParams =
+      Array.isArray(it._sg) && it._sg.length > 0 ? [...it._sg] : signedFromSrc;
+    return {
+      id: `item-${idx + 1}`,
+      item: String(it.item ?? ''),
+      use_pins: String(it.use_pins ?? ''),
+      required_specs: String(it.required_specs ?? ''),
+      optional_specs: String(it.optional_specs ?? ''),
+      algorithm: sdkNameOf(origAlgKey),
+      params: String(it.params ?? ''),
+      pin_map: String(it.pin_map ?? ''),
+      output_map: String(it.output_map ?? ''),
+      memo: String(it.memo ?? ''),
+      signedParams,
+    };
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const specs: TpSpec[] = (SEED.specs ?? []).map((s: any, idx: number) => ({
+    id: `spec-${idx + 1}`,
+    name: String(s.name ?? ''),
+    unit: String(s.unit ?? ''),
+    def: String(s.def ?? ''),
+  }));
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const duts: TpDut[] = (SEED.duts ?? []).map((d: any, idx: number) => {
+    const sv: Record<string, string> = {};
+    if (d.sv && typeof d.sv === 'object') {
+      Object.entries(d.sv).forEach(([k, v]) => {
+        sv[k] = String(v ?? '');
+      });
+    } else if (d.spec) {
+      Object.assign(sv, parseKV(d.spec));
+    }
+    if (d.pol && !sv.polarity) {
+      sv.polarity = String(d.pol);
+    }
+    return {
+      id: `dut-${idx + 1}`,
+      module: String(d.module ?? ''),
+      dut: String(d.dut ?? ''),
+      group: String(d.group ?? 'DEFAULT'),
+      type: String(d.type ?? ''),
+      subtype: String(d.subtype ?? 'DEFAULT') || 'DEFAULT',
+      pins: Array.isArray(d.pins) ? d.pins.map((p: unknown) => String(p ?? '')) : [],
+      items: String(d.items ?? ''),
+      specValues: sv,
+    };
+  });
+
+  return { types, items, algs, specs, duts };
+}
+
+export function findTypeDef(state: TpState, typeName: string): TpType | null {
+  const t = typeName.trim();
+  return state.types.find((x) => x.type.trim() === t) ?? null;
+}
+
+export function getItemsOfType(state: TpState, typeName: string): TpItem[] {
+  const td = findTypeDef(state, typeName);
+  if (!td) return [];
+  const names = splitList(td.categories);
+  const out: TpItem[] = [];
+  for (const name of names) {
+    const found = state.items.find((it) => it.item.trim() === name);
+    if (found) out.push(found);
+  }
+  return out;
+}
+
+export function getPinSlots(state: TpState, typeName: string): {
+  slots: string[];
+  requiredCount: number;
+} {
+  const td = findTypeDef(state, typeName);
+  if (!td) return { slots: [], requiredCount: 0 };
+  const req = splitList(td.pin_order);
+  const opt = splitList(td.optional_pins);
+  return { slots: [...req, ...opt], requiredCount: req.length };
+}
+
+export function getPolarityOptions(state: TpState, typeName: string): string[] {
+  const td = findTypeDef(state, typeName);
+  return td ? splitList(td.polarity.replace(/\//g, ',')) : [];
+}
+
+export function getSubtypeOptions(state: TpState, typeName: string): string[] {
+  const td = findTypeDef(state, typeName);
+  return ['DEFAULT', ...(td ? splitList(td.subtypes) : [])];
+}
+
+export function getSpecDefault(state: TpState, specName: string): string {
+  const found = state.specs.find((s) => s.name.trim() === specName);
+  if (found && found.def.trim() !== '') return found.def.trim();
+  return specName in DUMMY_DEFAULTS ? DUMMY_DEFAULTS[specName] : '1';
+}
+
+export function getSpecFieldsForDut(
+  state: TpState,
+  dut: TpDut
+): SpecFieldDef[] {
+  const td = findTypeDef(state, dut.type);
+  const want = splitList(dut.items);
+  const activeItems = getItemsOfType(state, dut.type).filter((i) =>
+    want.includes(i.item.trim())
+  );
+
+  const reqSet = new Set<string>();
+  activeItems.forEach((i) => {
+    splitList(i.required_specs).forEach((k) => reqSet.add(k));
+  });
+
+  const unitMap: Record<string, string> = {};
+  state.specs.forEach((s) => {
+    const n = s.name.trim();
+    const u = s.unit.trim();
+    if (n && u && !unitMap[n]) unitMap[n] = u;
+  });
+
+  const out: SpecFieldDef[] = [];
+  const seen = new Set<string>();
+
+  if (getPolarityOptions(state, dut.type).length > 0) {
+    out.push({ name: 'polarity', req: true, unit: '' });
+    seen.add('polarity');
+  }
+  if (td) {
+    splitList(td.specs).forEach((k) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push({ name: k, req: reqSet.has(k), unit: unitMap[k] ?? '' });
+    });
+  }
+  return out;
+}
+
+export function fillMissingSpecDefaults(
+  state: TpState,
+  dut: TpDut
+): Record<string, string> {
+  const next = { ...dut.specValues };
+  const fields = getSpecFieldsForDut(state, dut);
+  for (const f of fields) {
+    if (!f.req || f.name === 'polarity') continue;
+    if (String(next[f.name] ?? '').trim() === '') {
+      next[f.name] = getSpecDefault(state, f.name);
+    }
+  }
+  const polOpts = getPolarityOptions(state, dut.type);
+  if (polOpts.length > 0 && !polOpts.includes(String(next.polarity ?? '').trim())) {
+    next.polarity = polOpts[0];
+  }
+  return next;
+}
+
+interface ParsedAlgParam {
+  name: string;
+  type: string;
+  domain: string;
+  signed: boolean;
+}
+
+function parseAlgParams(alg: TpAlg | null, item: TpItem): ParsedAlgParam[] {
+  if (!alg) return [];
+  const signedSet = new Set(item.signedParams ?? []);
+  const out: ParsedAlgParam[] = [];
+  String(alg.params ?? '')
+    .split(/\r?\n/)
+    .forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      // Formats like "VD_LIN : REAL [device] ±" or "VD_LIN=REAL:device"
+      const parts = trimmed.split(/[:|]/).map((x) => x.trim());
+      const name = parts[0]?.replace(/[±\s].*$/, '').trim() ?? '';
+      if (!name) return;
+      const rest = trimmed.slice(name.length);
+      const typeMatch = rest.match(/\b(REAL_LIST|REAL|INTEGER|NUM_STRING|STRING)\b/);
+      const domainMatch = rest.match(/\b(device|test)\b/i);
+      const isSigned = trimmed.includes('±') || signedSet.has(name);
+      out.push({
+        name,
+        type: typeMatch ? typeMatch[1] : 'STRING',
+        domain: domainMatch ? domainMatch[1].toLowerCase() : 'test',
+        signed: isSigned,
+      });
+    });
+  return out;
+}
+
+function r12(x: number): number {
+  return Number(Number(x).toPrecision(12));
+}
+
+function toNum(v: unknown): number | null {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function evalExpr(expr: string, vars: Record<string, number>): number {
+  if (!/^[\w\s.+\-*/()]*$/.test(expr)) {
+    throw new Error('식 오류');
+  }
+  const names = Object.keys(vars);
+  const vals = names.map((k) => vars[k]);
+  // eslint-disable-next-line no-new-func
+  const fn = new Function(...names, `return (${expr});`);
+  const res = fn(...vals);
+  if (typeof res !== 'number' || !Number.isFinite(res)) {
+    throw new Error('식 오류');
+  }
+  return res;
+}
+
+function formatTyped(ptype: string, v: string | number): string | number {
+  if (ptype === 'REAL' && typeof v === 'number') return r12(v);
+  if (ptype === 'INTEGER' && typeof v === 'number') return Math.round(v);
+  if (ptype === 'NUM_STRING' && typeof v === 'number') {
+    const s = String(r12(v));
+    return s === '-0' ? '0' : s;
+  }
+  return String(v);
+}
+
+function validPin(p: string): boolean {
+  return /^[1-9]\d*(_[1-9]\d*)*$/.test(p);
+}
+
+function makeOutputName(dut: string, code: string, group: string): string {
+  return group === 'DEFAULT' ? `${dut}~${code}` : `${dut}~${code}_${group}`;
+}
+
+export function buildTestplan(state: TpState): BuildPlanResult {
+  const rows: PlanRow[] = [];
+  const dutInfoMap: Record<string, DutValidationInfo> = {};
+  const seenDutKeys = new Set<string>();
+
+  state.duts.forEach((d) => {
+    const errs: string[] = [];
+    const warns: string[] = [];
+    const moduleName = d.module.trim();
+    const dutName = d.dut.trim();
+    const groupName = d.group.trim() || 'DEFAULT';
+    const typeName = d.type.trim();
+
+    if (!moduleName) errs.push('module 없음');
+    if (!dutName) errs.push('DUT 이름 없음');
+    if (/[~`\r\n]/.test(dutName + moduleName + groupName)) {
+      errs.push('이름에 금지 문자(~, `, 줄바꿈)');
+    }
+
+    const dk = `${moduleName}\0${dutName}\0${groupName}`;
+    if (dutName) {
+      if (seenDutKeys.has(dk)) errs.push('같은 module·DUT·group 중복');
+      seenDutKeys.add(dk);
+    }
+
+    const td = findTypeDef(state, typeName);
+    const { slots, requiredCount } = getPinSlots(state, typeName);
+    const pol = String(d.specValues.polarity ?? '').trim();
+
+    if (!typeName) {
+      errs.push('type 미정');
+    } else if (!td) {
+      errs.push(`type 미정의 (${typeName})`);
+    } else {
+      if (requiredCount === 0) warns.push('type의 pin_order 미정');
+      for (let i = 0; i < slots.length; i++) {
+        const pv = (d.pins[i] ?? '').trim();
+        if (i < requiredCount && !pv) errs.push(`핀 미입력 (${slots[i]})`);
+        else if (pv && !validPin(pv)) errs.push(`핀 형식 오류 (${slots[i]}=${pv})`);
+      }
+
+      const usedPins = new Set<string>();
+      slots.forEach((_, i) => {
+        (d.pins[i] ?? '')
+          .trim()
+          .split('_')
+          .forEach((p) => {
+            if (!p) return;
+            if (usedPins.has(p) && !errs.includes('핀 번호 중복')) {
+              errs.push('핀 번호 중복');
+            }
+            usedPins.add(p);
+          });
+      });
+
+      const po = getPolarityOptions(state, typeName);
+      if (po.length > 0 && !po.includes(pol)) {
+        errs.push('polarity 선택 필요');
+      }
+
+      const fields = getSpecFieldsForDut(state, d);
+      const missingSpecs = fields
+        .filter(
+          (f) =>
+            f.req &&
+            f.name !== 'polarity' &&
+            String(d.specValues[f.name] ?? '').trim() === ''
+        )
+        .map((f) => f.name);
+      if (missingSpecs.length > 0) {
+        errs.push(`스펙 미입력: ${missingSpecs.join(', ')}`);
+      }
+    }
+
+    dutInfoMap[d.id] = { errs: [...errs], warns: [...warns], errorRowCount: 0 };
+
+    if (!td) {
+      rows.push({
+        id: `plan-${d.id}-err`,
+        seq: 0,
+        dutId: d.id,
+        item_key: `${moduleName}.${dutName}.${groupName}.`,
+        module: moduleName,
+        dut: dutName,
+        group: groupName,
+        dut_type: typeName,
+        subtype: d.subtype === 'DEFAULT' ? null : d.subtype,
+        polarity: pol,
+        meas_code: '',
+        sdk_algorithm: '',
+        outputs: [],
+        resolved_values: {},
+        param_owners: {},
+        errs: [...errs],
+        warns: [],
+        notes: [],
+      });
+      return;
+    }
+
+    // Build numeric variables map for expression evaluation
+    const vars: Record<string, number> = { sign: pol === 'P' ? -1 : 1 };
+    Object.entries(d.specValues).forEach(([k, v]) => {
+      const n = toNum(v);
+      if (n !== null && /^[A-Za-z_]\w*$/.test(k)) {
+        vars[k.toLowerCase()] = n;
+      }
+    });
+
+    const sub = d.subtype.trim() || 'DEFAULT';
+    const want = splitList(d.items);
+    const typeItems = getItemsOfType(state, typeName);
+    const selectedItems = typeItems.filter((it) =>
+      want.includes(it.item.trim())
+    );
+
+    selectedItems.forEach((it) => {
+      const re = [...errs];
+      const rw = [...warns];
+      const rn: string[] = [];
+      const measCode = it.item.trim();
+
+      const ipins = it.use_pins.trim()
+        ? splitList(it.use_pins)
+        : splitList(td.pin_order);
+      const pmap = parseMapReversed(it.pin_map);
+      const rv: Record<string, string | number> = {};
+      const owners: Record<string, string> = {};
+
+      ipins.forEach((pinName) => {
+        const algPinKey = pmap[pinName];
+        if (!algPinKey) {
+          re.push(`핀 맵핑 없음: ${pinName}`);
+          return;
+        }
+        const si = slots.indexOf(pinName);
+        if (si < 0) {
+          re.push(`핀 이름 불일치: ${pinName}`);
+          return;
+        }
+        const val = (d.pins[si] ?? '').trim();
+        if (!val) {
+          if (si >= requiredCount && !re.includes(`핀 미입력 (${pinName})`)) {
+            re.push(`핀 미입력 (${pinName})`);
+          }
+          return;
+        }
+        rv[algPinKey] = val.replace(/_/g, ' ');
+      });
+
+      const alg =
+        state.algs.find((a) => a.algorithm.trim() === it.algorithm.trim()) ??
+        null;
+      const plist = kvLines(it.params);
+      if (plist.length === 0) {
+        Object.entries(d.specValues).forEach(([k, v]) => {
+          if (k === 'polarity' || !String(v).trim()) return;
+          const n = toNum(v);
+          rv[k] = n === null ? String(v).trim() : n;
+          owners[k] = 'device';
+        });
+        if (pol) {
+          rv.polarity = pol;
+          owners.polarity = 'device';
+        }
+        rn.push('기본 스펙 직접 전달');
+      } else {
+        const cpMap = new Map<string, ParsedAlgParam>();
+        parseAlgParams(alg, it).forEach((p) => cpMap.set(p.name, p));
+
+        plist.forEach(([name, defExpr]) => {
+          const cp = cpMap.get(name);
+          const ptype = cp ? cp.type : 'STRING';
+          const sg = cp?.signed ? vars.sign : 1;
+          try {
+            if (ptype === 'REAL_LIST') {
+              rv[name] = splitList(defExpr)
+                .map((x) => {
+                  const n = toNum(x);
+                  const val = n !== null ? n : evalExpr(x, vars);
+                  return String(formatTyped('REAL', val * sg));
+                })
+                .join(',');
+            } else if (ptype === 'STRING') {
+              rv[name] = defExpr;
+            } else {
+              const n = toNum(defExpr);
+              const val = n !== null ? n : evalExpr(defExpr, vars);
+              rv[name] = formatTyped(ptype, val * sg);
+            }
+            owners[name] = cp ? cp.domain : 'test';
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : '계산 오류';
+            re.push(`인자 계산 실패: ${name} (${msg})`);
+          }
+        });
+      }
+
+      const outputs: PlanOutput[] = kvLines(it.output_map).map(
+        ([sourceKey, code]) => ({
+          code,
+          name: makeOutputName(dutName, code, groupName),
+          source_key: sourceKey,
+          enabled: true,
+        })
+      );
+
+      if (outputs.length === 0) re.push('output 맵핑 없음');
+      if (!alg) re.push('algorithm 없음');
+
+      const sdkAlg = alg ? alg.algorithm.split(' / ')[0].trim() : '';
+
+      rows.push({
+        id: `plan-${d.id}-${measCode}`,
+        seq: 0,
+        dutId: d.id,
+        item_key: `${moduleName}.${dutName}.${groupName}.${measCode}`,
+        module: moduleName,
+        dut: dutName,
+        group: groupName,
+        dut_type: typeName,
+        subtype: sub === 'DEFAULT' ? null : sub,
+        polarity: pol,
+        meas_code: measCode,
+        sdk_algorithm: sdkAlg,
+        outputs,
+        resolved_values: rv,
+        param_owners: owners,
+        errs: uniqStrings(re),
+        warns: uniqStrings(rw),
+        notes: rn,
+      });
+    });
+  });
+
+  let okCount = 0;
+  let errCount = 0;
+  let warnCount = 0;
+
+  rows.forEach((r, idx) => {
+    r.seq = idx + 1;
+    if (r.errs.length > 0) {
+      errCount++;
+      if (dutInfoMap[r.dutId]) dutInfoMap[r.dutId].errorRowCount++;
+    } else if (r.warns.length > 0) {
+      warnCount++;
+    } else {
+      okCount++;
+    }
+  });
+
+  return { rows, dutInfoMap, okCount, errCount, warnCount };
+}
+
+export function buildItemsJsonPayload(plan: BuildPlanResult) {
+  return {
+    schema: 'testplan_items/1',
+    items: plan.rows.map((r) => ({
+      item_key: r.item_key,
+      seq: r.seq,
+      module: r.module,
+      dut: r.dut,
+      group: r.group,
+      dut_type: r.dut_type,
+      subtype: r.subtype,
+      meas_code: r.meas_code,
+      sdk_algorithm: r.sdk_algorithm,
+      outputs: r.outputs,
+      resolved_values: r.resolved_values,
+      param_owners: r.param_owners,
+    })),
+  };
+}
+
+export function buildBundleJsonPayload(state: TpState, plan: BuildPlanResult) {
+  const typesObj: Record<string, unknown> = {};
+  state.types.forEach((t) => {
+    typesObj[t.type] = {
+      pin_order: splitList(t.pin_order),
+      optional_pins: splitList(t.optional_pins),
+      categories: splitList(t.categories),
+      polarity: t.polarity,
+      specs: splitList(t.specs),
+    };
+  });
+  return {
+    schema: 'testplan_items_bundle/1',
+    testplan_items: buildItemsJsonPayload(plan),
+    type_catalog: {
+      schema: 'type_catalog/1',
+      types: typesObj,
+    },
+  };
+}
+
+export function buildPlanCsv(plan: BuildPlanResult): string {
+  const esc = (v: unknown) => {
+    const s = String(v ?? '').replace(/"/g, '""');
+    return /[",\r\n]/.test(s) ? `"${s}"` : s;
+  };
+  const header = [
+    'seq',
+    'item_key',
+    'module',
+    'dut',
+    'group',
+    'dut_type',
+    'meas_code',
+    'sdk_algorithm',
+    'outputs',
+    'resolved_values',
+    'status',
+  ].join(',');
+  const body = plan.rows.map((r) =>
+    [
+      r.seq,
+      r.item_key,
+      r.module,
+      r.dut,
+      r.group,
+      r.dut_type,
+      r.meas_code,
+      r.sdk_algorithm,
+      r.outputs.map((o) => `${o.code}=${o.source_key}`).join('; '),
+      Object.entries(r.resolved_values)
+        .map(([k, v]) => `${k}=${v}`)
+        .join('; '),
+      r.errs.length > 0 ? `ERR: ${r.errs.join('; ')}` : 'OK',
+    ]
+      .map(esc)
+      .join(',')
+  );
+  return [header, ...body].join('\n');
+}
+
+export function triggerFileDownload(
+  filename: string,
+  content: string,
+  mime = 'application/json;charset=utf-8'
+) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
