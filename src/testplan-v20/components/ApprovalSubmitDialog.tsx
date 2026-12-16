@@ -76,7 +76,8 @@ const SECTION_LABEL: Record<string, string> = {
   category: 'Category',
   algorithm: 'Algorithm',
   spec: '스펙',
-  dut: 'DUT',
+  module: 'Test Plan',
+  dut: 'Test Plan',
 };
 
 export function ApprovalSubmitDialog({
@@ -142,6 +143,7 @@ export function ApprovalSubmitDialog({
         dept: person.dept,
       },
     ]);
+    setPersonQuery('');
   };
 
   const selectedCandidates = useMemo(
@@ -306,7 +308,7 @@ export function ApprovalSubmitDialog({
                         <ScrollableArea
                           label="인명 검색 결과"
                           axis="block"
-                          maxHeight={160}
+                          height={150}
                         >
                           <List density="compact">
                             {searchResults.map((p) => {

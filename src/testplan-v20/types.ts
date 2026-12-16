@@ -9,6 +9,7 @@ export interface TpType {
   specs: string;
   memo: string;
   rev_no?: number;
+  _pendingDelete?: boolean;
 }
 
 export interface TpItem {
@@ -24,6 +25,7 @@ export interface TpItem {
   memo: string;
   signedParams?: string[];
   rev_no?: number;
+  _pendingDelete?: boolean;
 }
 
 export interface TpAlg {
@@ -34,6 +36,7 @@ export interface TpAlg {
   outputs: string;
   memo: string;
   rev_no?: number;
+  _pendingDelete?: boolean;
 }
 
 export interface TpSpec {
@@ -54,6 +57,7 @@ export interface TpDut {
   items: string;
   specValues: Record<string, string>;
   rev_no?: number;
+  _pendingDelete?: boolean;
 }
 
 export interface TpState {
@@ -113,7 +117,7 @@ export interface SpecFieldDef {
 }
 
 export interface DiffEntry {
-  section: 'type' | 'category' | 'algorithm' | 'spec' | 'dut';
+  section: 'type' | 'category' | 'algorithm' | 'spec' | 'module' | 'dut';
   action: 'add' | 'modify' | 'delete';
   key: string;
   field: string;
@@ -141,7 +145,7 @@ export interface ApprovalStep {
   decided_at: string;
 }
 
-export type EntityType = 'type' | 'category' | 'algorithm' | 'dut';
+export type EntityType = 'type' | 'category' | 'algorithm' | 'module';
 
 export interface ApprovalLock {
   entity_type: EntityType;

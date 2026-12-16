@@ -81,9 +81,11 @@ export function computeLocalChanges(
     }
   };
 
-  // 1. Types
+  // 1. Types (exclude _pendingDelete rows from active working set so they produce DELETE changes)
   const pubTypes = new Map(published.types.map((t) => [t.type, t]));
-  const wrkTypes = new Map(working.types.map((t) => [t.type, t]));
+  const wrkTypes = new Map(
+    working.types.filter((t) => !t._pendingDelete).map((t) => [t.type, t])
+  );
   for (const [k, a] of wrkTypes) {
     const b = pubTypes.get(k);
     if (!b) {
@@ -154,7 +156,9 @@ export function computeLocalChanges(
 
   // 2. Categories (items)
   const pubItems = new Map(published.items.map((it) => [it.item, it]));
-  const wrkItems = new Map(working.items.map((it) => [it.item, it]));
+  const wrkItems = new Map(
+    working.items.filter((it) => !it._pendingDelete).map((it) => [it.item, it])
+  );
   for (const [k, a] of wrkItems) {
     const b = pubItems.get(k);
     if (!b) {
@@ -226,7 +230,9 @@ export function computeLocalChanges(
 
   // 3. Algorithms
   const pubAlgs = new Map(published.algs.map((al) => [al.algorithm, al]));
-  const wrkAlgs = new Map(working.algs.map((al) => [al.algorithm, al]));
+  const wrkAlgs = new Map(
+    working.algs.filter((al) => !al._pendingDelete).map((al) => [al.algorithm, al])
+  );
   for (const [k, a] of wrkAlgs) {
     const b = pubAlgs.get(k);
     if (!b) {
@@ -292,71 +298,133 @@ export function computeLocalChanges(
     }
   }
 
-  // 4. DUTs
-  const pubDuts = new Map(published.duts.map((d) => [dutEntityKey(d), d]));
-  const wrkDuts = new Map(working.duts.map((d) => [dutEntityKey(d), d]));
-  for (const [k, a] of wrkDuts) {
-    const b = pubDuts.get(k);
-    if (!b) {
+  // 4. Modules (grouped DUTs — preserves exact DUT order inside each module!)
+  const groupByModule = (duts: TpDut[]) => {
+    const m = new Map<string, TpDut[]>();
+    for (const d of duts) {
+      const mod = (d.module ?? '').trim() || 'DEFAULT';
+      const arr = m.get(mod) ?? [];
+      arr.push(d);
+      m.set(mod, arr);
+    }
+    return m;
+  };
+  const dutLocalKey = (d: TpDut) =>
+    `${(d.dut ?? '').trim()} (${(d.group ?? '').trim()})`;
+
+  const pubMods = groupByModule(published.duts);
+  const wrkMods = groupByModule(working.duts.filter((d) => !d._pendingDelete));
+
+  for (const [modName, afterDuts] of wrkMods) {
+    const beforeDuts = pubMods.get(modName);
+    if (!beforeDuts || beforeDuts.length === 0) {
       out.push({
-        id: lockMapKey('dut', k),
-        entity_type: 'dut',
-        entity_key: k,
+        id: lockMapKey('module', modName),
+        entity_type: 'module',
+        entity_key: modName,
         op: 'ADD',
         base_rev: 0,
-        after: a,
+        after: afterDuts,
         entries: [
           {
-            section: 'dut',
+            section: 'module',
             action: 'add',
-            key: k,
-            field: '신규 DUT',
+            key: modName,
+            field: `신규 모듈 (${afterDuts.length} DUT)`,
             beforeVal: '',
-            afterVal: `type=${a.type}, items=[${a.items}]`,
+            afterVal: afterDuts
+              .map((d, i) => `${i + 1}. ${dutLocalKey(d)} [${d.type}]`)
+              .join('\n'),
           },
         ],
-        lock: lmap.get(lockMapKey('dut', k)),
+        lock: lmap.get(lockMapKey('module', modName)),
       });
     } else {
       const entries: DiffEntry[] = [];
-      pushDiff(entries, 'dut', k, 'type', b.type, a.type);
-      pushDiff(entries, 'dut', k, 'subtype', b.subtype, a.subtype);
-      pushDiff(entries, 'dut', k, 'pins', normPins(b.pins), normPins(a.pins));
-      pushDiff(entries, 'dut', k, 'categories', b.items, a.items);
-      pushDiff(entries, 'dut', k, 'specs', normSpecs(b.specValues), normSpecs(a.specValues));
+      const bOrder = beforeDuts.map(dutLocalKey);
+      const aOrder = afterDuts.map(dutLocalKey);
+      if (bOrder.join(',') !== aOrder.join(',')) {
+        entries.push({
+          section: 'module',
+          action: 'modify',
+          key: modName,
+          field: 'DUT 순서',
+          beforeVal: bOrder.join(', '),
+          afterVal: aOrder.join(', '),
+        });
+      }
+      const bMap = new Map(beforeDuts.map((d) => [dutLocalKey(d), d]));
+      const aMap = new Map(afterDuts.map((d) => [dutLocalKey(d), d]));
+      for (const a of afterDuts) {
+        const dk = dutLocalKey(a);
+        const b = bMap.get(dk);
+        if (!b) {
+          entries.push({
+            section: 'module',
+            action: 'add',
+            key: modName,
+            field: `DUT 추가 · ${dk}`,
+            beforeVal: '',
+            afterVal: `type=${a.type}, items=[${a.items}]`,
+          });
+          continue;
+        }
+        pushDiff(entries, 'module', modName, `${dk} · type`, b.type, a.type);
+        pushDiff(entries, 'module', modName, `${dk} · subtype`, b.subtype, a.subtype);
+        pushDiff(entries, 'module', modName, `${dk} · pins`, normPins(b.pins), normPins(a.pins));
+        pushDiff(entries, 'module', modName, `${dk} · categories`, b.items, a.items);
+        pushDiff(entries, 'module', modName, `${dk} · specs`, normSpecs(b.specValues), normSpecs(a.specValues));
+      }
+      for (const b of beforeDuts) {
+        const dk = dutLocalKey(b);
+        if (!aMap.has(dk)) {
+          entries.push({
+            section: 'module',
+            action: 'delete',
+            key: modName,
+            field: `DUT 삭제 · ${dk}`,
+            beforeVal: `type=${b.type}, items=[${b.items}]`,
+            afterVal: '',
+          });
+        }
+      }
       if (entries.length > 0) {
+        const modRev = Math.max(...beforeDuts.map((d) => d.rev_no ?? 1), 1);
         out.push({
-          id: lockMapKey('dut', k),
-          entity_type: 'dut',
-          entity_key: k,
+          id: lockMapKey('module', modName),
+          entity_type: 'module',
+          entity_key: modName,
           op: 'MODIFY',
-          base_rev: b.rev_no ?? 1,
-          after: a,
+          base_rev: modRev,
+          after: afterDuts,
           entries,
-          lock: lmap.get(lockMapKey('dut', k)),
+          lock: lmap.get(lockMapKey('module', modName)),
         });
       }
     }
   }
-  for (const [k, b] of pubDuts) {
-    if (!wrkDuts.has(k)) {
+  for (const [modName, beforeDuts] of pubMods) {
+    if (!wrkMods.has(modName)) {
+      const modRev = Math.max(...beforeDuts.map((d) => d.rev_no ?? 1), 1);
       out.push({
-        id: lockMapKey('dut', k),
-        entity_type: 'dut',
-        entity_key: k,
+        id: lockMapKey('module', modName),
+        entity_type: 'module',
+        entity_key: modName,
         op: 'DELETE',
-        base_rev: b.rev_no ?? 1,
+        base_rev: modRev,
         entries: [
           {
-            section: 'dut',
+            section: 'module',
             action: 'delete',
-            key: k,
-            field: 'DUT 삭제',
-            beforeVal: `type=${b.type}, items=[${b.items}]`,
+            key: modName,
+            field: `모듈 삭제 (${beforeDuts.length} DUT)`,
+            beforeVal: beforeDuts
+              .map((d, i) => `${i + 1}. ${dutLocalKey(d)} [${d.type}]`)
+              .join('\n'),
             afterVal: '',
           },
         ],
-        lock: lmap.get(lockMapKey('dut', k)),
+        lock: lmap.get(lockMapKey('module', modName)),
       });
     }
   }

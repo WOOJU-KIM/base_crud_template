@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -50,7 +50,8 @@ import {
   Undo2,
   Lock,
 } from 'lucide-react';
-import { buildLockMap, dutEntityKey, lockMapKey } from '../changeSetEngine';
+import { buildLockMap, lockMapKey } from '../changeSetEngine';
+import { computeMultiRowSelection } from '../rowSelection';
 import {
   downloadImportTemplate,
   mergeDutImport,
@@ -104,6 +105,30 @@ export function DutSpecTab({
   const [selectedDutId, setSelectedDutId] = useState<string>(
     state.duts[0]?.id ?? ''
   );
+  const [selectedDutIds, setSelectedDutIds] = useState<Set<string>>(() =>
+    state.duts[0]?.id ? new Set([state.duts[0].id]) : new Set()
+  );
+  const selectedDutIdsRef = useRef(selectedDutIds);
+  selectedDutIdsRef.current = selectedDutIds;
+  const selectedDutIdRef = useRef(selectedDutId);
+  selectedDutIdRef.current = selectedDutId;
+
+  // Prune stale IDs after DB hydration or deletion
+  useEffect(() => {
+    const valid = new Set(state.duts.map((d) => d.id));
+    setSelectedDutIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (valid.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+    if (selectedDutId && !valid.has(selectedDutId)) {
+      setSelectedDutId(state.duts[0]?.id ?? '');
+    }
+  }, [state.duts, selectedDutId]);
   const [viewMode, setViewMode] = useState<DutViewMode>('click-edit');
   const [activeCell, setActiveCell] = useState<string | null>(null);
   const [excelLocalS, setExcelLocalS] = useState(false);
@@ -204,14 +229,43 @@ export function DutSpecTab({
     [state.types]
   );
 
+  // DB 모듈 마스터 연동 대비: 기존 모듈 + 등록 가능 모듈 후보 리스트
+  const moduleOptions = useMemo(() => {
+    const set = new Set<string>([
+      'TEG_M01',
+      'TEG_M02',
+      'TEG_M03',
+      'TEG_M04',
+      'TEG_M05',
+    ]);
+    for (const d of state.duts) {
+      const m = (d.module ?? '').trim();
+      if (m) set.add(m);
+    }
+    return Array.from(set)
+      .sort()
+      .map((m) => ({
+        value: m,
+        label: lockMap.has(lockMapKey('module', m)) ? `${m} (결재중)` : m,
+      }));
+  }, [lockMap, state.duts]);
+
+  const checkModuleLock = (modName: string, actionLabel: string): boolean => {
+    const lk = lockMap.get(lockMapKey('module', (modName ?? '').trim()));
+    if (lk) {
+      toast({
+        body: `'${modName}' 모듈은 결재중(#${lk.request_id} · ${lk.locked_by})이어서 ${actionLabel}할 수 없습니다.`,
+      });
+      return true;
+    }
+    return false;
+  };
+
   const patchDut = (id: string, patch: Partial<TpDut>) => {
     const cur = state.duts.find((d) => d.id === id);
-    if (cur) {
-      const lk = lockMap.get(lockMapKey('dut', dutEntityKey(cur)));
-      if (lk) {
-        toast({ body: `'${cur.dut}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
-        return;
-      }
+    if (cur && checkModuleLock(cur.module, '수정')) return;
+    if (patch.module && cur && patch.module !== cur.module) {
+      if (checkModuleLock(patch.module, '이동')) return;
     }
     onUpdateDuts((prev) =>
       prev.map((d) => (d.id === id ? { ...d, ...patch } : d))
@@ -223,14 +277,29 @@ export function DutSpecTab({
       state.types.find((t) => t.type === 'FET') ?? state.types[0];
     const defaultType = fetType?.type ?? 'FET';
     const defaultCats = fetType?.categories ?? '';
-    const refDut =
-      position === 'below'
-        ? state.duts.find((d) => d.id === selectedDutId)
-        : state.duts[state.duts.length - 1];
+
+    let targetMod = '';
+    if (filterModule !== 'ALL') {
+      // 특정 모듈 필터 선택 중: 해당 모듈이 결재중이면 추가 차단
+      if (checkModuleLock(filterModule, 'DUT 추가')) return;
+      targetMod = filterModule;
+    } else if (position === 'below') {
+      const refDut = state.duts.find((d) => d.id === selectedDutId);
+      const refMod = (refDut?.module ?? '').trim();
+      // 전체 DUT 보기에서는 선택 행 모듈이 결재중이면 모듈명을 비워 새 모듈로 추가 허용
+      targetMod =
+        refMod && !lockMap.has(lockMapKey('module', refMod)) ? refMod : '';
+    } else {
+      // 맨 아래 행 추가: 마지막 행 모듈이 잠겨있으면 새 모듈로 비워서 추가
+      const lastMod = (state.duts[state.duts.length - 1]?.module ?? '').trim();
+      targetMod =
+        lastMod && !lockMap.has(lockMapKey('module', lastMod)) ? lastMod : '';
+    }
+
     const slotCount = getPinSlots(state, defaultType).slots.length;
     const newDut: TpDut = {
       id: nextUid('dut'),
-      module: refDut?.module || 'TEG_M01',
+      module: targetMod,
       dut: '',
       group: '',
       type: defaultType,
@@ -250,8 +319,9 @@ export function DutSpecTab({
       return [...prev, newDut];
     });
     setSelectedDutId(newDut.id);
+    setSelectedDutIds(new Set([newDut.id]));
     if (isClickEdit) {
-      setActiveCell(`${newDut.id}::dut`);
+      setActiveCell(targetMod ? `${newDut.id}::dut` : `${newDut.id}::module`);
     }
     toast({
       body:
@@ -262,45 +332,77 @@ export function DutSpecTab({
   };
 
   const handleCopyDut = (position: 'below' | 'bottom') => {
-    const target = state.duts.find((d) => d.id === selectedDutId) ?? state.duts[0];
-    if (!target) return;
-    const copy: TpDut = {
-      ...target,
+    const targets = state.duts.filter((d) =>
+      selectedDutIds.size > 0 ? selectedDutIds.has(d.id) : d.id === selectedDutId
+    );
+    const list = targets.length > 0 ? targets : state.duts[0] ? [state.duts[0]] : [];
+    if (list.length === 0) return;
+    for (const t of list) {
+      if (checkModuleLock(t.module, '복사')) return;
+    }
+    const copies: TpDut[] = list.map((t) => ({
+      ...t,
       id: nextUid('dut'),
-      dut: `${target.dut}_COPY`,
-      pins: [...target.pins],
-      specValues: { ...target.specValues },
-    };
+      dut: `${t.dut}_COPY`,
+      pins: [...t.pins],
+      specValues: { ...t.specValues },
+    }));
+    const anchorId = list[list.length - 1].id;
     onUpdateDuts((prev) => {
       if (position === 'below') {
-        const idx = prev.findIndex((d) => d.id === selectedDutId);
+        const idx = prev.findIndex((d) => d.id === anchorId);
         if (idx >= 0) {
-          return [...prev.slice(0, idx + 1), copy, ...prev.slice(idx + 1)];
+          return [...prev.slice(0, idx + 1), ...copies, ...prev.slice(idx + 1)];
         }
       }
-      return [...prev, copy];
+      return [...prev, ...copies];
     });
-    setSelectedDutId(copy.id);
+    setSelectedDutId(copies[0].id);
+    setSelectedDutIds(new Set(copies.map((c) => c.id)));
     toast({
       body:
-        position === 'below'
-          ? `DUT [${target.dut}]를 현재 행 아래에 복사했습니다.`
-          : `DUT [${target.dut}]를 맨 아래 행에 복사했습니다.`,
+        copies.length === 1
+          ? position === 'below'
+            ? `DUT [${list[0].dut}]를 현재 행 아래에 복사했습니다.`
+            : `DUT [${list[0].dut}]를 맨 아래 행에 복사했습니다.`
+          : `${copies.length}개 DUT를 ${
+              position === 'below' ? '현재 행 아래' : '맨 아래 행'
+            }에 복사했습니다.`,
     });
   };
 
   const handleDeleteDut = () => {
-    if (!selectedDutId) return;
-    const cur = state.duts.find((d) => d.id === selectedDutId);
-    if (cur) {
-      const lk = lockMap.get(lockMapKey('dut', dutEntityKey(cur)));
-      if (lk) {
-        toast({ body: `'${cur.dut}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
-        return;
-      }
+    const targetIds =
+      selectedDutIds.size > 0
+        ? selectedDutIds
+        : selectedDutId
+        ? new Set([selectedDutId])
+        : new Set<string>();
+    if (targetIds.size === 0) return;
+    const targets = state.duts.filter((d) => targetIds.has(d.id));
+    for (const cur of targets) {
+      if (checkModuleLock(cur.module, '삭제')) return;
     }
-    onUpdateDuts((prev) => prev.filter((d) => d.id !== selectedDutId));
-    toast({ body: '선택된 DUT를 삭제했습니다.' });
+    const hasMarked = targets.some((t) => t._pendingDelete);
+    const nextFlag = !hasMarked;
+    onUpdateDuts((prev) =>
+      prev.map((d) =>
+        targetIds.has(d.id)
+          ? nextFlag
+            ? { ...d, _pendingDelete: true }
+            : d._pendingDelete
+            ? { ...d, _pendingDelete: false }
+            : d
+          : d
+      )
+    );
+    toast({
+      body: nextFlag
+        ? targets.length > 1
+          ? `${targets.length}개 DUT를 삭제 예정으로 표시했습니다. (결재 승인 시 반영)`
+          : '삭제 예정으로 표시했습니다. (결재 승인 시 반영)'
+        : '선택된 삭제 예정 표시를 취소했습니다.',
+    });
   };
 
   const handleAddSpec = () => {
@@ -408,7 +510,7 @@ export function DutSpecTab({
   const dutColumns: TableColumn<DutRow>[] = useMemo(() => {
     const renderTextField = (
       item: DutRow,
-      field: 'module' | 'dut' | 'group'
+      field: 'dut' | 'group'
     ) => {
       if (isExcelD) return <Text type="code">{item[field]}</Text>;
       if (isClickEdit) {
@@ -457,16 +559,30 @@ export function DutSpecTab({
         header: '#',
         width: pixel(60),
         align: 'center',
-        renderCell: (item) => (
-          <Button
-            size="sm"
-            variant={selectedDutId === item.id ? 'primary' : 'ghost'}
-            aria-pressed={selectedDutId === item.id}
-            tooltip="행 선택 (복사·삭제·아래 행 추가 대상)"
-            label={`${item.rowNum}`}
-            onClick={() => setSelectedDutId(item.id)}
-          />
-        ),
+        renderCell: (item) => {
+          const isSel = selectedDutIds.has(item.id);
+          return (
+            <Button
+              size="sm"
+              variant={isSel ? 'primary' : 'ghost'}
+              aria-pressed={isSel}
+              label={`${item.rowNum}`}
+              onClick={(e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  dutRows.map((r) => r.id),
+                  selectedDutIdsRef.current,
+                  selectedDutIdRef.current,
+                  item.id,
+                  e
+                );
+                selectedDutIdsRef.current = nextIds;
+                selectedDutIdRef.current = nextAnchorId;
+                setSelectedDutIds(nextIds);
+                setSelectedDutId(nextAnchorId);
+              }}
+            />
+          );
+        },
       },
       {
         key: 'rev_no',
@@ -474,7 +590,19 @@ export function DutSpecTab({
         width: pixel(60),
         align: 'center',
         renderCell: (item) => {
-          const lk = lockMap.get(lockMapKey('dut', dutEntityKey(item)));
+          if (item._pendingDelete) {
+            return (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="삭제예정"
+                label="삭제"
+                tooltip="삭제 예정 (클릭하여 취소)"
+                onClick={() => patchDut(item.id, { _pendingDelete: false })}
+              />
+            );
+          }
+          const lk = lockMap.get(lockMapKey('module', (item.module ?? '').trim()));
           if (lk) {
             return (
               <Button
@@ -483,7 +611,7 @@ export function DutSpecTab({
                 icon={<Lock size={13} />}
                 label="결재중"
                 isIconOnly
-                tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
+                tooltip={`'${item.module}' 모듈 결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
                 onClick={() => onOpenApprovalRequest?.(lk.request_id)}
               />
             );
@@ -498,8 +626,49 @@ export function DutSpecTab({
       {
         key: 'module',
         header: 'module',
-        width: isClickEdit ? proportional(1, { minWidth: 74 }) : pixel(104),
-        renderCell: (item) => renderTextField(item, 'module'),
+        width: isClickEdit ? proportional(1, { minWidth: 84 }) : pixel(124),
+        renderCell: (item) => {
+          if (isExcelD) return <Text type="code">{item.module}</Text>;
+          if (isClickEdit) {
+            const ck = `${item.id}::module`;
+            if (activeCell === ck) {
+              return (
+                <Selector
+                  label="module"
+                  isLabelHidden
+                  size="sm"
+                  value={item.module}
+                  options={moduleOptions}
+                  onChange={(newMod) => {
+                    patchDut(item.id, { module: newMod });
+                    setActiveCell(null);
+                  }}
+                />
+              );
+            }
+            return (
+              <Button
+                size="sm"
+                variant="ghost"
+                label={item.module || '모듈 선택'}
+                onClick={() => {
+                  setSelectedDutId(item.id);
+                  setActiveCell(ck);
+                }}
+              />
+            );
+          }
+          return (
+            <Selector
+              label="module"
+              isLabelHidden
+              size="sm"
+              value={item.module}
+              options={moduleOptions}
+              onChange={(newMod) => patchDut(item.id, { module: newMod })}
+            />
+          );
+        },
       },
       {
         key: 'dut',
@@ -987,6 +1156,10 @@ export function DutSpecTab({
     pinsColWidth,
     plan.dutInfoMap,
     selectedDutId,
+    selectedDutIds,
+    dutRows,
+    lockMap,
+    moduleOptions,
     specsColWidth,
     state,
     typeOptions,
@@ -1154,15 +1327,37 @@ export function DutSpecTab({
             },
           ]}
         />
-        <Button
-          size="sm"
-          variant="destructive"
-          icon={<Trash2 size={13} />}
-          label="삭제"
-          onClick={handleDeleteDut}
-        />
         {(() => {
-          const selIdx = state.duts.findIndex((d) => d.id === selectedDutId);
+          const targetIds =
+            selectedDutIds.size > 0
+              ? selectedDutIds
+              : selectedDutId
+              ? new Set([selectedDutId])
+              : new Set<string>();
+          const hasPendingDel = state.duts.some(
+            (d) => targetIds.has(d.id) && d._pendingDelete
+          );
+          return (
+            <Button
+              size="sm"
+              variant={hasPendingDel ? 'secondary' : 'destructive'}
+              icon={hasPendingDel ? <RotateCcw size={13} /> : <Trash2 size={13} />}
+              label={hasPendingDel ? '삭제 취소' : '삭제'}
+              onClick={handleDeleteDut}
+            />
+          );
+        })()}
+        {(() => {
+          if (selectedDutIds.size > 1) {
+            return (
+              <Badge variant="blue" label={`${selectedDutIds.size}행 선택됨`} />
+            );
+          }
+          const selIdx = state.duts.findIndex((d) =>
+            selectedDutIds.size === 1
+              ? selectedDutIds.has(d.id)
+              : d.id === selectedDutId
+          );
           return selIdx >= 0 ? (
             <Badge variant="blue" label={`#${selIdx + 1} 선택됨`} />
           ) : null;
@@ -1429,27 +1624,37 @@ export function DutSpecTab({
                       </Text>
                     </HStack>
                     <List density="compact">
-                      {moduleCounts.map(([mod, cnt]) => (
-                        <ListItem
-                          key={mod}
-                          label={mod}
-                          startContent={<Folder size={13} />}
-                          endContent={
-                            <Badge
-                              variant={
-                                filterModule === mod ? 'blue' : 'neutral'
-                              }
-                              label={`${cnt}`}
-                            />
-                          }
-                          isSelected={filterModule === mod}
-                          onClick={() =>
-                            setFilterModule((cur) =>
-                              cur === mod ? 'ALL' : mod
-                            )
-                          }
-                        />
-                      ))}
+                      {moduleCounts.map(([mod, cnt]) => {
+                        const isModLocked = lockMap.has(
+                          lockMapKey('module', mod)
+                        );
+                        return (
+                          <ListItem
+                            key={mod}
+                            label={mod}
+                            startContent={<Folder size={13} />}
+                            endContent={
+                              <HStack gap={1} vAlign="center">
+                                {isModLocked && (
+                                  <Badge variant="orange" label="결재중" />
+                                )}
+                                <Badge
+                                  variant={
+                                    filterModule === mod ? 'blue' : 'neutral'
+                                  }
+                                  label={`${cnt}`}
+                                />
+                              </HStack>
+                            }
+                            isSelected={filterModule === mod}
+                            onClick={() =>
+                              setFilterModule((cur) =>
+                                cur === mod ? 'ALL' : mod
+                              )
+                            }
+                          />
+                        );
+                      })}
                     </List>
                   </VStack>
 

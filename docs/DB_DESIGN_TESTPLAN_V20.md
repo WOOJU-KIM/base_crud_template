@@ -219,7 +219,8 @@ erDiagram
 | `PINS_JSON` | `CLOB` | N | - | 핀 배정 Key-Value JSON (`{"DRAIN":"1","GATE":"2",...}`) |
 | `SPECS_JSON` | `CLOB` | N | - | 스펙 값 Key-Value JSON (`{"vdd":"0.85","width":"1.0",...}`) |
 | `SELECTED_CATS_JSON` | `CLOB` | N | - | 활성 Category 배열 JSON (`["IOFF","VT",...]`) |
-| `REV_NO` | `NUMBER(10)` | N | `1` | **개별 버전** (승인 시 `+1`) |
+| `SORT_ORDER` | `NUMBER(10)` | N | `0` | **모듈 내부 DUT 실행 순서** (모듈 단위 결재 승인 시 보존) |
+| `REV_NO` | `NUMBER(10)` | N | `1` | **모듈 단위 개별 버전** (모듈 승인 시 소속 DUT 일괄 `+1`) |
 | `CREATED_AT` / `UPDATED_AT` | `TIMESTAMP` | N | `SYSTIMESTAMP` | 생성/수정 일시 |
 | *(복합 유일 제약)* | `UQ_TP_DUT_KEY` | - | - | **`UNIQUE (REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME)`** |
 
@@ -281,8 +282,8 @@ erDiagram
 | :--- | :--- | :-: | :--- | :--- |
 | `CHANGE_ID` | `NUMBER(19)` | N | `IDENTITY` | **PK** |
 | `REQUEST_ID` | `NUMBER(19)` | N | - | **FK** → `TP_APPROVAL_REQUEST(REQUEST_ID)` `ON DELETE CASCADE` |
-| `ENTITY_TYPE` | `VARCHAR2(32)` | N | - | `CHECK IN ('type', 'category', 'algorithm', 'dut')` |
-| `ENTITY_KEY` | `VARCHAR2(256)` | N | - | 요소 식별 키 (`FET`, `IOFF`, `TEG_M01::NFET_01::NOM` 등) |
+| `ENTITY_TYPE` | `VARCHAR2(32)` | N | - | `CHECK IN ('type', 'category', 'algorithm', 'module')` |
+| `ENTITY_KEY` | `VARCHAR2(256)` | N | - | 요소 식별 키 (`FET`, `IOFF`, 모듈명 `TEG_M01` 등 — DUT는 모듈 단위) |
 | `OP_TYPE` | `VARCHAR2(16)` | N | - | `CHECK IN ('ADD', 'MODIFY', 'DELETE')` |
 | `BASE_REV` | `NUMBER(10)` | N | `0` | 상신 시점 기준 버전 (낙관적 락 검증 기준) |
 | `NEW_REV` | `NUMBER(10)` | N | `0` | 최종 승인 후 반영된 신규 버전 (`BASE_REV + 1`) |
@@ -292,8 +293,8 @@ erDiagram
 #### 14) `TP_APPROVAL_LOCK` (활성 행 단위 결재 락)
 | 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |
 | :--- | :--- | :-: | :--- | :--- |
-| `ENTITY_TYPE` | `VARCHAR2(32)` | N | - | **PK**, `CHECK IN ('type', 'category', 'algorithm', 'dut')` |
-| `ENTITY_KEY` | `VARCHAR2(256)` | N | - | **PK**, 잠금 대상 요소 키 |
+| `ENTITY_TYPE` | `VARCHAR2(32)` | N | - | **PK**, `CHECK IN ('type', 'category', 'algorithm', 'module')` |
+| `ENTITY_KEY` | `VARCHAR2(256)` | N | - | **PK**, 잠금 대상 키 (모듈 잠금 시 소속 DUT 전체 수정·추가·삭제·순서 변경 차단) |
 | `REQUEST_ID` | `NUMBER(19)` | N | - | **FK** → `TP_APPROVAL_REQUEST(REQUEST_ID)` `ON DELETE CASCADE` |
 | `LOCKED_BY` | `VARCHAR2(64)` | N | - | 잠금 소유자 (상신자) |
 | `LOCKED_AT` | `TIMESTAMP` | N | `SYSTIMESTAMP` | 잠금 시각 |

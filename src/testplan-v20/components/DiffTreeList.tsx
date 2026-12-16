@@ -37,7 +37,8 @@ const SECTION_LABEL: Record<string, string> = {
   category: 'Category',
   algorithm: 'Algorithm',
   spec: '스펙',
-  dut: 'DUT',
+  module: 'Test Plan',
+  dut: 'Test Plan',
 };
 
 function splitDisplayLines(raw: string): string[] {
@@ -118,8 +119,7 @@ export function DiffTreeList({
       <ScrollableArea
         label="변경 내역 트리"
         axis="block"
-        height={typeof maxHeight === 'string' ? maxHeight : undefined}
-        maxHeight={typeof maxHeight === 'number' ? maxHeight : undefined}
+        height={maxHeight}
       >
         <CollapsibleGroup
           type="multiple"
@@ -182,7 +182,7 @@ export function DiffTreeList({
                           {/* 가로 2열 50:50 고정 Grid: 변경 전 | → 변경 후 */}
                           <Grid columns={2} gap={4} width="100%">
                             {/* 좌측: 변경 전 */}
-                            <VStack gap={1} minWidth={0}>
+                            <VStack gap={1}>
                               <Text
                                 type="supporting"
                                 weight="semibold"
@@ -210,9 +210,7 @@ export function DiffTreeList({
                                           color={
                                             removed ? 'primary' : 'secondary'
                                           }
-                                          weight={
-                                            removed ? 'semibold' : 'regular'
-                                          }
+                                          weight={removed ? 'semibold' : undefined}
                                         >
                                           {line}
                                         </Text>
@@ -227,7 +225,7 @@ export function DiffTreeList({
                             </VStack>
 
                             {/* 우측: 변경 후 */}
-                            <VStack gap={1} minWidth={0}>
+                            <VStack gap={1}>
                               <HStack gap={1} vAlign="center">
                                 <ArrowRight size={13} />
                                 <Text
@@ -258,9 +256,7 @@ export function DiffTreeList({
                                           color={
                                             added ? 'accent' : 'secondary'
                                           }
-                                          weight={
-                                            added ? 'semibold' : 'regular'
-                                          }
+                                          weight={added ? 'semibold' : undefined}
                                         >
                                           {line}
                                         </Text>

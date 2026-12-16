@@ -10,7 +10,7 @@ import (
 )
 
 // =============================================================================
-// Domain Types: ChangeSet, Row-Level Lock, Conflict Interlock, N-Stage Approval
+// Domain Types: ChangeSet, Module/Row-Level Lock, Conflict Interlock, N-Stage
 // =============================================================================
 
 type ConflictError struct {
@@ -29,7 +29,7 @@ func (e *ConflictError) Error() string {
 }
 
 type DiffEntry struct {
-	Section   string `json:"section"` // type | category | algorithm | dut
+	Section   string `json:"section"` // type | category | algorithm | module
 	Action    string `json:"action"`  // add | modify | delete
 	Key       string `json:"key"`
 	Field     string `json:"field"`
@@ -63,7 +63,7 @@ type ApprovalStep struct {
 }
 
 type ApprovalChangeInput struct {
-	EntityType string          `json:"entity_type"` // type | category | algorithm | dut
+	EntityType string          `json:"entity_type"` // type | category | algorithm | module
 	EntityKey  string          `json:"entity_key"`
 	Op         string          `json:"op"` // ADD | MODIFY | DELETE
 	BaseRev    int             `json:"base_rev"`
@@ -122,17 +122,19 @@ type DecideApprovalPayload struct {
 }
 
 // =============================================================================
-// Schema Initialization
+// Schema Initialization (with safe migration to module-level CHECK constraint)
 // =============================================================================
 
 func (s *TestplanDB) InitApprovalSchema() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Detect legacy whole-snapshot TP_APPROVAL_REQUEST (which had BEFORE_JSON NOT NULL) and migrate cleanly
+	// Detect legacy schema (BEFORE_JSON or old 'dut' CHECK constraint) and migrate cleanly
 	var hasLegacyBefore int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('TP_APPROVAL_REQUEST') WHERE name = 'BEFORE_JSON'`).Scan(&hasLegacyBefore)
-	if hasLegacyBefore > 0 {
+	var lockDDL string
+	_ = s.db.QueryRow(`SELECT COALESCE(sql, '') FROM sqlite_master WHERE type='table' AND name='TP_APPROVAL_LOCK'`).Scan(&lockDDL)
+	if hasLegacyBefore > 0 || (lockDDL != "" && !strings.Contains(lockDDL, "'module'")) {
 		_, _ = s.db.Exec(`DROP TABLE IF EXISTS TP_APPROVAL_LOCK; DROP TABLE IF EXISTS TP_APPROVAL_CHANGE; DROP TABLE IF EXISTS TP_APPROVAL_STEP; DROP TABLE IF EXISTS TP_APPROVAL_REQUEST; DROP TABLE IF EXISTS TP_APPROVAL_BASELINE;`)
 	}
 
@@ -166,7 +168,7 @@ CREATE TABLE IF NOT EXISTS TP_APPROVAL_STEP (
 CREATE TABLE IF NOT EXISTS TP_APPROVAL_CHANGE (
     CHANGE_ID       INTEGER PRIMARY KEY AUTOINCREMENT,
     REQUEST_ID      INTEGER NOT NULL,
-    ENTITY_TYPE     TEXT NOT NULL CHECK (ENTITY_TYPE IN ('type', 'category', 'algorithm', 'dut')),
+    ENTITY_TYPE     TEXT NOT NULL CHECK (ENTITY_TYPE IN ('type', 'category', 'algorithm', 'module')),
     ENTITY_KEY      TEXT NOT NULL,
     OP_TYPE         TEXT NOT NULL CHECK (OP_TYPE IN ('ADD', 'MODIFY', 'DELETE')),
     BASE_REV        INTEGER NOT NULL DEFAULT 0,
@@ -178,7 +180,7 @@ CREATE TABLE IF NOT EXISTS TP_APPROVAL_CHANGE (
 );
 
 CREATE TABLE IF NOT EXISTS TP_APPROVAL_LOCK (
-    ENTITY_TYPE     TEXT NOT NULL CHECK (ENTITY_TYPE IN ('type', 'category', 'algorithm', 'dut')),
+    ENTITY_TYPE     TEXT NOT NULL CHECK (ENTITY_TYPE IN ('type', 'category', 'algorithm', 'module')),
     ENTITY_KEY      TEXT NOT NULL,
     REQUEST_ID      INTEGER NOT NULL,
     LOCKED_BY       TEXT NOT NULL,
@@ -204,11 +206,11 @@ func (s *TestplanDB) ClearApprovalsAndLocks() error {
 }
 
 // =============================================================================
-// Key & Diff Helpers
+// Key & Diff Helpers (including Module-Level DUT Order Diff!)
 // =============================================================================
 
-func dutEntityKey(d TpDut) string {
-	return fmt.Sprintf("%s::%s::%s", strings.TrimSpace(d.Module), strings.TrimSpace(d.Dut), strings.TrimSpace(d.Group))
+func dutLocalKey(d TpDut) string {
+	return fmt.Sprintf("%s (%s)", strings.TrimSpace(d.Dut), strings.TrimSpace(d.Group))
 }
 
 func splitComma(raw string) []string {
@@ -328,25 +330,90 @@ func diffEntityPair(entityType, entityKey, op string, beforeRaw, afterRaw []byte
 		addDiff("outputs", b.Outputs, a.Outputs)
 		addDiff("memo", b.Memo, a.Memo)
 
-	case "dut":
-		var b, a TpDut
+	case "module":
+		var beforeDuts, afterDuts []TpDut
 		if len(beforeRaw) > 0 {
-			_ = json.Unmarshal(beforeRaw, &b)
+			_ = json.Unmarshal(beforeRaw, &beforeDuts)
 		}
 		if len(afterRaw) > 0 {
-			_ = json.Unmarshal(afterRaw, &a)
+			_ = json.Unmarshal(afterRaw, &afterDuts)
 		}
 		if op == "ADD" {
-			return []DiffEntry{{Section: "dut", Action: "add", Key: entityKey, Field: "신규 DUT", AfterVal: fmt.Sprintf("type=%s, items=[%s]", a.Type, a.Items)}}
+			names := make([]string, 0, len(afterDuts))
+			for i, d := range afterDuts {
+				names = append(names, fmt.Sprintf("%d. %s [%s]", i+1, dutLocalKey(d), d.Type))
+			}
+			return []DiffEntry{{Section: "module", Action: "add", Key: entityKey, Field: fmt.Sprintf("신규 모듈 (%d DUT)", len(afterDuts)), AfterVal: strings.Join(names, "\n")}}
 		}
 		if op == "DELETE" {
-			return []DiffEntry{{Section: "dut", Action: "delete", Key: entityKey, Field: "DUT 삭제", BeforeVal: fmt.Sprintf("type=%s, items=[%s]", b.Type, b.Items)}}
+			names := make([]string, 0, len(beforeDuts))
+			for i, d := range beforeDuts {
+				names = append(names, fmt.Sprintf("%d. %s [%s]", i+1, dutLocalKey(d), d.Type))
+			}
+			return []DiffEntry{{Section: "module", Action: "delete", Key: entityKey, Field: fmt.Sprintf("모듈 삭제 (%d DUT)", len(beforeDuts)), BeforeVal: strings.Join(names, "\n")}}
 		}
-		addDiff("type", b.Type, a.Type)
-		addDiff("subtype", b.Subtype, a.Subtype)
-		addDiff("pins", normalizePinsSlice(b.Pins), normalizePinsSlice(a.Pins))
-		addDiff("categories", b.Items, a.Items)
-		addDiff("specs", formatSpecMap(b.SpecValues), formatSpecMap(a.SpecValues))
+
+		// 1) Check DUT order inside module
+		bOrder := make([]string, 0, len(beforeDuts))
+		for _, d := range beforeDuts {
+			bOrder = append(bOrder, dutLocalKey(d))
+		}
+		aOrder := make([]string, 0, len(afterDuts))
+		for _, d := range afterDuts {
+			aOrder = append(aOrder, dutLocalKey(d))
+		}
+		if strings.Join(bOrder, ",") != strings.Join(aOrder, ",") {
+			entries = append(entries, DiffEntry{
+				Section:   "module",
+				Action:    "modify",
+				Key:       entityKey,
+				Field:     "DUT 순서",
+				BeforeVal: strings.Join(bOrder, ", "),
+				AfterVal:  strings.Join(aOrder, ", "),
+			})
+		}
+
+		// 2) Check per-DUT additions / deletions / field edits inside module
+		bMap := make(map[string]TpDut, len(beforeDuts))
+		for _, d := range beforeDuts {
+			bMap[dutLocalKey(d)] = d
+		}
+		aMap := make(map[string]TpDut, len(afterDuts))
+		for _, d := range afterDuts {
+			aMap[dutLocalKey(d)] = d
+		}
+
+		for _, a := range afterDuts {
+			dk := dutLocalKey(a)
+			b, ok := bMap[dk]
+			if !ok {
+				entries = append(entries, DiffEntry{
+					Section:  "module",
+					Action:   "add",
+					Key:      entityKey,
+					Field:    fmt.Sprintf("DUT 추가 · %s", dk),
+					AfterVal: fmt.Sprintf("type=%s, items=[%s]", a.Type, a.Items),
+				})
+				continue
+			}
+			addDiff(fmt.Sprintf("%s · type", dk), b.Type, a.Type)
+			addDiff(fmt.Sprintf("%s · subtype", dk), b.Subtype, a.Subtype)
+			addDiff(fmt.Sprintf("%s · pins", dk), normalizePinsSlice(b.Pins), normalizePinsSlice(a.Pins))
+			addDiff(fmt.Sprintf("%s · categories", dk), b.Items, a.Items)
+			addDiff(fmt.Sprintf("%s · specs", dk), formatSpecMap(b.SpecValues), formatSpecMap(a.SpecValues))
+		}
+		for _, b := range beforeDuts {
+			dk := dutLocalKey(b)
+			if _, ok := aMap[dk]; !ok {
+				entries = append(entries, DiffEntry{
+					Section:   "module",
+					Action:    "delete",
+					Key:       entityKey,
+					Field:     fmt.Sprintf("DUT 삭제 · %s", dk),
+					BeforeVal: fmt.Sprintf("type=%s, items=[%s]", b.Type, b.Items),
+				})
+			}
+		}
 	}
 
 	return entries
@@ -354,7 +421,7 @@ func diffEntityPair(entityType, entityKey, op string, beforeRaw, afterRaw []byte
 
 func summarizeDiffEntries(entries []DiffEntry) DiffSummary {
 	sum := DiffSummary{Entries: entries}
-	hasMaster, hasDut := false, false
+	hasMaster, hasMod := false, false
 	for _, e := range entries {
 		switch e.Action {
 		case "add":
@@ -364,19 +431,19 @@ func summarizeDiffEntries(entries []DiffEntry) DiffSummary {
 		case "delete":
 			sum.Deleted++
 		}
-		if e.Section == "dut" {
-			hasDut = true
+		if e.Section == "module" {
+			hasMod = true
 		} else {
 			hasMaster = true
 		}
 	}
 	sum.Total = len(entries)
 	switch {
-	case hasMaster && hasDut:
+	case hasMaster && hasMod:
 		sum.Scope = "BOTH"
 	case hasMaster:
 		sum.Scope = "MASTER"
-	case hasDut:
+	case hasMod:
 		sum.Scope = "DUT_SPEC"
 	default:
 		sum.Scope = "NONE"
@@ -392,13 +459,14 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 	map[string]TpType,
 	map[string]TpItem,
 	map[string]TpAlg,
-	map[string]TpDut,
+	map[string][]TpDut,
+	map[string]int,
 	error,
 ) {
 	algs := make(map[string]TpAlg)
 	rows, err := tx.Query(`SELECT ALGORITHM_ID, PINS_DEF, PARAMS_DEF, OUTPUTS_DEF, MEMO, COALESCE(REV_NO,1) FROM TP_ALGORITHM`)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var a TpAlg
@@ -412,7 +480,7 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 	optPins := make(map[string][]string)
 	rows, err = tx.Query(`SELECT TYPE_CODE, PIN_NAME, IS_REQUIRED FROM TP_TYPE_PIN ORDER BY TYPE_CODE, SORT_ORDER`)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var tc, pn string
@@ -430,7 +498,7 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 	catsByType := make(map[string][]string)
 	rows, err = tx.Query(`SELECT TYPE_CODE, CATEGORY_CODE FROM TP_TYPE_CATEGORY ORDER BY TYPE_CODE, SORT_ORDER`)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var tc, cc string
@@ -443,7 +511,7 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 	types := make(map[string]TpType)
 	rows, err = tx.Query(`SELECT TYPE_CODE, SUBTYPES, POLARITY_RULE, SPECS_CSV, MEMO, COALESCE(REV_NO,1) FROM TP_TYPE`)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var t TpType
@@ -459,7 +527,7 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 	items := make(map[string]TpItem)
 	rows, err = tx.Query(`SELECT CATEGORY_CODE, USE_PINS, REQUIRED_SPECS, OPTIONAL_SPECS, COALESCE(ALGORITHM_ID,''), PARAMS_EXPR, PIN_MAP, OUTPUT_MAP, MEMO, SIGNED_PARAMS_JSON, COALESCE(REV_NO,1) FROM TP_CATEGORY`)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var it TpItem
@@ -474,10 +542,11 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 	}
 	_ = rows.Close()
 
-	duts := make(map[string]TpDut)
-	rows, err = tx.Query(`SELECT DUT_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, COALESCE(REV_NO,1) FROM TP_DUT WHERE REV_ID = ?`, revID)
+	modules := make(map[string][]TpDut)
+	moduleRevs := make(map[string]int)
+	rows, err = tx.Query(`SELECT DUT_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, COALESCE(REV_NO,1) FROM TP_DUT WHERE REV_ID = ? ORDER BY MODULE_NAME, SORT_ORDER, ROWID`, revID)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var d TpDut
@@ -495,12 +564,16 @@ func (s *TestplanDB) loadPublishedMapsTx(tx *sql.Tx, revID int64) (
 			d.Items = strings.Join(selCats, ",")
 			d.SpecValues = make(map[string]string)
 			_ = json.Unmarshal([]byte(specsRaw), &d.SpecValues)
-			duts[dutEntityKey(d)] = d
+			mod := strings.TrimSpace(d.Module)
+			modules[mod] = append(modules[mod], d)
+			if d.RevNo > moduleRevs[mod] {
+				moduleRevs[mod] = d.RevNo
+			}
 		}
 	}
 	_ = rows.Close()
 
-	return types, items, algs, duts, nil
+	return types, items, algs, modules, moduleRevs, nil
 }
 
 // =============================================================================
@@ -533,7 +606,7 @@ func (s *TestplanDB) ListActiveLocks() ([]ApprovalLock, error) {
 }
 
 // =============================================================================
-// Create Approval Request (with 3-Layer Interlocks: Lock, Version, Referential)
+// Create Approval Request (3-Layer Interlocks: Lock, Version, Referential)
 // =============================================================================
 
 func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRequest, error) {
@@ -546,11 +619,11 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 		requester = "작성자"
 	}
 	if len(p.Steps) == 0 {
-		return nil, errors.New("최소 1개 이상의 결재 단계를 지정하세요")
+		return nil, errors.New("최소 1명 이상의 결재자를 지정하세요")
 	}
 	for i, st := range p.Steps {
 		if strings.TrimSpace(st.ApproverName) == "" {
-			return nil, fmt.Errorf("%d단계 승인자 이름을 입력하세요", i+1)
+			return nil, fmt.Errorf("%d단계 결재자 이름을 입력하세요", i+1)
 		}
 	}
 	if len(p.Changes) == 0 {
@@ -571,12 +644,11 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 		return nil, err
 	}
 
-	pubTypes, pubItems, pubAlgs, pubDuts, err := s.loadPublishedMapsTx(tx, revID)
+	pubTypes, pubItems, pubAlgs, pubModules, pubModRevs, err := s.loadPublishedMapsTx(tx, revID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Clone projected maps to verify Referential Integrity after this ChangeSet
 	effTypes := make(map[string]TpType, len(pubTypes))
 	for k, v := range pubTypes {
 		effTypes[k] = v
@@ -589,9 +661,11 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 	for k, v := range pubAlgs {
 		effAlgs[k] = v
 	}
-	effDuts := make(map[string]TpDut, len(pubDuts))
-	for k, v := range pubDuts {
-		effDuts[k] = v
+	effModules := make(map[string][]TpDut, len(pubModules))
+	for k, v := range pubModules {
+		cp := make([]TpDut, len(v))
+		copy(cp, v)
+		effModules[k] = cp
 	}
 
 	seen := make(map[string]bool)
@@ -610,7 +684,7 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 		et := strings.TrimSpace(strings.ToLower(ch.EntityType))
 		ek := strings.TrimSpace(ch.EntityKey)
 		op := strings.TrimSpace(strings.ToUpper(ch.Op))
-		if et != "type" && et != "category" && et != "algorithm" && et != "dut" {
+		if et != "type" && et != "category" && et != "algorithm" && et != "module" {
 			return nil, fmt.Errorf("지원하지 않는 entity_type: %s", ch.EntityType)
 		}
 		if ek == "" {
@@ -630,7 +704,7 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 		}
 		seen[dedupKey] = true
 
-		// Interlock #1: Row-Level Active Lock Check
+		// Interlock #1: Active Lock Check (Row/Module Level)
 		var lockReqID int64
 		var lockedBy string
 		lockErr := tx.QueryRow(
@@ -669,9 +743,13 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 				exists, actualRev = true, cur.RevNo
 				beforeBytes, _ = json.Marshal(cur)
 			}
-		case "dut":
-			if cur, ok := pubDuts[ek]; ok {
-				exists, actualRev = true, cur.RevNo
+		case "module":
+			if cur, ok := pubModules[ek]; ok && len(cur) > 0 {
+				exists = true
+				actualRev = pubModRevs[ek]
+				if actualRev <= 0 {
+					actualRev = 1
+				}
 				beforeBytes, _ = json.Marshal(cur)
 			}
 		}
@@ -715,7 +793,6 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 			afterBytes = ch.After
 		}
 
-		// Apply to projected maps for Interlock #3
 		switch et {
 		case "type":
 			if op == "DELETE" {
@@ -750,21 +827,26 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 				v.Algorithm = ek
 				effAlgs[ek] = v
 			}
-		case "dut":
+		case "module":
 			if op == "DELETE" {
-				delete(effDuts, ek)
+				delete(effModules, ek)
 			} else {
-				var v TpDut
-				if err := json.Unmarshal(afterBytes, &v); err != nil {
-					return nil, fmt.Errorf("dut JSON 오류: %w", err)
+				var duts []TpDut
+				if err := json.Unmarshal(afterBytes, &duts); err != nil {
+					return nil, fmt.Errorf("module DUT 배열 JSON 오류: %w", err)
 				}
-				effDuts[ek] = v
+				if len(duts) == 0 {
+					return nil, fmt.Errorf("모듈 '%s'에는 최소 1개 이상의 DUT가 필요합니다", ek)
+				}
+				for i := range duts {
+					duts[i].Module = ek
+				}
+				effModules[ek] = duts
 			}
 		}
 
 		diffEntries := diffEntityPair(et, ek, op, beforeBytes, afterBytes)
 		if len(diffEntries) == 0 && op == "MODIFY" {
-			// Skip no-op modify or flag? Keep explicit modify entry only if changed.
 			return nil, fmt.Errorf("'%s'(%s) 항목에 실제 변경 사항이 없습니다", ek, et)
 		}
 		allDiffEntries = append(allDiffEntries, diffEntries...)
@@ -806,26 +888,30 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 					}
 				}
 			}
-			for _, d := range effDuts {
-				for _, c := range splitComma(d.Items) {
-					if c == rc.entityKey {
-						return nil, &ConflictError{
-							Code:       "REFERENCED_ENTITY",
-							Message:    fmt.Sprintf("Category '%s'는 DUT '%s'에서 사용 중이므로 삭제할 수 없습니다", rc.entityKey, dutEntityKey(d)),
-							EntityType: "category",
-							EntityKey:  rc.entityKey,
+			for modName, duts := range effModules {
+				for _, d := range duts {
+					for _, c := range splitComma(d.Items) {
+						if c == rc.entityKey {
+							return nil, &ConflictError{
+								Code:       "REFERENCED_ENTITY",
+								Message:    fmt.Sprintf("Category '%s'는 모듈 '%s'(%s)에서 사용 중이므로 삭제할 수 없습니다", rc.entityKey, modName, d.Dut),
+								EntityType: "category",
+								EntityKey:  rc.entityKey,
+							}
 						}
 					}
 				}
 			}
 		case rc.entityType == "type" && rc.op == "DELETE":
-			for _, d := range effDuts {
-				if d.Type == rc.entityKey {
-					return nil, &ConflictError{
-						Code:       "REFERENCED_ENTITY",
-						Message:    fmt.Sprintf("Type '%s'는 DUT '%s'에서 사용 중이므로 삭제할 수 없습니다", rc.entityKey, dutEntityKey(d)),
-						EntityType: "type",
-						EntityKey:  rc.entityKey,
+			for modName, duts := range effModules {
+				for _, d := range duts {
+					if d.Type == rc.entityKey {
+						return nil, &ConflictError{
+							Code:       "REFERENCED_ENTITY",
+							Message:    fmt.Sprintf("Type '%s'는 모듈 '%s'(%s)에서 사용 중이므로 삭제할 수 없습니다", rc.entityKey, modName, d.Dut),
+							EntityType: "type",
+							EntityKey:  rc.entityKey,
+						}
 					}
 				}
 			}
@@ -841,23 +927,24 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 					}
 				}
 			}
-		case rc.entityType == "dut" && rc.op != "DELETE":
-			d := effDuts[rc.entityKey]
-			if _, ok := effTypes[d.Type]; !ok {
-				return nil, &ConflictError{
-					Code:       "MISSING_DEPENDENCY",
-					Message:    fmt.Sprintf("DUT '%s'의 Type '%s'가 운영본 또는 현재 결재에 없습니다", rc.entityKey, d.Type),
-					EntityType: "dut",
-					EntityKey:  rc.entityKey,
-				}
-			}
-			for _, c := range splitComma(d.Items) {
-				if _, ok := effItems[c]; !ok {
+		case rc.entityType == "module" && rc.op != "DELETE":
+			for _, d := range effModules[rc.entityKey] {
+				if _, ok := effTypes[d.Type]; !ok {
 					return nil, &ConflictError{
 						Code:       "MISSING_DEPENDENCY",
-						Message:    fmt.Sprintf("DUT '%s'의 Category '%s'가 운영본 또는 현재 결재에 없습니다 (함께 결재 상신 필요)", rc.entityKey, c),
-						EntityType: "dut",
+						Message:    fmt.Sprintf("모듈 '%s'(%s)의 Type '%s'가 운영본 또는 현재 결재에 없습니다", rc.entityKey, d.Dut, d.Type),
+						EntityType: "module",
 						EntityKey:  rc.entityKey,
+					}
+				}
+				for _, c := range splitComma(d.Items) {
+					if _, ok := effItems[c]; !ok {
+						return nil, &ConflictError{
+							Code:       "MISSING_DEPENDENCY",
+							Message:    fmt.Sprintf("모듈 '%s'(%s)의 Category '%s'가 운영본 또는 현재 결재에 없습니다 (함께 결재 상신 필요)", rc.entityKey, d.Dut, c),
+							EntityType: "module",
+							EntityKey:  rc.entityKey,
+						}
 					}
 				}
 			}
@@ -882,7 +969,7 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 	for i, st := range p.Steps {
 		role := strings.TrimSpace(st.RoleLabel)
 		if role == "" {
-			role = fmt.Sprintf("%d차 승인", i+1)
+			role = "결재"
 		}
 		status := "WAITING"
 		if i == 0 {
@@ -929,7 +1016,6 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 			AfterJSON:  rc.afterJSON,
 		})
 
-		// DB-enforced Row-Level Lock (PRIMARY KEY prevents duplicate lock even under race)
 		if _, err := tx.Exec(
 			`INSERT INTO TP_APPROVAL_LOCK (ENTITY_TYPE, ENTITY_KEY, REQUEST_ID, LOCKED_BY, LOCKED_AT)
 			 VALUES (?, ?, ?, ?, ?)`,
@@ -1036,7 +1122,7 @@ func (s *TestplanDB) ListApprovalRequests() ([]ApprovalRequest, error) {
 }
 
 // =============================================================================
-// Decide Approval (Advance Step / Final Atomic Publish + REV_NO++ / Reject)
+// Decide Approval (Advance Step / Final Atomic Module Publish + REV_NO++)
 // =============================================================================
 
 func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*ApprovalRequest, error) {
@@ -1085,7 +1171,6 @@ func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*Appr
 		); err != nil {
 			return nil, err
 		}
-		// Release all row locks immediately
 		if _, err := tx.Exec(`DELETE FROM TP_APPROVAL_LOCK WHERE REQUEST_ID = ?`, reqID); err != nil {
 			return nil, err
 		}
@@ -1104,7 +1189,6 @@ func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*Appr
 			return nil, err
 		}
 	} else {
-		// Final (Nth) Approval: Atomically apply ChangeSet to published tables & bump REV_NO!
 		if err := s.applyApprovedChangesTx(tx, reqID, ts); err != nil {
 			return nil, err
 		}
@@ -1114,7 +1198,6 @@ func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*Appr
 		); err != nil {
 			return nil, err
 		}
-		// Release all row locks
 		if _, err := tx.Exec(`DELETE FROM TP_APPROVAL_LOCK WHERE REQUEST_ID = ?`, reqID); err != nil {
 			return nil, err
 		}
@@ -1124,7 +1207,6 @@ func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*Appr
 		return nil, err
 	}
 
-	// Reload updated request
 	s.mu.Unlock()
 	reqs, err := s.ListApprovalRequests()
 	s.mu.Lock()
@@ -1163,11 +1245,10 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 	}
 	_ = rows.Close()
 
-	// Order: ADD/MODIFY (algorithm -> category -> type -> dut), then DELETE (dut -> type -> category -> algorithm)
 	orderScore := func(c ApprovalChange) int {
 		if c.Op == "DELETE" {
 			switch c.EntityType {
-			case "dut":
+			case "module":
 				return 10
 			case "type":
 				return 11
@@ -1184,7 +1265,7 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 			return 2
 		case "type":
 			return 3
-		case "dut":
+		case "module":
 			return 4
 		}
 		return 9
@@ -1288,7 +1369,6 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 				if err != nil {
 					return err
 				}
-				// Sync pins & categories for this Type
 				_, _ = tx.Exec(`DELETE FROM TP_TYPE_PIN WHERE TYPE_CODE = ?`, ch.EntityKey)
 				sortIdx := 1
 				for _, pn := range splitComma(t.PinOrder) {
@@ -1305,93 +1385,81 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 				}
 			}
 
-		case "dut":
-			parts := strings.Split(ch.EntityKey, "::")
-			if len(parts) != 3 {
-				return fmt.Errorf("잘못된 DUT 키 형식: %s", ch.EntityKey)
+		case "module":
+			modName := ch.EntityKey
+			// Replace entire module atomically to preserve exact DUT SORT_ORDER & module REV_NO
+			if _, err := tx.Exec(`DELETE FROM TP_DUT WHERE REV_ID = ? AND MODULE_NAME = ?`, revID, modName); err != nil {
+				return err
 			}
-			modName, dutName, grpName := parts[0], parts[1], parts[2]
-			if ch.Op == "DELETE" {
-				if _, err := tx.Exec(
-					`DELETE FROM TP_DUT WHERE REV_ID = ? AND MODULE_NAME = ? AND DUT_NAME = ? AND GRP_NAME = ?`,
-					revID, modName, dutName, grpName,
-				); err != nil {
+			if ch.Op != "DELETE" {
+				var duts []TpDut
+				if err := json.Unmarshal([]byte(ch.AfterJSON), &duts); err != nil {
 					return err
 				}
-			} else {
-				var d TpDut
-				if err := json.Unmarshal([]byte(ch.AfterJSON), &d); err != nil {
-					return err
-				}
-				// Load pin slots for this DUT's type
-				slotRows, err := tx.Query(`SELECT PIN_NAME FROM TP_TYPE_PIN WHERE TYPE_CODE = ? ORDER BY IS_REQUIRED DESC, SORT_ORDER ASC`, d.Type)
-				if err != nil {
-					return err
-				}
-				slots := []string{}
-				for slotRows.Next() {
-					var pn string
-					if err := slotRows.Scan(&pn); err == nil {
-						slots = append(slots, pn)
+				for idx, d := range duts {
+					slotRows, err := tx.Query(`SELECT PIN_NAME FROM TP_TYPE_PIN WHERE TYPE_CODE = ? ORDER BY IS_REQUIRED DESC, SORT_ORDER ASC`, d.Type)
+					if err != nil {
+						return err
 					}
-				}
-				_ = slotRows.Close()
-
-				pmap := make(map[string]string)
-				for idx, sn := range slots {
-					if idx < len(d.Pins) && strings.TrimSpace(d.Pins[idx]) != "" {
-						pmap[sn] = strings.TrimSpace(d.Pins[idx])
+					slots := []string{}
+					for slotRows.Next() {
+						var pn string
+						if err := slotRows.Scan(&pn); err == nil {
+							slots = append(slots, pn)
+						}
 					}
-				}
-				pinsJSON, _ := json.Marshal(pmap)
-				if d.SpecValues == nil {
-					d.SpecValues = map[string]string{}
-				}
-				specsJSON, _ := json.Marshal(d.SpecValues)
-				catsJSON, _ := json.Marshal(splitComma(d.Items))
-				pol := strings.TrimSpace(d.SpecValues["polarity"])
-				subtype := strings.TrimSpace(d.Subtype)
-				if subtype == "" {
-					subtype = "DEFAULT"
-				}
-				dutID := strings.TrimSpace(d.ID)
-				if dutID == "" {
-					dutID = fmt.Sprintf("dut-%d-%s", reqID, dutName)
-				}
+					_ = slotRows.Close()
 
-				if ch.Op == "ADD" {
-					_, err = tx.Exec(
-						`INSERT INTO TP_DUT (DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, REV_NO, CREATED_AT, UPDATED_AT)
-						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-						dutID, revID, modName, dutName, grpName, d.Type, subtype, pol, string(pinsJSON), string(specsJSON), string(catsJSON), newRev, ts, ts,
-					)
-				} else {
-					_, err = tx.Exec(
-						`UPDATE TP_DUT SET TYPE_CODE=?, SUBTYPE=?, POLARITY=?, PINS_JSON=?, SPECS_JSON=?, SELECTED_CATS_JSON=?, REV_NO=?, UPDATED_AT=?
-						 WHERE REV_ID=? AND MODULE_NAME=? AND DUT_NAME=? AND GRP_NAME=?`,
-						d.Type, subtype, pol, string(pinsJSON), string(specsJSON), string(catsJSON), newRev, ts,
-						revID, modName, dutName, grpName,
-					)
-				}
-				if err != nil {
-					return err
+					pmap := make(map[string]string)
+					for pi, sn := range slots {
+						if pi < len(d.Pins) && strings.TrimSpace(d.Pins[pi]) != "" {
+							pmap[sn] = strings.TrimSpace(d.Pins[pi])
+						}
+					}
+					pinsJSON, _ := json.Marshal(pmap)
+					if d.SpecValues == nil {
+						d.SpecValues = map[string]string{}
+					}
+					specsJSON, _ := json.Marshal(d.SpecValues)
+					catsJSON, _ := json.Marshal(splitComma(d.Items))
+					pol := strings.TrimSpace(d.SpecValues["polarity"])
+					subtype := strings.TrimSpace(d.Subtype)
+					if subtype == "" {
+						subtype = "DEFAULT"
+					}
+					grp := strings.TrimSpace(d.Group)
+					if grp == "" {
+						grp = "DEFAULT"
+					}
+					dutID := strings.TrimSpace(d.ID)
+					if dutID == "" {
+						dutID = fmt.Sprintf("dut-%d-%s-%d", reqID, modName, idx+1)
+					}
+
+					if _, err := tx.Exec(
+						`INSERT INTO TP_DUT (DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, SORT_ORDER, REV_NO, CREATED_AT, UPDATED_AT)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						dutID, revID, modName, strings.TrimSpace(d.Dut), grp, d.Type, subtype, pol,
+						string(pinsJSON), string(specsJSON), string(catsJSON),
+						idx+1, newRev, ts, ts,
+					); err != nil {
+						return err
+					}
 				}
 			}
 		}
 
-		// Record resulting REV_NO in TP_APPROVAL_CHANGE
 		if _, err := tx.Exec(`UPDATE TP_APPROVAL_CHANGE SET NEW_REV = ? WHERE CHANGE_ID = ?`, newRev, ch.ChangeID); err != nil {
 			return err
 		}
 	}
 
-	// Re-materialize official TP_PLAN_ITEM after applying approved changes
 	_, err = s.rebuildPlanForRevTx(tx, revID)
 	return err
 }
 
 // =============================================================================
-// Cancel Approval (Releases Row Locks Immediately)
+// Cancel Approval (Releases Locks Immediately)
 // =============================================================================
 
 func (s *TestplanDB) CancelApproval(reqID int64) error {

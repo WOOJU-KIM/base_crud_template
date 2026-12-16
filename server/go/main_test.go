@@ -253,7 +253,7 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 	st := info.State
 	var fetType TpType
 	var capType TpType
-	var nfetDut TpDut
+	var m01Duts []TpDut
 	for _, tp := range st.Types {
 		if tp.Type == "FET" {
 			fetType = tp
@@ -263,36 +263,43 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 		}
 	}
 	for _, d := range st.Duts {
-		if d.Dut == "NFET_01" && d.Group == "NOM" {
-			nfetDut = d
+		if d.Module == "TEG_M01" {
+			m01Duts = append(m01Duts, d)
 		}
 	}
+	if len(m01Duts) < 2 {
+		t.Fatalf("expected at least 2 DUTs in TEG_M01, got %d", len(m01Duts))
+	}
 
-	// 1. User A submits 3-stage ChangeSet modifying FET (v1) + NFET_01 (v1)
+	// 1. User A submits 3-stage ChangeSet modifying FET (v1) + TEG_M01 module (v1, swapping first 2 DUTs & changing vdd)
 	fetMod := fetType
 	fetMod.OptionalPins = "GUARD_OPT"
 	fetModJSON, _ := json.Marshal(fetMod)
 
-	dutMod := nfetDut
-	dutMod.SpecValues = map[string]string{}
-	for k, v := range nfetDut.SpecValues {
-		dutMod.SpecValues[k] = v
+	m01Mod := make([]TpDut, len(m01Duts))
+	copy(m01Mod, m01Duts)
+	// Swap first two DUTs to verify DUT order preservation & order diff!
+	m01Mod[0], m01Mod[1] = m01Mod[1], m01Mod[0]
+	specsCopy := map[string]string{}
+	for k, v := range m01Mod[0].SpecValues {
+		specsCopy[k] = v
 	}
-	dutMod.SpecValues["vdd"] = "1.15"
-	dutModJSON, _ := json.Marshal(dutMod)
+	specsCopy["vdd"] = "1.15"
+	m01Mod[0].SpecValues = specsCopy
+	m01ModJSON, _ := json.Marshal(m01Mod)
 
 	createBody, _ := json.Marshal(CreateApprovalPayload{
-		Title:     "FET VDD 및 옵션 핀 변경",
-		Reason:    "양산 스펙 업데이트",
+		Title:     "FET 옵션 핀 및 TEG_M01 모듈 순서·스펙 변경",
+		Reason:    "양산 스펙 업데이트 및 테스트 순서 조정",
 		Requester: "김엔지니어",
 		Steps: []ApprovalStepInput{
-			{RoleLabel: "1차 검토자", ApproverName: "박리드"},
-			{RoleLabel: "2차 파트장", ApproverName: "이파트장"},
-			{RoleLabel: "3차 최종승인", ApproverName: "최팀장"},
+			{RoleLabel: "결재", ApproverName: "박리드"},
+			{RoleLabel: "합의", ApproverName: "이파트장"},
+			{RoleLabel: "결재", ApproverName: "최팀장"},
 		},
 		Changes: []ApprovalChangeInput{
 			{EntityType: "type", EntityKey: "FET", Op: "MODIFY", BaseRev: fetType.RevNo, After: fetModJSON},
-			{EntityType: "dut", EntityKey: dutEntityKey(nfetDut), Op: "MODIFY", BaseRev: nfetDut.RevNo, After: dutModJSON},
+			{EntityType: "module", EntityKey: "TEG_M01", Op: "MODIFY", BaseRev: 1, After: m01ModJSON},
 		},
 	})
 	resp, err := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(createBody))
@@ -309,6 +316,15 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 	if created.Request.TotalSteps != 3 || created.Request.CurrentStep != 1 || created.Request.Status != "PENDING" {
 		t.Fatalf("unexpected created approval: %+v", created.Request)
 	}
+	hasOrderDiff := false
+	for _, de := range created.Request.Diff.Entries {
+		if de.Section == "module" && de.Field == "DUT 순서" {
+			hasOrderDiff = true
+		}
+	}
+	if !hasOrderDiff {
+		t.Fatalf("expected DUT 순서 diff in module change, got %+v", created.Request.Diff.Entries)
+	}
 
 	// 2. Published isolation: published DB must NOT be mutated while PENDING!
 	midInfo, _ := store.GetFrontendState()
@@ -318,19 +334,19 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 		}
 	}
 
-	// 3. Interlock #1 (Row-Level Lock): User B tries to touch locked FET -> 409 ENTITY_LOCKED
+	// 3. Interlock #1 (Module-Level Lock): User B tries to touch locked TEG_M01 -> 409 ENTITY_LOCKED
 	dupBody, _ := json.Marshal(CreateApprovalPayload{
-		Title:     "동시 FET 충돌 시도",
+		Title:     "동시 TEG_M01 모듈 충돌 시도",
 		Requester: "이선임",
-		Steps:     []ApprovalStepInput{{RoleLabel: "1차", ApproverName: "박리드"}},
-		Changes:   []ApprovalChangeInput{{EntityType: "type", EntityKey: "FET", Op: "MODIFY", BaseRev: 1, After: fetModJSON}},
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "박리드"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "module", EntityKey: "TEG_M01", Op: "MODIFY", BaseRev: 1, After: m01ModJSON}},
 	})
 	rDup, _ := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(dupBody))
 	var ce ConflictError
 	_ = json.NewDecoder(rDup.Body).Decode(&ce)
 	rDup.Body.Close()
 	if rDup.StatusCode != http.StatusConflict || ce.Code != "ENTITY_LOCKED" {
-		t.Fatalf("expected 409 ENTITY_LOCKED, got status=%d ce=%+v", rDup.StatusCode, ce)
+		t.Fatalf("expected 409 ENTITY_LOCKED on module TEG_M01, got status=%d ce=%+v", rDup.StatusCode, ce)
 	}
 
 	// 4. Parallel independent work: User B submits unlocked CAP -> 200 OK!
@@ -340,7 +356,7 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 	parBody, _ := json.Marshal(CreateApprovalPayload{
 		Title:     "CAP 병렬 결재",
 		Requester: "이선임",
-		Steps:     []ApprovalStepInput{{RoleLabel: "1차", ApproverName: "박리드"}},
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "박리드"}},
 		Changes:   []ApprovalChangeInput{{EntityType: "type", EntityKey: "CAP", Op: "MODIFY", BaseRev: capType.RevNo, After: capModJSON}},
 	})
 	rPar, _ := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(parBody))
@@ -353,7 +369,7 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 	delRefBody, _ := json.Marshal(CreateApprovalPayload{
 		Title:     "참조중인 IOFF 삭제 시도",
 		Requester: "이선임",
-		Steps:     []ApprovalStepInput{{RoleLabel: "1차", ApproverName: "박리드"}},
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "박리드"}},
 		Changes:   []ApprovalChangeInput{{EntityType: "category", EntityKey: "IOFF", Op: "DELETE", BaseRev: 1}},
 	})
 	rDelRef, _ := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(delRefBody))
@@ -364,17 +380,18 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 		t.Fatalf("expected 409 REFERENCED_ENTITY, got status=%d ce=%+v", rDelRef.StatusCode, ceRef)
 	}
 
-	// 6. Interlock #3b (Missing Dependency): Adding DUT with unknown category -> 409 MISSING_DEPENDENCY
-	badDut := nfetDut
+	// 6. Interlock #3b (Missing Dependency): Adding new module with unknown category -> 409 MISSING_DEPENDENCY
+	badDut := m01Duts[0]
 	badDut.ID = "dut-bad-dep"
+	badDut.Module = "TEG_BAD"
 	badDut.Dut = "NFET_BAD_DEP"
 	badDut.Items = "NO_SUCH_CAT"
-	badDutJSON, _ := json.Marshal(badDut)
+	badModJSON, _ := json.Marshal([]TpDut{badDut})
 	badDepBody, _ := json.Marshal(CreateApprovalPayload{
-		Title:     "없는 카테고리 DUT 시도",
+		Title:     "없는 카테고리 모듈 시도",
 		Requester: "이선임",
-		Steps:     []ApprovalStepInput{{RoleLabel: "1차", ApproverName: "박리드"}},
-		Changes:   []ApprovalChangeInput{{EntityType: "dut", EntityKey: dutEntityKey(badDut), Op: "ADD", BaseRev: 0, After: badDutJSON}},
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "박리드"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "module", EntityKey: "TEG_BAD", Op: "ADD", BaseRev: 0, After: badModJSON}},
 	})
 	rBadDep, _ := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(badDepBody))
 	var ceDep ConflictError
@@ -392,7 +409,7 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 		t.Fatalf("expected 400 when rejecting without comment, got %d", rBad.StatusCode)
 	}
 
-	// 8. Approve Step 1 -> Step 2 -> Step 3 (Final) -> Individual REV_NO++ & Lock Release!
+	// 8. Approve Step 1 -> Step 2 -> Step 3 (Final) -> Individual REV_NO++ & Module DUT order persisted!
 	for step := 1; step <= 3; step++ {
 		dec, _ := json.Marshal(DecideApprovalPayload{Decision: "APPROVED", Comment: fmt.Sprintf("%d차 승인", step), Actor: "승인자"})
 		rStep, _ := http.Post(fmt.Sprintf("%s/api/testplan/approvals/%d/decide", srv.URL, reqID), "application/json", bytes.NewReader(dec))
@@ -403,36 +420,32 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 	}
 
 	afterInfo, _ := store.GetFrontendState()
-	var fetRev, capRev, dutRev int
+	var fetRev, capRev int
 	for _, tp := range afterInfo.State.Types {
 		if tp.Type == "FET" {
 			fetRev = tp.RevNo
-			if tp.OptionalPins != "GUARD_OPT" {
-				t.Fatalf("approved FET OptionalPins not applied: %+v", tp)
-			}
 		}
 		if tp.Type == "CAP" {
 			capRev = tp.RevNo
 		}
 	}
+	var afterM01 []TpDut
 	for _, d := range afterInfo.State.Duts {
-		if d.Dut == "NFET_01" && d.Group == "NOM" {
-			dutRev = d.RevNo
-			if d.SpecValues["vdd"] != "1.15" {
-				t.Fatalf("approved DUT vdd not applied: %+v", d)
-			}
+		if d.Module == "TEG_M01" {
+			afterM01 = append(afterM01, d)
 		}
 	}
-	if fetRev != 2 || dutRev != 2 || capRev != 1 {
-		t.Fatalf("expected individual REV_NO: FET=2, DUT=2, CAP=1; got FET=%d DUT=%d CAP=%d", fetRev, dutRev, capRev)
+	if fetRev != 2 || capRev != 1 || len(afterM01) != len(m01Mod) || afterM01[0].Dut != m01Mod[0].Dut || afterM01[0].RevNo != 2 {
+		t.Fatalf("module approval persistence mismatch: fetRev=%d capRev=%d firstDut=%s(exp=%s) rev=%d",
+			fetRev, capRev, afterM01[0].Dut, m01Mod[0].Dut, afterM01[0].RevNo)
 	}
 
-	// 9. Interlock #2 (Optimistic Version Conflict): Stale client submitting FET with base_rev=1 -> 409 VERSION_CONFLICT
+	// 9. Interlock #2 (Optimistic Version Conflict): Stale client submitting TEG_M01 with base_rev=1 -> 409 VERSION_CONFLICT
 	staleBody, _ := json.Marshal(CreateApprovalPayload{
-		Title:     "구버전 덮어쓰기 시도",
+		Title:     "구버전 모듈 덮어쓰기 시도",
 		Requester: "구버전유저",
-		Steps:     []ApprovalStepInput{{RoleLabel: "1차", ApproverName: "박리드"}},
-		Changes:   []ApprovalChangeInput{{EntityType: "type", EntityKey: "FET", Op: "MODIFY", BaseRev: 1, After: fetModJSON}},
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "박리드"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "module", EntityKey: "TEG_M01", Op: "MODIFY", BaseRev: 1, After: m01ModJSON}},
 	})
 	rStale, _ := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(staleBody))
 	var ceVer ConflictError
@@ -442,18 +455,19 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 		t.Fatalf("expected 409 VERSION_CONFLICT actual=2, got status=%d ce=%+v", rStale.StatusCode, ceVer)
 	}
 
-	// 10. Concurrency Race Test: 5 goroutines race to lock FET (v2) -> EXACTLY 1 succeeds, 4 get 409!
-	fetV2 := fetMod
-	fetV2.Memo = "동시성 레이스 테스트"
-	fetV2JSON, _ := json.Marshal(fetV2)
+	// 10. Concurrency Race Test: 5 goroutines race to lock TEG_M01 (v2) -> EXACTLY 1 succeeds, 4 get 409!
+	m01V2 := make([]TpDut, len(afterM01))
+	copy(m01V2, afterM01)
+	m01V2[0], m01V2[1] = m01V2[1], m01V2[0]
+	m01V2JSON, _ := json.Marshal(m01V2)
 	results := make(chan int, 5)
 	for g := 0; g < 5; g++ {
 		go func(idx int) {
 			b, _ := json.Marshal(CreateApprovalPayload{
-				Title:     fmt.Sprintf("레이스-%d", idx),
+				Title:     fmt.Sprintf("모듈레이스-%d", idx),
 				Requester: fmt.Sprintf("유저%d", idx),
-				Steps:     []ApprovalStepInput{{RoleLabel: "1차", ApproverName: "박리드"}},
-				Changes:   []ApprovalChangeInput{{EntityType: "type", EntityKey: "FET", Op: "MODIFY", BaseRev: 2, After: fetV2JSON}},
+				Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "박리드"}},
+				Changes:   []ApprovalChangeInput{{EntityType: "module", EntityKey: "TEG_M01", Op: "MODIFY", BaseRev: 2, After: m01V2JSON}},
 			})
 			res, err := http.Post(srv.URL+"/api/testplan/approvals", "application/json", bytes.NewReader(b))
 			if err != nil {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -47,6 +47,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { buildLockMap, lockMapKey } from '../changeSetEngine';
+import { computeMultiRowSelection } from '../rowSelection';
 import { kvLines, nextUid, splitList } from '../engine';
 import {
   downloadImportTemplate,
@@ -932,6 +933,45 @@ export function MasterCatalogTab({
   const [selTypeId, setSelTypeId] = useState<string>(state.types[0]?.id ?? '');
   const [selItemId, setSelItemId] = useState<string>(state.items[0]?.id ?? '');
   const [selAlgId, setSelAlgId] = useState<string>(state.algs[0]?.id ?? '');
+  const [selTypeIds, setSelTypeIds] = useState<Set<string>>(() =>
+    state.types[0]?.id ? new Set([state.types[0].id]) : new Set()
+  );
+  const [selItemIds, setSelItemIds] = useState<Set<string>>(() =>
+    state.items[0]?.id ? new Set([state.items[0].id]) : new Set()
+  );
+  const [selAlgIds, setSelAlgIds] = useState<Set<string>>(() =>
+    state.algs[0]?.id ? new Set([state.algs[0].id]) : new Set()
+  );
+  const selTypeIdsRef = useRef(selTypeIds);
+  selTypeIdsRef.current = selTypeIds;
+  const selTypeIdRef = useRef(selTypeId);
+  selTypeIdRef.current = selTypeId;
+  const selItemIdsRef = useRef(selItemIds);
+  selItemIdsRef.current = selItemIds;
+  const selItemIdRef = useRef(selItemId);
+  selItemIdRef.current = selItemId;
+  const selAlgIdsRef = useRef(selAlgIds);
+  selAlgIdsRef.current = selAlgIds;
+  const selAlgIdRef = useRef(selAlgId);
+  selAlgIdRef.current = selAlgId;
+
+  useEffect(() => {
+    const validT = new Set(state.types.map((x) => x.id));
+    setSelTypeIds((prev) => {
+      const next = new Set([...prev].filter((id) => validT.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    const validI = new Set(state.items.map((x) => x.id));
+    setSelItemIds((prev) => {
+      const next = new Set([...prev].filter((id) => validI.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    const validA = new Set(state.algs.map((x) => x.id));
+    setSelAlgIds((prev) => {
+      const next = new Set([...prev].filter((id) => validA.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [state.types, state.items, state.algs]);
 
   const [typeViewMode, setTypeViewMode] = useState<TableViewMode>('click-edit');
   const [activeTypeCell, setActiveTypeCell] = useState<string | null>(null);
@@ -1016,16 +1056,33 @@ export function MasterCatalogTab({
     });
   };
   const handleDeleteType = () => {
-    if (!selTypeId) return;
-    const target = state.types.find((x) => x.id === selTypeId);
-    if (target) {
+    const ids = selTypeIds.size > 0 ? selTypeIds : selTypeId ? new Set([selTypeId]) : new Set<string>();
+    if (ids.size === 0) return;
+    const targets = state.types.filter((x) => ids.has(x.id));
+    for (const target of targets) {
       const lk = lockMap.get(lockMapKey('type', target.type));
       if (lk) {
         toast({ body: `'${target.type}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
         return;
       }
     }
-    onUpdateTypes((prev) => prev.filter((x) => x.id !== selTypeId));
+    const nextFlag = !targets.some((t) => t._pendingDelete);
+    onUpdateTypes((prev) =>
+      prev.map((x) =>
+        ids.has(x.id)
+          ? nextFlag
+            ? { ...x, _pendingDelete: true }
+            : x._pendingDelete
+            ? { ...x, _pendingDelete: false }
+            : x
+          : x
+      )
+    );
+    toast({
+      body: nextFlag
+        ? `${targets.length}건 삭제 예정으로 표시했습니다. (결재 승인 시 반영)`
+        : '선택된 삭제 예정 표시를 취소했습니다.',
+    });
   };
 
   // B. Category handlers
@@ -1065,16 +1122,33 @@ export function MasterCatalogTab({
     });
   };
   const handleDeleteItem = () => {
-    if (!selItemId) return;
-    const target = state.items.find((x) => x.id === selItemId);
-    if (target) {
+    const ids = selItemIds.size > 0 ? selItemIds : selItemId ? new Set([selItemId]) : new Set<string>();
+    if (ids.size === 0) return;
+    const targets = state.items.filter((x) => ids.has(x.id));
+    for (const target of targets) {
       const lk = lockMap.get(lockMapKey('category', target.item));
       if (lk) {
         toast({ body: `'${target.item}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
         return;
       }
     }
-    onUpdateItems((prev) => prev.filter((x) => x.id !== selItemId));
+    const nextFlag = !targets.some((t) => t._pendingDelete);
+    onUpdateItems((prev) =>
+      prev.map((x) =>
+        ids.has(x.id)
+          ? nextFlag
+            ? { ...x, _pendingDelete: true }
+            : x._pendingDelete
+            ? { ...x, _pendingDelete: false }
+            : x
+          : x
+      )
+    );
+    toast({
+      body: nextFlag
+        ? `${targets.length}건 삭제 예정으로 표시했습니다. (결재 승인 시 반영)`
+        : '선택된 삭제 예정 표시를 취소했습니다.',
+    });
   };
 
   // C. Algorithm handlers
@@ -1114,16 +1188,33 @@ export function MasterCatalogTab({
     });
   };
   const handleDeleteAlg = () => {
-    if (!selAlgId) return;
-    const target = state.algs.find((x) => x.id === selAlgId);
-    if (target) {
+    const ids = selAlgIds.size > 0 ? selAlgIds : selAlgId ? new Set([selAlgId]) : new Set<string>();
+    if (ids.size === 0) return;
+    const targets = state.algs.filter((x) => ids.has(x.id));
+    for (const target of targets) {
       const lk = lockMap.get(lockMapKey('algorithm', target.algorithm));
       if (lk) {
         toast({ body: `'${target.algorithm}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
         return;
       }
     }
-    onUpdateAlgs((prev) => prev.filter((x) => x.id !== selAlgId));
+    const nextFlag = !targets.some((t) => t._pendingDelete);
+    onUpdateAlgs((prev) =>
+      prev.map((x) =>
+        ids.has(x.id)
+          ? nextFlag
+            ? { ...x, _pendingDelete: true }
+            : x._pendingDelete
+            ? { ...x, _pendingDelete: false }
+            : x
+          : x
+      )
+    );
+    toast({
+      body: nextFlag
+        ? `${targets.length}건 삭제 예정으로 표시했습니다. (결재 승인 시 반영)`
+        : '선택된 삭제 예정 표시를 취소했습니다.',
+    });
   };
 
   const algUsageMap = useMemo(() => {
@@ -1206,16 +1297,30 @@ export function MasterCatalogTab({
         header: '#',
         width: pixel(60),
         align: 'center',
-        renderCell: (item) => (
-          <Button
-            size="sm"
-            variant={selTypeId === item.id ? 'primary' : 'ghost'}
-            aria-pressed={selTypeId === item.id}
-            tooltip="행 선택 (복사·삭제 대상)"
-            label={`${item.rowNum}`}
-            onClick={() => setSelTypeId(item.id)}
-          />
-        ),
+        renderCell: (item) => {
+          const isSel = selTypeIds.has(item.id);
+          return (
+            <Button
+              size="sm"
+              variant={isSel ? 'primary' : 'ghost'}
+              aria-pressed={isSel}
+              label={`${item.rowNum}`}
+              onClick={(e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  typeRows.map((r) => r.id),
+                  selTypeIdsRef.current,
+                  selTypeIdRef.current,
+                  item.id,
+                  e
+                );
+                selTypeIdsRef.current = nextIds;
+                selTypeIdRef.current = nextAnchorId;
+                setSelTypeIds(nextIds);
+                setSelTypeId(nextAnchorId);
+              }}
+            />
+          );
+        },
       },
       {
         key: 'rev_no',
@@ -1223,6 +1328,18 @@ export function MasterCatalogTab({
         width: pixel(60),
         align: 'center',
         renderCell: (item) => {
+          if (item._pendingDelete) {
+            return (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="삭제예정"
+                label="삭제"
+                tooltip="삭제 예정 (클릭하여 취소)"
+                onClick={() => patchType(item.id, { _pendingDelete: false })}
+              />
+            );
+          }
           const lk = lockMap.get(lockMapKey('type', item.type));
           if (lk) {
             return (
@@ -1445,7 +1562,7 @@ export function MasterCatalogTab({
         },
       },
     ];
-  }, [activeTypeCell, isClickEditT, isExcelT, onUpdateTypes, selTypeId]);
+  }, [activeTypeCell, isClickEditT, isExcelT, lockMap, onUpdateTypes, selTypeId, selTypeIds, typeRows]);
 
   const algByKey = useMemo(() => {
     const m = new Map<string, TpAlg>();
@@ -1475,16 +1592,30 @@ export function MasterCatalogTab({
         header: '#',
         width: pixel(60),
         align: 'center',
-        renderCell: (item) => (
-          <Button
-            size="sm"
-            variant={selItemId === item.id ? 'primary' : 'ghost'}
-            aria-pressed={selItemId === item.id}
-            tooltip="행 선택 (복사·삭제 대상)"
-            label={`${item.rowNum}`}
-            onClick={() => setSelItemId(item.id)}
-          />
-        ),
+        renderCell: (item) => {
+          const isSel = selItemIds.has(item.id);
+          return (
+            <Button
+              size="sm"
+              variant={isSel ? 'primary' : 'ghost'}
+              aria-pressed={isSel}
+              label={`${item.rowNum}`}
+              onClick={(e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  itemRows.map((r) => r.id),
+                  selItemIdsRef.current,
+                  selItemIdRef.current,
+                  item.id,
+                  e
+                );
+                selItemIdsRef.current = nextIds;
+                selItemIdRef.current = nextAnchorId;
+                setSelItemIds(nextIds);
+                setSelItemId(nextAnchorId);
+              }}
+            />
+          );
+        },
       },
       {
         key: 'rev_no',
@@ -1492,6 +1623,18 @@ export function MasterCatalogTab({
         width: pixel(60),
         align: 'center',
         renderCell: (item) => {
+          if (item._pendingDelete) {
+            return (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="삭제예정"
+                label="삭제"
+                tooltip="삭제 예정 (클릭하여 취소)"
+                onClick={() => patchItem(item.id, { _pendingDelete: false })}
+              />
+            );
+          }
           const lk = lockMap.get(lockMapKey('category', item.item));
           if (lk) {
             return (
@@ -1835,7 +1978,7 @@ export function MasterCatalogTab({
         },
       },
     ];
-  }, [activeItemCell, algByKey, algOptions, isClickEditI, isExcelI, onUpdateItems, selItemId]);
+  }, [activeItemCell, algByKey, algOptions, isClickEditI, isExcelI, itemRows, lockMap, onUpdateItems, selItemId, selItemIds]);
 
   const algColumns: TableColumn<AlgRow>[] = useMemo(() => {
     const patchAlg = (id: string, patch: Partial<TpAlg>) => {
@@ -1856,16 +1999,30 @@ export function MasterCatalogTab({
         header: '#',
         width: pixel(60),
         align: 'center',
-        renderCell: (item) => (
-          <Button
-            size="sm"
-            variant={selAlgId === item.id ? 'primary' : 'ghost'}
-            aria-pressed={selAlgId === item.id}
-            tooltip="행 선택 (복사·삭제 대상)"
-            label={`${item.rowNum}`}
-            onClick={() => setSelAlgId(item.id)}
-          />
-        ),
+        renderCell: (item) => {
+          const isSel = selAlgIds.has(item.id);
+          return (
+            <Button
+              size="sm"
+              variant={isSel ? 'primary' : 'ghost'}
+              aria-pressed={isSel}
+              label={`${item.rowNum}`}
+              onClick={(e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  algRows.map((r) => r.id),
+                  selAlgIdsRef.current,
+                  selAlgIdRef.current,
+                  item.id,
+                  e
+                );
+                selAlgIdsRef.current = nextIds;
+                selAlgIdRef.current = nextAnchorId;
+                setSelAlgIds(nextIds);
+                setSelAlgId(nextAnchorId);
+              }}
+            />
+          );
+        },
       },
       {
         key: 'rev_no',
@@ -1873,6 +2030,18 @@ export function MasterCatalogTab({
         width: pixel(60),
         align: 'center',
         renderCell: (item) => {
+          if (item._pendingDelete) {
+            return (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="삭제예정"
+                label="삭제"
+                tooltip="삭제 예정 (클릭하여 취소)"
+                onClick={() => patchAlg(item.id, { _pendingDelete: false })}
+              />
+            );
+          }
           const lk = lockMap.get(lockMapKey('algorithm', item.algorithm));
           if (lk) {
             return (
@@ -2035,7 +2204,7 @@ export function MasterCatalogTab({
         },
       },
     ];
-  }, [activeAlgCell, isClickEditA, isExcelA, onUpdateAlgs, selAlgId, state.items]);
+  }, [activeAlgCell, algRows, isClickEditA, isExcelA, lockMap, onUpdateAlgs, selAlgId, selAlgIds, state.items]);
 
   const hasActiveFilter =
     searchQuery.trim().length > 0 ||
@@ -2134,7 +2303,7 @@ export function MasterCatalogTab({
           />
 
           <TextInput
-            label="기준정보 검색"
+            label="Test 기준정보 검색"
             isLabelHidden
             size="sm"
             width={200}
@@ -2213,20 +2382,62 @@ export function MasterCatalogTab({
               },
             ]}
           />
-          <Button
-            size="sm"
-            variant="destructive"
-            icon={<Trash2 size={13} />}
-            label="삭제"
-            onClick={handleDeleteCurrent}
-          />
           {(() => {
+            const hasPendingDel =
+              activeSection === 'type'
+                ? state.types.some(
+                    (t) =>
+                      (selTypeIds.size > 0
+                        ? selTypeIds.has(t.id)
+                        : t.id === selTypeId) && t._pendingDelete
+                  )
+                : activeSection === 'category'
+                ? state.items.some(
+                    (i) =>
+                      (selItemIds.size > 0
+                        ? selItemIds.has(i.id)
+                        : i.id === selItemId) && i._pendingDelete
+                  )
+                : state.algs.some(
+                    (a) =>
+                      (selAlgIds.size > 0
+                        ? selAlgIds.has(a.id)
+                        : a.id === selAlgId) && a._pendingDelete
+                  );
+            return (
+              <Button
+                size="sm"
+                variant={hasPendingDel ? 'secondary' : 'destructive'}
+                icon={hasPendingDel ? <RotateCcw size={13} /> : <Trash2 size={13} />}
+                label={hasPendingDel ? '삭제 취소' : '삭제'}
+                onClick={handleDeleteCurrent}
+              />
+            );
+          })()}
+          {(() => {
+            const activeSet =
+              activeSection === 'type'
+                ? selTypeIds
+                : activeSection === 'category'
+                ? selItemIds
+                : selAlgIds;
+            if (activeSet.size > 1) {
+              return (
+                <Badge variant="blue" label={`${activeSet.size}행 선택됨`} />
+              );
+            }
             const idx =
               activeSection === 'type'
-                ? state.types.findIndex((t) => t.id === selTypeId)
+                ? state.types.findIndex((t) =>
+                    activeSet.size === 1 ? activeSet.has(t.id) : t.id === selTypeId
+                  )
                 : activeSection === 'category'
-                ? state.items.findIndex((i) => i.id === selItemId)
-                : state.algs.findIndex((a) => a.id === selAlgId);
+                ? state.items.findIndex((i) =>
+                    activeSet.size === 1 ? activeSet.has(i.id) : i.id === selItemId
+                  )
+                : state.algs.findIndex((a) =>
+                    activeSet.size === 1 ? activeSet.has(a.id) : a.id === selAlgId
+                  );
             return idx >= 0 ? (
               <Badge variant="blue" label={`#${idx + 1} 선택됨`} />
             ) : null;
@@ -2295,14 +2506,14 @@ export function MasterCatalogTab({
                   onUpdateAlgs(() => undoMaster.algs!);
                 }
                 setUndoMaster(null);
-                toast({ body: '이전 기준정보로 되돌렸습니다.' });
+                toast({ body: '이전 Test 기준정보로 되돌렸습니다.' });
               }}
             />
           )}
         </HStack>
 
         <SegmentedControl
-          label="기준정보 테이블 편집 모드"
+          label="Test 기준정보 테이블 편집 모드"
           size="sm"
           value={currentMode}
           onChange={(v) => handleModeChange(v as TableViewMode)}
@@ -2435,7 +2646,7 @@ export function MasterCatalogTab({
         isLeftPanelOpen ? (
           <LayoutPanel width={224} padding={3}>
             <ScrollableArea
-              label="기준정보 섹션 및 연관 필터"
+              label="Test 기준정보 섹션 및 연관 필터"
               axis="block"
               height="100%"
             >
@@ -2443,7 +2654,7 @@ export function MasterCatalogTab({
                 {/* A / B / C 마스터 섹션 전환 */}
                 <VStack gap={1}>
                   <Text type="supporting" weight="semibold" color="secondary">
-                    기준정보 테이블
+                    Test 기준정보 테이블
                   </Text>
                   <List density="compact">
                     <ListItem

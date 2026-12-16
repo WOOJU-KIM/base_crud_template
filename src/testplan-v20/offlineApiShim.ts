@@ -1,5 +1,5 @@
 import snapshot from './standaloneSnapshot.json';
-import { computeLocalChanges, dutEntityKey, lockMapKey } from './changeSetEngine';
+import { computeLocalChanges, lockMapKey } from './changeSetEngine';
 import type {
   ApprovalChangeInput,
   ApprovalLock,
@@ -171,17 +171,12 @@ export function installOfflineTestplanApi(): void {
               a.algorithm === ch.entity_key ? (ch.after as TpAlg) : a
             );
           }
-        } else if (ch.entity_type === 'dut') {
-          if (ch.op === 'DELETE') {
-            workingCopy.duts = workingCopy.duts.filter(
-              (d) => dutEntityKey(d) !== ch.entity_key
-            );
-          } else if (ch.op === 'ADD') {
-            workingCopy.duts.push(ch.after as TpDut);
-          } else {
-            workingCopy.duts = workingCopy.duts.map((d) =>
-              dutEntityKey(d) === ch.entity_key ? (ch.after as TpDut) : d
-            );
+        } else if (ch.entity_type === 'module') {
+          workingCopy.duts = workingCopy.duts.filter(
+            (d) => (d.module ?? '').trim() !== ch.entity_key
+          );
+          if (ch.op !== 'DELETE' && Array.isArray(ch.after)) {
+            workingCopy.duts.push(...(ch.after as TpDut[]));
           }
         }
       }
@@ -191,8 +186,8 @@ export function installOfflineTestplanApi(): void {
       const added = allEntries.filter((e) => e.action === 'add').length;
       const modified = allEntries.filter((e) => e.action === 'modify').length;
       const deleted = allEntries.filter((e) => e.action === 'delete').length;
-      const hasDut = allEntries.some((e) => e.section === 'dut');
-      const hasMaster = allEntries.some((e) => e.section !== 'dut');
+      const hasDut = allEntries.some((e) => e.section === 'module');
+      const hasMaster = allEntries.some((e) => e.section !== 'module');
       const scope =
         hasDut && hasMaster
           ? 'BOTH'
@@ -335,18 +330,13 @@ export function installOfflineTestplanApi(): void {
                 a.algorithm === ch.entity_key ? { ...afterObj, rev_no: newRev } : a
               );
             }
-          } else if (ch.entity_type === 'dut') {
-            if (ch.op === 'DELETE') {
-              dbState.duts = dbState.duts.filter(
-                (d) => dutEntityKey(d) !== ch.entity_key
-              );
-            } else if (ch.op === 'ADD' && afterObj) {
-              dbState.duts.push({ ...afterObj, rev_no: newRev });
-            } else if (afterObj) {
-              dbState.duts = dbState.duts.map((d) =>
-                dutEntityKey(d) === ch.entity_key
-                  ? { ...afterObj, rev_no: newRev }
-                  : d
+          } else if (ch.entity_type === 'module') {
+            dbState.duts = dbState.duts.filter(
+              (d) => (d.module ?? '').trim() !== ch.entity_key
+            );
+            if (ch.op !== 'DELETE' && Array.isArray(afterObj)) {
+              dbState.duts.push(
+                ...(afterObj as TpDut[]).map((d) => ({ ...d, rev_no: newRev }))
               );
             }
           }

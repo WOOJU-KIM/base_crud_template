@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS TP_DUT (
     PINS_JSON               TEXT NOT NULL DEFAULT '{}',
     SPECS_JSON              TEXT NOT NULL DEFAULT '{}',
     SELECTED_CATS_JSON      TEXT NOT NULL DEFAULT '[]',
+    SORT_ORDER              INTEGER NOT NULL DEFAULT 0,
     REV_NO                  INTEGER NOT NULL DEFAULT 1,
     CREATED_AT              TEXT NOT NULL,
     UPDATED_AT              TEXT NOT NULL,
@@ -212,10 +213,11 @@ CREATE INDEX IF NOT EXISTS IDX_TP_CAT_ALG         ON TP_CATEGORY (ALGORITHM_ID);
 	if _, err := s.db.Exec(ddl); err != nil {
 		return err
 	}
-	// Safe idempotent migration for existing SQLite files missing REV_NO
+	// Safe idempotent migration for existing SQLite files missing REV_NO / SORT_ORDER
 	for _, tbl := range []string{"TP_TYPE", "TP_ALGORITHM", "TP_CATEGORY", "TP_DUT"} {
 		_, _ = s.db.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN REV_NO INTEGER NOT NULL DEFAULT 1`, tbl))
 	}
+	_, _ = s.db.Exec(`ALTER TABLE TP_DUT ADD COLUMN SORT_ORDER INTEGER NOT NULL DEFAULT 0`)
 	return nil
 }
 
@@ -1106,7 +1108,7 @@ func (s *TestplanDB) GetFrontendState() (*FrontendStateResponse, error) {
 	_ = rows.Close()
 
 	duts := []TpDut{}
-	rows, err = s.db.Query(`SELECT DUT_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, COALESCE(REV_NO, 1) FROM TP_DUT WHERE REV_ID = ? ORDER BY ROWID LIMIT 500`, revID)
+	rows, err = s.db.Query(`SELECT DUT_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, COALESCE(REV_NO, 1) FROM TP_DUT WHERE REV_ID = ? ORDER BY MODULE_NAME, SORT_ORDER, ROWID LIMIT 500`, revID)
 	if err != nil {
 		return nil, err
 	}

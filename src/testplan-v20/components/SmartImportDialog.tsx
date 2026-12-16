@@ -108,9 +108,9 @@ export function SmartImportDialog({
 
   const targetTitle = useMemo(() => {
     if (target.kind === 'dut') return `${target.typeName} DUT 가져오기`;
-    if (target.kind === 'type') return 'Type 기준정보 가져오기';
-    if (target.kind === 'category') return 'Category 기준정보 가져오기';
-    return 'Algorithm 기준정보 가져오기';
+    if (target.kind === 'type') return 'Type Test 기준정보 가져오기';
+    if (target.kind === 'category') return 'Category Test 기준정보 가져오기';
+    return 'Algorithm Test 기준정보 가져오기';
   }, [target]);
 
   const expectedColumns = useMemo(
@@ -372,7 +372,7 @@ export function SmartImportDialog({
                   title={
                     target.kind === 'dut'
                       ? `[전체 교체] 기존 ${target.typeName} DUT 목록이 업로드된 데이터로 교체됩니다 (다른 Type은 유지)`
-                      : '[전체 교체] 기존 기준정보 목록이 업로드된 데이터로 모두 교체됩니다'
+                      : '[전체 교체] 기존 Test 기준정보 목록이 업로드된 데이터로 모두 교체됩니다'
                   }
                 />
               )}

@@ -44,7 +44,7 @@ export interface ApprovalInboxTabProps {
 }
 
 type StatusFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
-type SectionFilter = 'ALL' | 'type' | 'category' | 'algorithm' | 'spec' | 'dut';
+type SectionFilter = 'ALL' | 'type' | 'category' | 'algorithm' | 'spec' | 'module';
 
 function shortDate(iso: string): string {
   if (!iso) return '';
@@ -387,7 +387,7 @@ export function ApprovalInboxTab({
                     <SegmentedControlItem value="type" label="Type" />
                     <SegmentedControlItem value="category" label="Category" />
                     <SegmentedControlItem value="algorithm" label="Algorithm" />
-                    <SegmentedControlItem value="dut" label="DUT" />
+                    <SegmentedControlItem value="module" label="Test Plan" />
                   </SegmentedControl>
                 </HStack>
 

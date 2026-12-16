@@ -291,10 +291,10 @@ export function TestplanV20Page({
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Heading level={4}>
                 {section === 'master'
-                  ? '기준정보'
+                  ? 'Test 기준정보'
                   : section === 'approvals'
                   ? '결재함'
-                  : '모듈·DUT·스펙 정보'}
+                  : 'Test Plan'}
               </Heading>
               <HStack gap={1} vAlign="center">
                 <StatusDot label={dbStatusText} variant={dbStatusTone} />
@@ -311,7 +311,7 @@ export function TestplanV20Page({
                 >
                   <SegmentedControlItem
                     value="p1"
-                    label={`DUT·스펙 (${state.duts.length})`}
+                    label={`Test Plan (${state.duts.length})`}
                   />
                   <SegmentedControlItem
                     value="p3"
@@ -378,8 +378,8 @@ export function TestplanV20Page({
                       id: 'go-other',
                       label:
                         section === 'master'
-                          ? '모듈·DUT·스펙 정보로 이동'
-                          : '기준정보(Type·Category·Alg)로 이동',
+                          ? 'Test Plan으로 이동'
+                          : 'Test 기준정보로 이동',
                       icon: <Database size={13} />,
                       onClick: () =>
                         onSelectSection?.(

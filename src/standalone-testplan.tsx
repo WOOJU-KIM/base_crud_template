@@ -32,14 +32,14 @@ const TESTPLAN_NAV_ITEMS: Array<{
   icon: typeof Database;
 }> = [
   {
-    id: 'master',
-    label: '기준정보',
-    icon: Database,
+    id: 'dut-spec',
+    label: 'Test Plan',
+    icon: FlaskConical,
   },
   {
-    id: 'dut-spec',
-    label: '모듈·DUT·스펙 정보',
-    icon: FlaskConical,
+    id: 'master',
+    label: 'Test 기준정보',
+    icon: Database,
   },
   {
     id: 'approvals',
