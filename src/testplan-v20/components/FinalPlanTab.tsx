@@ -195,7 +195,7 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
             엑셀 보기
           </Text>
           <Switch
-            label="최종 테스트플랜 엑셀 보기"
+            label="최종 Test Plan 엑셀 보기"
             isLabelHidden
             size="sm"
             value={isExcelP}

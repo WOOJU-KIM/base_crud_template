@@ -280,7 +280,7 @@ export function TestplanV20Page({
               </Heading>
               {section === 'dut-spec' && (
                 <SegmentedControl
-                  label="DUT 및 최종 테스트플랜 전환"
+                  label="Test Plan 및 최종 Test Plan 전환"
                   size="sm"
                   value={dutSubPane}
                   onChange={(v) => setDutSubPane(v as DutSubPaneId)}
@@ -291,7 +291,7 @@ export function TestplanV20Page({
                   />
                   <SegmentedControlItem
                     value="p3"
-                    label={`최종 테스트플랜 (${plan.rows.length})`}
+                    label={`최종 Test Plan (${plan.rows.length})`}
                   />
                 </SegmentedControl>
               )}
