@@ -105,6 +105,66 @@ function normalizeMultiLineKv(raw: string): string {
     .join('\n');
 }
 
+function cleanExcelPlaceholder(val: string, extraPlaceholders: string[] = []): string {
+  const s = String(val ?? '').trim();
+  if (!s || s === '-') return '';
+  if (extraPlaceholders.includes(s)) return '';
+  return s;
+}
+
+function parseUnifiedPinsCell(raw: string, slots: string[]): string[] {
+  const txt = cleanExcelPlaceholder(raw);
+  if (!txt) return slots.map(() => '');
+  const parts = txt
+    .split(/[,\n;]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const hasKv = parts.some((p) => p.includes('='));
+  if (hasKv) {
+    const map = new Map<string, string>();
+    for (const p of parts) {
+      const i = p.indexOf('=');
+      if (i > 0) {
+        const k = p.slice(0, i).trim().toUpperCase();
+        const v = cleanExcelPlaceholder(p.slice(i + 1));
+        if (k) map.set(k, v);
+      }
+    }
+    return slots.map((s) => map.get(s.toUpperCase()) ?? '');
+  }
+  return slots.map((_, idx) => cleanExcelPlaceholder(parts[idx] ?? ''));
+}
+
+function parseUnifiedSpecsCell(raw: string): Record<string, string> {
+  const txt = cleanExcelPlaceholder(raw);
+  const out: Record<string, string> = {};
+  if (!txt) return out;
+  const parts = txt.includes(';') ? txt.split(/[;\n]/) : txt.split(/[,\n]/);
+  for (const p of parts) {
+    const i = p.indexOf('=');
+    if (i > 0) {
+      const k = p.slice(0, i).trim();
+      const v = cleanExcelPlaceholder(p.slice(i + 1));
+      if (k && v) out[k] = v;
+    }
+  }
+  return out;
+}
+
+function normalizeAlgParamsCell(raw: string): string {
+  const txt = cleanExcelPlaceholder(raw);
+  if (!txt) return '';
+  if (txt.includes('\n')) return txt;
+  if (txt.includes(';')) {
+    return txt
+      .split(';')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+  return txt;
+}
+
 function sdkPrefix(s: string): string {
   return String(s ?? '').split(' / ')[0].trim();
 }
@@ -358,6 +418,27 @@ export function validateDutImport(
   const { isHeader, colIndexByKey } = detectHeaderMapping(rawRows[0], columns);
   const dataRows = isHeader ? rawRows.slice(1) : rawRows;
 
+  // 엑셀 보기 통합 컬럼(핀 번호 / 스펙 값) 자동 감지
+  let pinsUnifiedIdx: number | undefined;
+  let specsUnifiedIdx: number | undefined;
+  if (isHeader) {
+    rawRows[0].forEach((rawCell, ci) => {
+      const norm = normalizeHeaderToken(rawCell);
+      if (
+        pinsUnifiedIdx === undefined &&
+        (norm === '핀 번호' || norm === '핀 번호 배정' || norm === 'pins' || norm === 'pin')
+      ) {
+        pinsUnifiedIdx = ci;
+      }
+      if (
+        specsUnifiedIdx === undefined &&
+        (norm === '스펙 값' || norm === '스펙' || norm === 'specs' || norm === 'spec')
+      ) {
+        specsUnifiedIdx = ci;
+      }
+    });
+  }
+
   const typeDef = state.types.find((t) => t.type === typeName);
   const { slots, requiredCount } = getPinSlots(state, typeName);
   const allowedSubtypes = new Set(getSubtypeOptions(state, typeName));
@@ -398,8 +479,13 @@ export function validateDutImport(
       errors.push(`허용되지 않는 subtype: ${subtype}`);
     }
 
+    const rawPinsArr =
+      pinsUnifiedIdx !== undefined
+        ? parseUnifiedPinsCell(cells[pinsUnifiedIdx] ?? '', slots)
+        : slots.map((slotName) => cleanExcelPlaceholder(get(`pin:${slotName}`)));
+
     const pins = slots.map((slotName, pIdx) => {
-      const val = get(`pin:${slotName}`);
+      const val = rawPinsArr[pIdx] ?? '';
       if (pIdx < requiredCount && !val) {
         errors.push(`필수 핀 미입력 (${slotName})`);
       } else if (val && !validPinValue(val)) {
@@ -408,7 +494,7 @@ export function validateDutImport(
       return val;
     });
 
-    const rawItems = get('items');
+    const rawItems = cleanExcelPlaceholder(get('items'), ['(미선택)']);
     let itemsCsv = rawItems;
     if (!itemsCsv && typeDef?.categories) {
       itemsCsv = typeDef.categories;
@@ -422,14 +508,19 @@ export function validateDutImport(
       itemsCsv = parsedCats.join(',');
     }
 
-    const specValues: Record<string, string> = {};
-    columns
-      .filter((c) => c.role === 'spec')
-      .forEach((c) => {
-        const specName = c.key.slice('spec:'.length);
-        const v = get(c.key);
-        if (v) specValues[specName] = v;
-      });
+    const specValues: Record<string, string> =
+      specsUnifiedIdx !== undefined
+        ? parseUnifiedSpecsCell(cells[specsUnifiedIdx] ?? '')
+        : {};
+    if (specsUnifiedIdx === undefined) {
+      columns
+        .filter((c) => c.role === 'spec')
+        .forEach((c) => {
+          const specName = c.key.slice('spec:'.length);
+          const v = cleanExcelPlaceholder(get(c.key));
+          if (v) specValues[specName] = v;
+        });
+    }
 
     const draftDut: TpDut = {
       id: nextUid('dut'),
@@ -443,12 +534,19 @@ export function validateDutImport(
       specValues,
     };
 
+    const rawPol = (specValues.polarity ?? '').trim();
+    if (rawPol && polOpts.length > 0 && !polOpts.includes(rawPol.toUpperCase())) {
+      errors.push(`polarity는 ${polOpts.join('/')}만 가능 (${rawPol})`);
+    }
+
     if (options.autoFillSpecDefaults) {
       draftDut.specValues = fillMissingSpecDefaults(state, draftDut);
     }
 
+    const checkedSpecNames = new Set<string>();
     const reqFields = getSpecFieldsForDut(state, draftDut);
     for (const f of reqFields) {
+      checkedSpecNames.add(f.name);
       const val = (draftDut.specValues[f.name] ?? '').trim();
       if (f.name === 'polarity' && polOpts.length > 0) {
         if (!val) {
@@ -464,6 +562,16 @@ export function validateDutImport(
         } else if (val && KNOWN_NUMERIC_SPECS.has(f.name) && Number.isNaN(Number(val))) {
           errors.push(`숫자 형식 오류 (${f.name}=${val})`);
         }
+      }
+    }
+    // category 오타 등으로 reqFields에 포함되지 않은 입력 스펙도 polarity/숫자 형식 검증
+    for (const [k, rawV] of Object.entries(draftDut.specValues)) {
+      if (checkedSpecNames.has(k)) continue;
+      const val = rawV.trim();
+      if (k === 'polarity' && polOpts.length > 0 && val && !polOpts.includes(val.toUpperCase())) {
+        errors.push(`polarity는 ${polOpts.join('/')}만 가능 (${val})`);
+      } else if (val && KNOWN_NUMERIC_SPECS.has(k) && Number.isNaN(Number(val))) {
+        errors.push(`숫자 형식 오류 (${k}=${val})`);
       }
     }
 
@@ -577,15 +685,15 @@ export function validateMasterImport(
         else if (mode === 'upsert') action = 'update';
       }
 
-      const specsNorm = splitList(get('specs')).join(', ');
+      const specsNorm = splitList(cleanExcelPlaceholder(get('specs'))).join(', ');
       const hasPol = splitList(specsNorm).includes('polarity');
       const rec: TpType = {
         id: existing && mode === 'upsert' ? existing.id : nextUid('type'),
         type: typeCode,
-        subtypes: get('subtypes'),
-        pin_order: splitList(get('pin_order')).join(', '),
-        optional_pins: splitList(get('optional_pins')).join(', '),
-        categories: splitList(get('categories')).join(', '),
+        subtypes: cleanExcelPlaceholder(get('subtypes')),
+        pin_order: splitList(cleanExcelPlaceholder(get('pin_order'), ['미정'])).join(', '),
+        optional_pins: splitList(cleanExcelPlaceholder(get('optional_pins'))).join(', '),
+        categories: splitList(cleanExcelPlaceholder(get('categories'))).join(', '),
         polarity: existing?.polarity || (hasPol ? 'N/P' : ''),
         specs: specsNorm,
         memo: existing?.memo || '',
@@ -637,20 +745,20 @@ export function validateMasterImport(
         else if (mode === 'upsert') action = 'update';
       }
 
-      const pDev = normalizeMultiLineKv(get('params_dev'));
-      const pTest = normalizeMultiLineKv(get('params_test'));
+      const pDev = normalizeMultiLineKv(cleanExcelPlaceholder(get('params_dev')));
+      const pTest = normalizeMultiLineKv(cleanExcelPlaceholder(get('params_test')));
       const combinedParams = [pDev, pTest].filter(Boolean).join('\n');
 
       const rec: TpItem = {
         id: existing && mode === 'upsert' ? existing.id : nextUid('item'),
         item: catCode,
-        use_pins: splitList(get('use_pins')).join(', '),
-        required_specs: splitList(get('required_specs')).join(', '),
-        optional_specs: splitList(get('optional_specs')).join(', '),
+        use_pins: splitList(cleanExcelPlaceholder(get('use_pins'), ['전체'])).join(', '),
+        required_specs: splitList(cleanExcelPlaceholder(get('required_specs'))).join(', '),
+        optional_specs: splitList(cleanExcelPlaceholder(get('optional_specs'))).join(', '),
         algorithm: alg,
-        pin_map: normalizeMultiLineKv(get('pin_map')),
+        pin_map: normalizeMultiLineKv(cleanExcelPlaceholder(get('pin_map'))),
         params: combinedParams,
-        output_map: normalizeMultiLineKv(get('output_map')),
+        output_map: normalizeMultiLineKv(cleanExcelPlaceholder(get('output_map'))),
         memo: existing?.memo || '',
         signedParams: existing?.signedParams ?? [],
       };
@@ -693,9 +801,9 @@ export function validateMasterImport(
       const rec: TpAlg = {
         id: existing && mode === 'upsert' ? existing.id : nextUid('alg'),
         algorithm: algName,
-        pins: splitList(get('pins')).join(', '),
-        params: get('params'),
-        outputs: splitList(get('outputs')).join(', '),
+        pins: splitList(cleanExcelPlaceholder(get('pins'))).join(', '),
+        params: normalizeAlgParamsCell(get('params')),
+        outputs: splitList(cleanExcelPlaceholder(get('outputs'))).join(', '),
         memo: existing?.memo || '',
       };
       if (!rec.outputs) warnings.push('출력 키 비어있음');

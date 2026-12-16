@@ -23,9 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
-# Python & Local SQLite runtime DB
+# Python & Go binaries & Local SQLite runtime DB
 __pycache__/
 *.py[cod]
+*.exe
 *.db
 *.db-wal
 *.db-shm

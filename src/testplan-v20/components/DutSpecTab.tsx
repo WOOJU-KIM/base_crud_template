@@ -11,7 +11,6 @@ import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Token } from '@astryxdesign/core/Token';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -49,7 +48,9 @@ import {
   ClipboardPaste,
   FileSpreadsheet,
   Undo2,
+  Lock,
 } from 'lucide-react';
+import { buildLockMap, dutEntityKey, lockMapKey } from '../changeSetEngine';
 import {
   downloadImportTemplate,
   mergeDutImport,
@@ -67,12 +68,14 @@ import {
   nextUid,
   splitList,
 } from '../engine';
-import type { BuildPlanResult, TpDut, TpSpec, TpState } from '../types';
+import type { ApprovalLock, BuildPlanResult, TpDut, TpSpec, TpState } from '../types';
 
 export interface DutSpecTabProps {
   state: TpState;
   plan: BuildPlanResult;
   excelModeGlobal: boolean;
+  locks?: ApprovalLock[];
+  onOpenApprovalRequest?: (requestId: number) => void;
   onUpdateDuts: (updater: (prev: TpDut[]) => TpDut[]) => void;
   onUpdateSpecs: (updater: (prev: TpSpec[]) => TpSpec[]) => void;
 }
@@ -91,10 +94,13 @@ export function DutSpecTab({
   state,
   plan,
   excelModeGlobal,
+  locks,
+  onOpenApprovalRequest,
   onUpdateDuts,
   onUpdateSpecs,
 }: DutSpecTabProps) {
   const toast = useToast();
+  const lockMap = useMemo(() => buildLockMap(locks ?? []), [locks]);
   const [selectedDutId, setSelectedDutId] = useState<string>(
     state.duts[0]?.id ?? ''
   );
@@ -199,6 +205,14 @@ export function DutSpecTab({
   );
 
   const patchDut = (id: string, patch: Partial<TpDut>) => {
+    const cur = state.duts.find((d) => d.id === id);
+    if (cur) {
+      const lk = lockMap.get(lockMapKey('dut', dutEntityKey(cur)));
+      if (lk) {
+        toast({ body: `'${cur.dut}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+        return;
+      }
+    }
     onUpdateDuts((prev) =>
       prev.map((d) => (d.id === id ? { ...d, ...patch } : d))
     );
@@ -247,7 +261,7 @@ export function DutSpecTab({
     });
   };
 
-  const handleCopyDut = () => {
+  const handleCopyDut = (position: 'below' | 'bottom') => {
     const target = state.duts.find((d) => d.id === selectedDutId) ?? state.duts[0];
     if (!target) return;
     const copy: TpDut = {
@@ -257,13 +271,34 @@ export function DutSpecTab({
       pins: [...target.pins],
       specValues: { ...target.specValues },
     };
-    onUpdateDuts((prev) => [...prev, copy]);
+    onUpdateDuts((prev) => {
+      if (position === 'below') {
+        const idx = prev.findIndex((d) => d.id === selectedDutId);
+        if (idx >= 0) {
+          return [...prev.slice(0, idx + 1), copy, ...prev.slice(idx + 1)];
+        }
+      }
+      return [...prev, copy];
+    });
     setSelectedDutId(copy.id);
-    toast({ body: `DUT [${target.dut}] 복사` });
+    toast({
+      body:
+        position === 'below'
+          ? `DUT [${target.dut}]를 현재 행 아래에 복사했습니다.`
+          : `DUT [${target.dut}]를 맨 아래 행에 복사했습니다.`,
+    });
   };
 
   const handleDeleteDut = () => {
     if (!selectedDutId) return;
+    const cur = state.duts.find((d) => d.id === selectedDutId);
+    if (cur) {
+      const lk = lockMap.get(lockMapKey('dut', dutEntityKey(cur)));
+      if (lk) {
+        toast({ body: `'${cur.dut}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
+        return;
+      }
+    }
     onUpdateDuts((prev) => prev.filter((d) => d.id !== selectedDutId));
     toast({ body: '선택된 DUT를 삭제했습니다.' });
   };
@@ -426,10 +461,38 @@ export function DutSpecTab({
           <Button
             size="sm"
             variant={selectedDutId === item.id ? 'primary' : 'ghost'}
+            aria-pressed={selectedDutId === item.id}
+            tooltip="행 선택 (복사·삭제·아래 행 추가 대상)"
             label={`${item.rowNum}`}
             onClick={() => setSelectedDutId(item.id)}
           />
         ),
+      },
+      {
+        key: 'rev_no',
+        header: '버전',
+        width: pixel(76),
+        align: 'center',
+        renderCell: (item) => {
+          const lk = lockMap.get(lockMapKey('dut', dutEntityKey(item)));
+          if (lk) {
+            return (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Lock size={11} />}
+                label="결재중"
+                tooltip={`#${lk.request_id} · ${lk.locked_by} (클릭하여 결재 확인)`}
+                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+              />
+            );
+          }
+          return (
+            <Text type="supporting" color="secondary">
+              {`v${item.rev_no ?? 1}`}
+            </Text>
+          );
+        },
       },
       {
         key: 'module',
@@ -1039,7 +1102,7 @@ export function DutSpecTab({
             size: 'sm',
             variant: 'secondary',
             icon: <Plus size={13} />,
-            label: 'DUT 추가',
+            label: '추가',
           }}
           items={[
             {
@@ -1063,12 +1126,32 @@ export function DutSpecTab({
             },
           ]}
         />
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Copy size={13} />}
-          label="복사"
-          onClick={handleCopyDut}
+        <DropdownMenu
+          button={{
+            size: 'sm',
+            variant: 'secondary',
+            icon: <Copy size={13} />,
+            label: '복사',
+          }}
+          items={[
+            {
+              id: 'copy-below-current',
+              label: '현재 행 아래에 복사',
+              description: (() => {
+                const idx = state.duts.findIndex((d) => d.id === selectedDutId);
+                return idx >= 0
+                  ? `#${idx + 1} 행 바로 아래에 복사`
+                  : '선택된 행 아래에 복사';
+              })(),
+              onClick: () => handleCopyDut('below'),
+            },
+            {
+              id: 'copy-bottom-row',
+              label: '맨 아래 행에 복사',
+              description: `마지막(#${state.duts.length + 1}) 행에 복사`,
+              onClick: () => handleCopyDut('bottom'),
+            },
+          ]}
         />
         <Button
           size="sm"
@@ -1077,6 +1160,12 @@ export function DutSpecTab({
           label="삭제"
           onClick={handleDeleteDut}
         />
+        {(() => {
+          const selIdx = state.duts.findIndex((d) => d.id === selectedDutId);
+          return selIdx >= 0 ? (
+            <Badge variant="blue" label={`#${selIdx + 1} 선택됨`} />
+          ) : null;
+        })()}
         {filterType === 'ALL' ? (
           <Button
             size="sm"
@@ -1365,7 +1454,7 @@ export function DutSpecTab({
 
                   <Divider />
 
-                  {/* Type별 필터 (오류 여부 StatusDot 표시) */}
+                  {/* Type별 필터 */}
                   <VStack gap={1}>
                     <HStack hAlign="between" vAlign="center">
                       <Text type="supporting" weight="semibold" color="secondary">
@@ -1382,12 +1471,6 @@ export function DutSpecTab({
                           <ListItem
                             key={tp}
                             label={tp}
-                            startContent={
-                              <StatusDot
-                                label={hasErr ? '오류 있음' : '정상'}
-                                variant={hasErr ? 'error' : 'accent'}
-                              />
-                            }
                             endContent={
                               <Badge
                                 variant={

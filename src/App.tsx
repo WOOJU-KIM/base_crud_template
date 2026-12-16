@@ -253,11 +253,19 @@ export function App() {
             {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
                 section={
-                  activeTab === 'testplan-dut-spec' ? 'dut-spec' : 'master'
+                  activeTab === 'testplan-master'
+                    ? 'master'
+                    : activeTab === 'testplan-approvals'
+                    ? 'approvals'
+                    : 'dut-spec'
                 }
                 onSelectSection={(sec) =>
                   setActiveTab(
-                    sec === 'master' ? 'testplan-master' : 'testplan-dut-spec'
+                    sec === 'master'
+                      ? 'testplan-master'
+                      : sec === 'approvals'
+                      ? 'testplan-approvals'
+                      : 'testplan-dut-spec'
                   )
                 }
               />

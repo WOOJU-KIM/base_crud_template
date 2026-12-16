@@ -8,6 +8,7 @@ export interface TpType {
   polarity: string;
   specs: string;
   memo: string;
+  rev_no?: number;
 }
 
 export interface TpItem {
@@ -22,6 +23,7 @@ export interface TpItem {
   output_map: string;
   memo: string;
   signedParams?: string[];
+  rev_no?: number;
 }
 
 export interface TpAlg {
@@ -31,6 +33,7 @@ export interface TpAlg {
   params: string;
   outputs: string;
   memo: string;
+  rev_no?: number;
 }
 
 export interface TpSpec {
@@ -50,6 +53,7 @@ export interface TpDut {
   pins: string[];
   items: string;
   specValues: Record<string, string>;
+  rev_no?: number;
 }
 
 export interface TpState {
@@ -106,4 +110,81 @@ export interface SpecFieldDef {
   name: string;
   req: boolean;
   unit: string;
+}
+
+export interface DiffEntry {
+  section: 'type' | 'category' | 'algorithm' | 'spec' | 'dut';
+  action: 'add' | 'modify' | 'delete';
+  key: string;
+  field: string;
+  beforeVal: string;
+  afterVal: string;
+}
+
+export interface DiffSummary {
+  added: number;
+  modified: number;
+  deleted: number;
+  total: number;
+  scope: 'NONE' | 'MASTER' | 'DUT_SPEC' | 'BOTH';
+  entries: DiffEntry[];
+}
+
+export interface ApprovalStep {
+  step_id: number;
+  request_id: number;
+  step_order: number;
+  role_label: string;
+  approver_name: string;
+  status: 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  comment: string;
+  decided_at: string;
+}
+
+export type EntityType = 'type' | 'category' | 'algorithm' | 'dut';
+
+export interface ApprovalLock {
+  entity_type: EntityType;
+  entity_key: string;
+  request_id: number;
+  locked_by: string;
+  locked_at: string;
+  title?: string;
+}
+
+export interface ApprovalChangeInput {
+  entity_type: EntityType;
+  entity_key: string;
+  op: 'ADD' | 'MODIFY' | 'DELETE';
+  base_rev: number;
+  after?: unknown;
+}
+
+export interface ApprovalChange {
+  change_id: number;
+  request_id: number;
+  entity_type: EntityType;
+  entity_key: string;
+  op: 'ADD' | 'MODIFY' | 'DELETE';
+  base_rev: number;
+  new_rev: number;
+  before_json?: string;
+  after_json?: string;
+}
+
+export interface ApprovalRequest {
+  request_id: number;
+  title: string;
+  reason: string;
+  scope: 'MASTER' | 'DUT_SPEC' | 'BOTH' | 'NONE';
+  requester: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELED';
+  current_step: number;
+  total_steps: number;
+  diff: DiffSummary;
+  steps: ApprovalStep[];
+  changes?: ApprovalChange[];
+  created_at: string;
+  updated_at?: string;
+  decided_at: string;
 }

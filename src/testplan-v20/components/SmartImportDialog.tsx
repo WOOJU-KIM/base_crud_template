@@ -92,6 +92,7 @@ export function SmartImportDialog({
   const [mode, setMode] = useState<ImportMode>('upsert');
   const [autoFillSpecDefaults, setAutoFillSpecDefaults] = useState<boolean>(true);
   const [skipErrorRows, setSkipErrorRows] = useState<boolean>(true);
+  const [previewFilter, setPreviewFilter] = useState<'all' | 'errors'>('all');
 
   useEffect(() => {
     if (isOpen) {
@@ -101,6 +102,7 @@ export function SmartImportDialog({
       setUploadedFileName('');
       setUploadedSheetName('');
       setFileError('');
+      setPreviewFilter('all');
     }
   }, [initialPasteText, initialSource, isOpen]);
 
@@ -143,7 +145,7 @@ export function SmartImportDialog({
 
   const previewRows: PreviewTableRow[] = useMemo(() => {
     const list = summary.rows as ValidatedImportRow<unknown>[];
-    return list.map((r) => ({
+    const mapped = list.map((r) => ({
       id: `imp-${r.rowIndex}`,
       rowIndex: r.rowIndex,
       action: r.action,
@@ -160,7 +162,25 @@ export function SmartImportDialog({
       hasError: r.errors.length > 0,
       hasWarning: r.errors.length === 0 && r.warnings.length > 0,
     }));
-  }, [summary.rows]);
+    return previewFilter === 'errors' ? mapped.filter((r) => r.hasError) : mapped;
+  }, [previewFilter, summary.rows]);
+
+  const errorRowNumbersSummary = useMemo(() => {
+    const errRows = (summary.rows as ValidatedImportRow<unknown>[]).filter(
+      (r) => r.errors.length > 0
+    );
+    if (errRows.length === 0) return '';
+    const offset = summary.headerDetected ? 1 : 0;
+    const labels = errRows
+      .slice(0, 10)
+      .map((r) =>
+        offset > 0
+          ? `${r.rowIndex}번째 행(엑셀 ${r.rowIndex + offset}행)`
+          : `${r.rowIndex}번째 행`
+      );
+    const tail = errRows.length > 10 ? ` 외 ${errRows.length - 10}건` : '';
+    return `${labels.join(', ')}${tail}`;
+  }, [summary.headerDetected, summary.rows]);
 
   const previewColumns: TableColumn<PreviewTableRow>[] = useMemo(
     () => [
@@ -427,6 +447,15 @@ export function SmartImportDialog({
               <Divider />
 
               {/* 사전 검증 결과 요약 & 미리보기 테이블 */}
+              {summary.errorCount > 0 && (
+                <Banner
+                  status="error"
+                  collapsible={false}
+                  title={`총 ${summary.rows.length}행 중 정상 ${summary.validCount}행 · 오류 ${summary.errorCount}행`}
+                  description={`오류 발생 위치: ${errorRowNumbersSummary}`}
+                />
+              )}
+
               <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
                 <HStack gap={1.5} vAlign="center" wrap="wrap">
                   <Text type="supporting" weight="semibold">
@@ -442,7 +471,7 @@ export function SmartImportDialog({
                       }
                     />
                   )}
-                  <Badge variant="green" label={`추가 ${summary.addCount}`} />
+                  <Badge variant="green" label={`정상 ${summary.validCount}행`} />
                   {summary.updateCount > 0 && (
                     <Badge
                       variant="blue"
@@ -458,13 +487,32 @@ export function SmartImportDialog({
                   {summary.errorCount > 0 && (
                     <Badge
                       variant="red"
-                      label={`오류 ${summary.errorCount}`}
+                      label={`오류 ${summary.errorCount}행`}
                     />
                   )}
                 </HStack>
-                <Text type="supporting" color="secondary">
-                  총 {summary.rows.length}행 중 반영 대상 {applicableCount}행
-                </Text>
+                <HStack gap={1.5} vAlign="center">
+                  {summary.errorCount > 0 && (
+                    <SegmentedControl
+                      label="미리보기 필터"
+                      size="sm"
+                      value={previewFilter}
+                      onChange={(v) => setPreviewFilter(v as 'all' | 'errors')}
+                    >
+                      <SegmentedControlItem
+                        value="all"
+                        label={`전체 (${summary.rows.length})`}
+                      />
+                      <SegmentedControlItem
+                        value="errors"
+                        label={`오류만 (${summary.errorCount})`}
+                      />
+                    </SegmentedControl>
+                  )}
+                  <Text type="supporting" color="secondary">
+                    반영 대상 {applicableCount}행
+                  </Text>
+                </HStack>
               </HStack>
 
               {previewRows.length === 0 ? (

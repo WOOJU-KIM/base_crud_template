@@ -44,8 +44,10 @@ import {
   ClipboardPaste,
   FileSpreadsheet,
   Undo2,
+  Lock,
 } from 'lucide-react';
-import { getItemsOfType, kvLines, nextUid, splitList } from '../engine';
+import { buildLockMap, lockMapKey } from '../changeSetEngine';
+import { kvLines, nextUid, splitList } from '../engine';
 import {
   downloadImportTemplate,
   mergeMasterImport,
@@ -53,13 +55,15 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
-import type { TpAlg, TpItem, TpState, TpType } from '../types';
+import type { ApprovalLock, TpAlg, TpItem, TpState, TpType } from '../types';
 
 type MasterSectionId = 'type' | 'category' | 'algorithm';
 
 export interface MasterCatalogTabProps {
   state: TpState;
   excelModeGlobal: boolean;
+  locks?: ApprovalLock[];
+  onOpenApprovalRequest?: (requestId: number) => void;
   onUpdateTypes: (updater: (prev: TpType[]) => TpType[]) => void;
   onUpdateItems: (updater: (prev: TpItem[]) => TpItem[]) => void;
   onUpdateAlgs: (updater: (prev: TpAlg[]) => TpAlg[]) => void;
@@ -834,13 +838,15 @@ export function MasterCatalogTab({
   onUpdateTypes,
   onUpdateItems,
   onUpdateAlgs,
+  locks,
+  onOpenApprovalRequest,
 }: MasterCatalogTabProps) {
   const toast = useToast();
+  const lockMap = useMemo(() => buildLockMap(locks ?? []), [locks]);
 
   const [activeSection, setActiveSection] = useState<MasterSectionId>('type');
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [typePinFilter, setTypePinFilter] = useState<'ALL' | 'DEFINED' | 'UNDEF'>('ALL');
   const [catFilterType, setCatFilterType] = useState('ALL');
   const [catFilterAlg, setCatFilterAlg] = useState('ALL');
   const [algUsedFilter, setAlgUsedFilter] = useState<'ALL' | 'USED' | 'UNUSED'>('ALL');
@@ -959,37 +965,71 @@ export function MasterCatalogTab({
     [state.algs]
   );
 
+  const insertRow = <T extends { id: string }>(
+    prev: T[],
+    selectedId: string,
+    rec: T,
+    position: 'below' | 'bottom'
+  ): T[] => {
+    if (position === 'below') {
+      const idx = prev.findIndex((x) => x.id === selectedId);
+      if (idx >= 0) {
+        return [...prev.slice(0, idx + 1), rec, ...prev.slice(idx + 1)];
+      }
+    }
+    return [...prev, rec];
+  };
+
   // A. Type handlers
-  const handleAddType = () => {
+  const handleAddType = (position: 'below' | 'bottom') => {
     const rec: TpType = {
       id: nextUid('type'),
       type: `TYPE_${state.types.length + 1}`,
       subtypes: '',
-      pin_order: 'P1,P2',
+      pin_order: 'P1, P2',
       optional_pins: '',
       categories: '',
       polarity: '',
       specs: '',
       memo: '',
     };
-    onUpdateTypes((prev) => [...prev, rec]);
+    onUpdateTypes((prev) => insertRow(prev, selTypeId, rec, position));
     setSelTypeId(rec.id);
-    toast({ body: `Type [${rec.type}] 추가` });
+    toast({
+      body:
+        position === 'below'
+          ? `Type [${rec.type}]를 현재 행 아래에 추가했습니다.`
+          : `Type [${rec.type}]를 맨 아래 행에 추가했습니다.`,
+    });
   };
-  const handleCopyType = () => {
+  const handleCopyType = (position: 'below' | 'bottom') => {
     const t = state.types.find((x) => x.id === selTypeId) ?? state.types[0];
     if (!t) return;
     const copy: TpType = { ...t, id: nextUid('type'), type: `${t.type}_COPY` };
-    onUpdateTypes((prev) => [...prev, copy]);
+    onUpdateTypes((prev) => insertRow(prev, selTypeId, copy, position));
     setSelTypeId(copy.id);
+    toast({
+      body:
+        position === 'below'
+          ? `Type [${t.type}]를 현재 행 아래에 복사했습니다.`
+          : `Type [${t.type}]를 맨 아래 행에 복사했습니다.`,
+    });
   };
   const handleDeleteType = () => {
     if (!selTypeId) return;
+    const target = state.types.find((x) => x.id === selTypeId);
+    if (target) {
+      const lk = lockMap.get(lockMapKey('type', target.type));
+      if (lk) {
+        toast({ body: `'${target.type}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
+        return;
+      }
+    }
     onUpdateTypes((prev) => prev.filter((x) => x.id !== selTypeId));
   };
 
   // B. Category handlers
-  const handleAddItem = () => {
+  const handleAddItem = (position: 'below' | 'bottom') => {
     const rec: TpItem = {
       id: nextUid('item'),
       item: `CAT_${state.items.length + 1}`,
@@ -1002,24 +1042,43 @@ export function MasterCatalogTab({
       output_map: '',
       memo: '',
     };
-    onUpdateItems((prev) => [...prev, rec]);
+    onUpdateItems((prev) => insertRow(prev, selItemId, rec, position));
     setSelItemId(rec.id);
-    toast({ body: `Category [${rec.item}] 추가` });
+    toast({
+      body:
+        position === 'below'
+          ? `Category [${rec.item}]를 현재 행 아래에 추가했습니다.`
+          : `Category [${rec.item}]를 맨 아래 행에 추가했습니다.`,
+    });
   };
-  const handleCopyItem = () => {
+  const handleCopyItem = (position: 'below' | 'bottom') => {
     const it = state.items.find((x) => x.id === selItemId) ?? state.items[0];
     if (!it) return;
     const copy: TpItem = { ...it, id: nextUid('item'), item: `${it.item}_COPY` };
-    onUpdateItems((prev) => [...prev, copy]);
+    onUpdateItems((prev) => insertRow(prev, selItemId, copy, position));
     setSelItemId(copy.id);
+    toast({
+      body:
+        position === 'below'
+          ? `Category [${it.item}]를 현재 행 아래에 복사했습니다.`
+          : `Category [${it.item}]를 맨 아래 행에 복사했습니다.`,
+    });
   };
   const handleDeleteItem = () => {
     if (!selItemId) return;
+    const target = state.items.find((x) => x.id === selItemId);
+    if (target) {
+      const lk = lockMap.get(lockMapKey('category', target.item));
+      if (lk) {
+        toast({ body: `'${target.item}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
+        return;
+      }
+    }
     onUpdateItems((prev) => prev.filter((x) => x.id !== selItemId));
   };
 
   // C. Algorithm handlers
-  const handleAddAlg = () => {
+  const handleAddAlg = (position: 'below' | 'bottom') => {
     const rec: TpAlg = {
       id: nextUid('alg'),
       algorithm: `alg_${state.algs.length + 1}`,
@@ -1028,11 +1087,16 @@ export function MasterCatalogTab({
       outputs: '',
       memo: '',
     };
-    onUpdateAlgs((prev) => [...prev, rec]);
+    onUpdateAlgs((prev) => insertRow(prev, selAlgId, rec, position));
     setSelAlgId(rec.id);
-    toast({ body: `Algorithm [${rec.algorithm}] 추가` });
+    toast({
+      body:
+        position === 'below'
+          ? `Algorithm [${rec.algorithm}]를 현재 행 아래에 추가했습니다.`
+          : `Algorithm [${rec.algorithm}]를 맨 아래 행에 추가했습니다.`,
+    });
   };
-  const handleCopyAlg = () => {
+  const handleCopyAlg = (position: 'below' | 'bottom') => {
     const a = state.algs.find((x) => x.id === selAlgId) ?? state.algs[0];
     if (!a) return;
     const copy: TpAlg = {
@@ -1040,11 +1104,25 @@ export function MasterCatalogTab({
       id: nextUid('alg'),
       algorithm: `${a.algorithm}_copy`,
     };
-    onUpdateAlgs((prev) => [...prev, copy]);
+    onUpdateAlgs((prev) => insertRow(prev, selAlgId, copy, position));
     setSelAlgId(copy.id);
+    toast({
+      body:
+        position === 'below'
+          ? `Algorithm [${a.algorithm}]를 현재 행 아래에 복사했습니다.`
+          : `Algorithm [${a.algorithm}]를 맨 아래 행에 복사했습니다.`,
+    });
   };
   const handleDeleteAlg = () => {
     if (!selAlgId) return;
+    const target = state.algs.find((x) => x.id === selAlgId);
+    if (target) {
+      const lk = lockMap.get(lockMapKey('algorithm', target.algorithm));
+      if (lk) {
+        toast({ body: `'${target.algorithm}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 삭제할 수 없습니다.` });
+        return;
+      }
+    }
     onUpdateAlgs((prev) => prev.filter((x) => x.id !== selAlgId));
   };
 
@@ -1062,15 +1140,13 @@ export function MasterCatalogTab({
     return state.types
       .map((t, i) => ({ ...t, rowNum: i + 1 }))
       .filter((t) => {
-        if (typePinFilter === 'DEFINED' && splitList(t.pin_order).length === 0) return false;
-        if (typePinFilter === 'UNDEF' && splitList(t.pin_order).length > 0) return false;
         if (q) {
           const hay = `${t.type} ${t.subtypes} ${t.pin_order} ${t.categories} ${t.specs}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
-  }, [searchQuery, state.types, typePinFilter]);
+  }, [searchQuery, state.types]);
 
   const itemRows: ItemRow[] = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1113,6 +1189,14 @@ export function MasterCatalogTab({
 
   const typeColumns: TableColumn<TypeRow>[] = useMemo(() => {
     const patchType = (id: string, patch: Partial<TpType>) => {
+      const cur = state.types.find((x) => x.id === id);
+      if (cur) {
+        const lk = lockMap.get(lockMapKey('type', cur.type));
+        if (lk) {
+          toast({ body: `'${cur.type}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+          return;
+        }
+      }
       onUpdateTypes((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     };
 
@@ -1126,10 +1210,38 @@ export function MasterCatalogTab({
           <Button
             size="sm"
             variant={selTypeId === item.id ? 'primary' : 'ghost'}
+            aria-pressed={selTypeId === item.id}
+            tooltip="행 선택 (복사·삭제 대상)"
             label={`${item.rowNum}`}
             onClick={() => setSelTypeId(item.id)}
           />
         ),
+      },
+      {
+        key: 'rev_no',
+        header: '버전',
+        width: pixel(76),
+        align: 'center',
+        renderCell: (item) => {
+          const lk = lockMap.get(lockMapKey('type', item.type));
+          if (lk) {
+            return (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Lock size={11} />}
+                label="결재중"
+                tooltip={`#${lk.request_id} · ${lk.locked_by} (클릭하여 결재 확인)`}
+                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+              />
+            );
+          }
+          return (
+            <Text type="supporting" color="secondary">
+              {`v${item.rev_no ?? 1}`}
+            </Text>
+          );
+        },
       },
       {
         key: 'type',
@@ -1331,23 +1443,8 @@ export function MasterCatalogTab({
           );
         },
       },
-      {
-        key: 'catCount',
-        header: 'category 수',
-        width: pixel(116),
-        align: 'center',
-        renderCell: (item) => {
-          const cnt = getItemsOfType(state, item.type).length;
-          return (
-            <Badge
-              variant={cnt > 0 ? 'blue' : 'neutral'}
-              label={`${cnt}`}
-            />
-          );
-        },
-      },
     ];
-  }, [activeTypeCell, isClickEditT, isExcelT, onUpdateTypes, selTypeId, state]);
+  }, [activeTypeCell, isClickEditT, isExcelT, onUpdateTypes, selTypeId]);
 
   const algByKey = useMemo(() => {
     const m = new Map<string, TpAlg>();
@@ -1360,6 +1457,14 @@ export function MasterCatalogTab({
 
   const itemColumns: TableColumn<ItemRow>[] = useMemo(() => {
     const patchItem = (id: string, patch: Partial<TpItem>) => {
+      const cur = state.items.find((x) => x.id === id);
+      if (cur) {
+        const lk = lockMap.get(lockMapKey('category', cur.item));
+        if (lk) {
+          toast({ body: `'${cur.item}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+          return;
+        }
+      }
       onUpdateItems((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     };
 
@@ -1373,10 +1478,38 @@ export function MasterCatalogTab({
           <Button
             size="sm"
             variant={selItemId === item.id ? 'primary' : 'ghost'}
+            aria-pressed={selItemId === item.id}
+            tooltip="행 선택 (복사·삭제 대상)"
             label={`${item.rowNum}`}
             onClick={() => setSelItemId(item.id)}
           />
         ),
+      },
+      {
+        key: 'rev_no',
+        header: '버전',
+        width: pixel(76),
+        align: 'center',
+        renderCell: (item) => {
+          const lk = lockMap.get(lockMapKey('category', item.item));
+          if (lk) {
+            return (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Lock size={11} />}
+                label="결재중"
+                tooltip={`#${lk.request_id} · ${lk.locked_by} (클릭하여 결재 확인)`}
+                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+              />
+            );
+          }
+          return (
+            <Text type="supporting" color="secondary">
+              {`v${item.rev_no ?? 1}`}
+            </Text>
+          );
+        },
       },
       {
         key: 'item',
@@ -1704,6 +1837,14 @@ export function MasterCatalogTab({
 
   const algColumns: TableColumn<AlgRow>[] = useMemo(() => {
     const patchAlg = (id: string, patch: Partial<TpAlg>) => {
+      const cur = state.algs.find((x) => x.id === id);
+      if (cur) {
+        const lk = lockMap.get(lockMapKey('algorithm', cur.algorithm));
+        if (lk) {
+          toast({ body: `'${cur.algorithm}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+          return;
+        }
+      }
       onUpdateAlgs((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     };
 
@@ -1717,10 +1858,38 @@ export function MasterCatalogTab({
           <Button
             size="sm"
             variant={selAlgId === item.id ? 'primary' : 'ghost'}
+            aria-pressed={selAlgId === item.id}
+            tooltip="행 선택 (복사·삭제 대상)"
             label={`${item.rowNum}`}
             onClick={() => setSelAlgId(item.id)}
           />
         ),
+      },
+      {
+        key: 'rev_no',
+        header: '버전',
+        width: pixel(76),
+        align: 'center',
+        renderCell: (item) => {
+          const lk = lockMap.get(lockMapKey('algorithm', item.algorithm));
+          if (lk) {
+            return (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Lock size={11} />}
+                label="결재중"
+                tooltip={`#${lk.request_id} · ${lk.locked_by} (클릭하여 결재 확인)`}
+                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+              />
+            );
+          }
+          return (
+            <Text type="supporting" color="secondary">
+              {`v${item.rev_no ?? 1}`}
+            </Text>
+          );
+        },
       },
       {
         key: 'algorithm',
@@ -1867,14 +2036,12 @@ export function MasterCatalogTab({
 
   const hasActiveFilter =
     searchQuery.trim().length > 0 ||
-    (activeSection === 'type' && typePinFilter !== 'ALL') ||
     (activeSection === 'category' &&
       (catFilterType !== 'ALL' || catFilterAlg !== 'ALL')) ||
     (activeSection === 'algorithm' && algUsedFilter !== 'ALL');
 
   const clearFilters = () => {
     setSearchQuery('');
-    setTypePinFilter('ALL');
     setCatFilterType('ALL');
     setCatFilterAlg('ALL');
     setAlgUsedFilter('ALL');
@@ -1914,15 +2081,15 @@ export function MasterCatalogTab({
     }
   };
 
-  const handleAddCurrent = () => {
-    if (activeSection === 'type') handleAddType();
-    else if (activeSection === 'category') handleAddItem();
-    else handleAddAlg();
+  const handleAddCurrent = (position: 'below' | 'bottom') => {
+    if (activeSection === 'type') handleAddType(position);
+    else if (activeSection === 'category') handleAddItem(position);
+    else handleAddAlg(position);
   };
-  const handleCopyCurrent = () => {
-    if (activeSection === 'type') handleCopyType();
-    else if (activeSection === 'category') handleCopyItem();
-    else handleCopyAlg();
+  const handleCopyCurrent = (position: 'below' | 'bottom') => {
+    if (activeSection === 'type') handleCopyType(position);
+    else if (activeSection === 'category') handleCopyItem(position);
+    else handleCopyAlg(position);
   };
   const handleDeleteCurrent = () => {
     if (activeSection === 'type') handleDeleteType();
@@ -1930,17 +2097,6 @@ export function MasterCatalogTab({
     else handleDeleteAlg();
   };
 
-  const addBtnLabel =
-    activeSection === 'type'
-      ? 'Type 추가'
-      : activeSection === 'category'
-      ? 'Category 추가'
-      : 'Algorithm 추가';
-
-  const typeDefinedPinCount = useMemo(
-    () => state.types.filter((t) => splitList(t.pin_order).length > 0).length,
-    [state.types]
-  );
   const algUsedCount = useMemo(
     () =>
       state.algs.filter((a) => (algUsageMap.get(a.algorithm.trim()) ?? 0) > 0)
@@ -1990,19 +2146,69 @@ export function MasterCatalogTab({
             onChange={setSearchQuery}
           />
 
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Plus size={13} />}
-            label={addBtnLabel}
-            onClick={handleAddCurrent}
+          <DropdownMenu
+            button={{
+              size: 'sm',
+              variant: 'secondary',
+              icon: <Plus size={13} />,
+              label: '추가',
+            }}
+            items={[
+              {
+                id: 'add-below-current',
+                label: '현재 행 아래',
+                description: (() => {
+                  const idx =
+                    activeSection === 'type'
+                      ? state.types.findIndex((t) => t.id === selTypeId)
+                      : activeSection === 'category'
+                      ? state.items.findIndex((i) => i.id === selItemId)
+                      : state.algs.findIndex((a) => a.id === selAlgId);
+                  return idx >= 0
+                    ? `#${idx + 1} 행 바로 아래에 삽입`
+                    : '선택된 행 아래에 삽입';
+                })(),
+                onClick: () => handleAddCurrent('below'),
+              },
+              {
+                id: 'add-bottom-row',
+                label: '맨 아래 행',
+                description: `마지막(#${activeTotalCount + 1}) 행에 추가`,
+                onClick: () => handleAddCurrent('bottom'),
+              },
+            ]}
           />
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Copy size={13} />}
-            label="복사"
-            onClick={handleCopyCurrent}
+          <DropdownMenu
+            button={{
+              size: 'sm',
+              variant: 'secondary',
+              icon: <Copy size={13} />,
+              label: '복사',
+            }}
+            items={[
+              {
+                id: 'copy-below-current',
+                label: '현재 행 아래에 복사',
+                description: (() => {
+                  const idx =
+                    activeSection === 'type'
+                      ? state.types.findIndex((t) => t.id === selTypeId)
+                      : activeSection === 'category'
+                      ? state.items.findIndex((i) => i.id === selItemId)
+                      : state.algs.findIndex((a) => a.id === selAlgId);
+                  return idx >= 0
+                    ? `#${idx + 1} 행 바로 아래에 복사`
+                    : '선택된 행 아래에 복사';
+                })(),
+                onClick: () => handleCopyCurrent('below'),
+              },
+              {
+                id: 'copy-bottom-row',
+                label: '맨 아래 행에 복사',
+                description: `마지막(#${activeTotalCount + 1}) 행에 복사`,
+                onClick: () => handleCopyCurrent('bottom'),
+              },
+            ]}
           />
           <Button
             size="sm"
@@ -2011,6 +2217,17 @@ export function MasterCatalogTab({
             label="삭제"
             onClick={handleDeleteCurrent}
           />
+          {(() => {
+            const idx =
+              activeSection === 'type'
+                ? state.types.findIndex((t) => t.id === selTypeId)
+                : activeSection === 'category'
+                ? state.items.findIndex((i) => i.id === selItemId)
+                : state.algs.findIndex((a) => a.id === selAlgId);
+            return idx >= 0 ? (
+              <Badge variant="blue" label={`#${idx + 1} 선택됨`} />
+            ) : null;
+          })()}
           <DropdownMenu
             button={{
               size: 'sm',
@@ -2100,14 +2317,6 @@ export function MasterCatalogTab({
             <Text type="supporting" color="secondary">
               필터:
             </Text>
-            {activeSection === 'type' && typePinFilter !== 'ALL' && (
-              <Token
-                size="sm"
-                color="teal"
-                label={typePinFilter === 'DEFINED' ? '핀 정의됨' : '핀 미정'}
-                onRemove={() => setTypePinFilter('ALL')}
-              />
-            )}
             {activeSection === 'category' && catFilterType !== 'ALL' && (
               <Token
                 size="sm"
@@ -2286,48 +2495,9 @@ export function MasterCatalogTab({
                   </List>
                 </VStack>
 
-                <Divider />
+                {activeSection !== 'type' && <Divider />}
 
                 {/* 섹션별 연관 필터 */}
-                {activeSection === 'type' && (
-                  <VStack gap={1}>
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      핀 정의 상태
-                    </Text>
-                    <List density="compact">
-                      <ListItem
-                        label="전체 Type"
-                        endContent={
-                          <Badge variant="neutral" label={`${state.types.length}`} />
-                        }
-                        isSelected={typePinFilter === 'ALL'}
-                        onClick={() => setTypePinFilter('ALL')}
-                      />
-                      <ListItem
-                        label="핀 정의됨"
-                        startContent={<StatusDot label="핀 정의됨" variant="success" />}
-                        endContent={
-                          <Badge variant="green" label={`${typeDefinedPinCount}`} />
-                        }
-                        isSelected={typePinFilter === 'DEFINED'}
-                        onClick={() => setTypePinFilter('DEFINED')}
-                      />
-                      <ListItem
-                        label="핀 미정"
-                        startContent={<StatusDot label="핀 미정" variant="warning" />}
-                        endContent={
-                          <Badge
-                            variant="neutral"
-                            label={`${state.types.length - typeDefinedPinCount}`}
-                          />
-                        }
-                        isSelected={typePinFilter === 'UNDEF'}
-                        onClick={() => setTypePinFilter('UNDEF')}
-                      />
-                    </List>
-                  </VStack>
-                )}
-
                 {activeSection === 'category' && (
                   <>
                     <VStack gap={1}>
@@ -2356,7 +2526,6 @@ export function MasterCatalogTab({
                             <ListItem
                               key={t.id}
                               label={t.type}
-                              startContent={<StatusDot label={t.type} variant="accent" />}
                               endContent={
                                 <Badge
                                   variant={

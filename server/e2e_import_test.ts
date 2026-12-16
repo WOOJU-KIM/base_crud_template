@@ -184,15 +184,103 @@ async function run() {
   console.log('[PASS] 5. Master Catalog (Type / Category / Algorithm) import + multi-line Alt+Enter + error detection verified');
 
   // ------------------------------------------------------------------
+  // 5B. Excel-View Unified Format (DUT 핀 번호/스펙 값 통합 열 + Algorithm ; 복원 + '-' 플레이스홀더)
+  // ------------------------------------------------------------------
+  const excelViewDutTsv = [
+    '#\tmodule\tDUT 이름\tgroup\ttype\tsubtype\t핀 번호\t스펙 값\tcategory\t상태',
+    // Valid Key=Value pins & specs (P-type)
+    '1\tTEG_XL\tPFET_XL_01\tNOM\tFET\tDEFAULT\tDRAIN=1, GATE=2, SOURCE=3, BULK=4\tpolarity=P; vdd=1.35; width=2.0; length=0.1; num=1; vd_lin=0.05; i_target=1e-7; vd_sat=1.35\tIOFF,VT,IDSAT\tOK',
+    // Valid positional pins (1,2,3,4) + auto-fill missing specs
+    '2\tTEG_XL\tNFET_XL_02\tNOM\tFET\tIO\t5, 6, 7, 8\tpolarity=N; vdd=1.8\tIOFF,VT\tOK',
+    // Invalid row 1: missing GATE pin
+    '3\tTEG_XL\tBAD_XL_PIN\tNOM\tFET\tDEFAULT\tDRAIN=1, SOURCE=3, BULK=4\tpolarity=N; vdd=0.8\tIOFF\t오류',
+    // Invalid row 2: non-numeric vdd + bad polarity + unknown category
+    '4\tTEG_XL\tBAD_XL_SPEC\tNOM\tFET\tDEFAULT\t1, 2, 3, 4\tpolarity=Z; vdd=bad\tCAP\t오류',
+  ].join('\n');
+
+  const xlDutVal = validateDutImport(
+    baseState,
+    'FET',
+    parseDelimitedText(excelViewDutTsv),
+    'upsert',
+    { autoFillSpecDefaults: true }
+  );
+  assert(
+    xlDutVal.addCount === 2 && xlDutVal.errorCount === 2,
+    `Excel-view DUT validation mismatch: add=${xlDutVal.addCount}, err=${xlDutVal.errorCount}`
+  );
+  assert(
+    xlDutVal.rows[0].record.pins.join(',') === '1,2,3,4' &&
+      xlDutVal.rows[0].record.specValues.vdd === '1.35' &&
+      xlDutVal.rows[0].record.specValues.polarity === 'P',
+    'Excel-view Key=Value pins/specs parse failed'
+  );
+  assert(
+    xlDutVal.rows[1].record.pins.join(',') === '5,6,7,8' &&
+      xlDutVal.rows[1].record.specValues.width === '1.0',
+    'Excel-view positional pins + autoFillSpecDefaults failed'
+  );
+  assert(
+    xlDutVal.rows[2].errors.some((e) => e.includes('필수 핀 미입력 (GATE)')),
+    'Excel-view missing GATE pin not caught'
+  );
+  assert(
+    xlDutVal.rows[3].errors.some((e) => e.includes('polarity')) &&
+      xlDutVal.rows[3].errors.some((e) => e.includes('숫자 형식')) &&
+      xlDutVal.rows[3].errors.some((e) => e.includes('없는 category')),
+    'Excel-view bad polarity/numeric/category not caught'
+  );
+
+  // Excel-view Algorithm (; separated params + # + 사용 category 수 + '-' placeholder)
+  const xlAlgTsv = [
+    '#\talgorithm\tpin_keys\t파라미터\t출력 키\t사용 category 수',
+    '1\txl_view_sdk\tPIN01, PIN02\t[소자]; VDD:REAL; [테스트]; DELAY_S:REAL\tOUT_A\t0',
+  ].join('\n');
+  const xlAlgVal = validateMasterImport(
+    stateWithAlg,
+    'algorithm',
+    parseDelimitedText(xlAlgTsv),
+    'upsert'
+  );
+  assert(xlAlgVal.addCount === 1 && xlAlgVal.errorCount === 0, 'Excel-view Algorithm import failed');
+  assert(
+    xlAlgVal.rows[0].record.params === '[소자]\nVDD:REAL\n[테스트]\nDELAY_S:REAL',
+    `Excel-view Algorithm params semicolon restore failed: ${JSON.stringify(xlAlgVal.rows[0].record.params)}`
+  );
+
+  // Excel-view Type ('-' and '미정' placeholders cleaned)
+  const xlTypeTsv = [
+    '#\ttype\tsubtype\tpin_order\toptional_pins\tcategories\t스펙',
+    '1\tXL_TYPE\t-\tP1, P2\t-\tCUSTOM_CAT\tvdd',
+  ].join('\n');
+  const xlTypeVal = validateMasterImport(
+    stateWithAlg,
+    'type',
+    parseDelimitedText(xlTypeTsv),
+    'upsert'
+  );
+  assert(
+    xlTypeVal.addCount === 1 &&
+      xlTypeVal.rows[0].record.subtypes === '' &&
+      xlTypeVal.rows[0].record.optional_pins === '',
+    'Excel-view Type placeholder cleanup failed'
+  );
+  console.log('[PASS] 5B. Excel-View unified format (DUT + Algorithm ; restore + Type placeholders + error detection) verified');
+
+  const mergedWithXlDuts = mergeDutImport(mergedReplace.next, 'FET', xlDutVal, 'upsert', true);
+  const mergedWithXlAlgs = mergeMasterImport(mergedAlgs.next, xlAlgVal as never, 'upsert', true);
+  const mergedWithXlTypes = mergeMasterImport(mergedTypes.next, xlTypeVal as never, 'upsert', true);
+
+  // ------------------------------------------------------------------
   // 6. Live SQLite DB Sync & TP_PLAN_ITEM Materialization Round-Trip
   // ------------------------------------------------------------------
   const API = 'http://127.0.0.1:8090/api/testplan';
   const nextState: TpState = {
     ...baseState,
-    types: mergedTypes.next,
+    types: mergedWithXlTypes.next,
     items: mergedCats.next,
-    algs: mergedAlgs.next,
-    duts: mergedReplace.next,
+    algs: mergedWithXlAlgs.next,
+    duts: mergedWithXlDuts.next,
   };
 
   const syncRes = await fetch(`${API}/state/sync`, {
@@ -211,9 +299,17 @@ async function run() {
 
   const reloadedPfet = loaded.duts.find((d) => d.dut === 'PFET_E2E_NEW');
   const reloadedNfet = loaded.duts.find((d) => d.dut === 'NFET_01' && d.group === 'NOM');
+  const reloadedXlPfet = loaded.duts.find((d) => d.dut === 'PFET_XL_01');
+  const reloadedXlAlg = loaded.algs.find((a) => a.algorithm === 'xl_view_sdk');
   assert(reloadedPfet && reloadedPfet.specValues.vdd === '1.25', 'PFET_E2E_NEW not persisted in SQLite');
   assert(reloadedNfet && reloadedNfet.specValues.vdd === '1.25', 'NFET_01 upsert vdd=1.25 not persisted');
+  assert(reloadedXlPfet && reloadedXlPfet.specValues.vdd === '1.35', 'Excel-view PFET_XL_01 not persisted');
+  assert(
+    reloadedXlAlg && reloadedXlAlg.params.includes('[소자]\nVDD:REAL'),
+    'Excel-view xl_view_sdk algorithm not persisted with restored newlines'
+  );
   assert(loaded.types.some((t) => t.type === 'GAN_FET'), 'GAN_FET type not persisted');
+  assert(loaded.types.some((t) => t.type === 'XL_TYPE'), 'XL_TYPE type not persisted');
   assert(loaded.items.some((i) => i.item === 'CUSTOM_CAT'), 'CUSTOM_CAT category not persisted');
   assert(loaded.algs.some((a) => a.algorithm === 'custom_sdk'), 'custom_sdk algorithm not persisted');
 
@@ -235,17 +331,23 @@ async function run() {
     pfetRows.length === 5,
     `Expected 5 plan rows for PFET_E2E_NEW, got ${pfetRows.length}`
   );
+  const xlPfetRows = planJson.rows.filter((r) => r.DUT_NAME === 'PFET_XL_01');
+  assert(
+    xlPfetRows.length === 3 && xlPfetRows.every((r) => r.ERR_CNT === 0 && r.POLARITY === 'P'),
+    `Expected 3 clean P-type plan rows for PFET_XL_01, got ${xlPfetRows.length}`
+  );
   const ioffRow = pfetRows.find((r) => r.MEAS_CODE === 'IOFF');
   assert(ioffRow && ioffRow.ERR_CNT === 0, 'PFET_E2E_NEW IOFF row must have 0 errors');
   assert(ioffRow.POLARITY === 'P', 'PFET_E2E_NEW IOFF row polarity must be P');
   console.log(
-    '[PASS] 6. Live SQLite DB persistence & TP_PLAN_ITEM materialization verified (PFET_E2E_NEW -> 5 rows, 0 errors, total plan rows=' +
+    '[PASS] 6. Live SQLite DB persistence & TP_PLAN_ITEM materialization verified (PFET_E2E_NEW=5 rows, PFET_XL_01=3 rows, 0 errors, total=' +
       planJson.total +
       ')'
   );
 
   // Restore clean seed DB
   const resetRes = await fetch(`${API}/reset`, { method: 'POST' });
+  await resetRes.text();
   assert(resetRes.ok, 'DB reset failed');
   console.log('[PASS] 7. SQLite DB cleanly restored to initial seed state');
   console.log('\nALL SMART IMPORT & DB E2E TESTS PASSED!');

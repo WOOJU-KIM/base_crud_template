@@ -15,6 +15,7 @@ import {
   Compass,
   Database,
   FlaskConical,
+  Stamp,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -26,7 +27,8 @@ export type ActivePageTab =
   | 'wafer-l2-sim'
   | 'design-master'
   | 'testplan-master'
-  | 'testplan-dut-spec';
+  | 'testplan-dut-spec'
+  | 'testplan-approvals';
 
 export type NavMenuGroupId =
   | 'base-crud'
@@ -157,6 +159,14 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     shortLabel: '모듈·DUT·스펙',
     description: '좌측 필터 패널 · DUT 입력 · 플랜',
     icon: <FlaskConical size={15} />,
+  },
+  {
+    id: 'testplan-approvals',
+    group: 'testplan',
+    label: '결재함',
+    shortLabel: '결재함',
+    description: 'N단 결재 · 전·후 비교(Diff) · 승인/반려',
+    icon: <Stamp size={15} />,
   },
 ];
 
