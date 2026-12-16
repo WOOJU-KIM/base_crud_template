@@ -708,7 +708,8 @@ export function validateMasterImport(
   state: TpState,
   kind: 'type' | 'category' | 'algorithm',
   rawRows: string[][],
-  mode: ImportMode
+  mode: ImportMode,
+  options: { lockedKeys?: Set<string> } = {}
 ): ImportValidationResult<TpType | TpItem | TpAlg> {
   const columns = getImportColumns(state, { kind });
   if (rawRows.length === 0) {
@@ -740,6 +741,9 @@ export function validateMasterImport(
       if (!typeCode) errors.push('type 이름 미입력');
       else if (seen.has(typeCode)) errors.push(`파일 내 중복 type: ${typeCode}`);
       if (typeCode) seen.add(typeCode);
+      if (typeCode && options.lockedKeys?.has(typeCode)) {
+        errors.push(`결재중 잠금 (${typeCode}) — 업로드 불가`);
+      }
 
       const existing = existingMap.get(typeCode);
       let action: 'add' | 'update' | 'error' = 'add';
@@ -794,6 +798,9 @@ export function validateMasterImport(
       if (!catCode) errors.push('category 이름 미입력');
       else if (seen.has(catCode)) errors.push(`파일 내 중복 category: ${catCode}`);
       if (catCode) seen.add(catCode);
+      if (catCode && options.lockedKeys?.has(catCode)) {
+        errors.push(`결재중 잠금 (${catCode}) — 업로드 불가`);
+      }
 
       const alg = sdkPrefix(get('algorithm'));
       if (alg && !algSet.has(alg)) {
@@ -855,6 +862,9 @@ export function validateMasterImport(
       if (!algName) errors.push('algorithm 이름 미입력');
       else if (seen.has(algName)) errors.push(`파일 내 중복 algorithm: ${algName}`);
       if (algName) seen.add(algName);
+      if (algName && options.lockedKeys?.has(algName)) {
+        errors.push(`결재중 잠금 (${algName}) — 업로드 불가`);
+      }
 
       const existing = existingMap.get(algName);
       let action: 'add' | 'update' | 'error' = 'add';
@@ -918,11 +928,14 @@ export function mergeDutImport(
   typeName: string,
   result: ImportValidationResult<TpDut>,
   mode: ImportMode,
-  skipErrorRows: boolean
+  skipErrorRows: boolean,
+  lockedModules?: Set<string>
 ): { next: TpDut[]; added: number; updated: number; skipped: number } {
-  const usable = result.rows.filter((r) =>
-    skipErrorRows ? r.errors.length === 0 : true
-  );
+  const usable = result.rows.filter((r) => {
+    const mod = (r.record.module ?? '').trim();
+    if (mod && lockedModules?.has(mod)) return false;
+    return skipErrorRows ? r.errors.length === 0 : true;
+  });
   const skipped = result.rows.length - usable.length;
 
   if (mode === 'replace') {
@@ -931,9 +944,11 @@ export function mergeDutImport(
       const touchedModules = new Set(
         usable.map((r) => (r.record.module ?? '').trim()).filter(Boolean)
       );
-      const others = prev.filter(
-        (d) => !touchedModules.has((d.module ?? '').trim())
-      );
+      const others = prev.filter((d) => {
+        const mod = (d.module ?? '').trim();
+        if (lockedModules?.has(mod)) return true;
+        return !touchedModules.has(mod);
+      });
       return {
         next: [...others, ...usable.map((r) => r.record)],
         added: usable.length,
@@ -941,7 +956,11 @@ export function mergeDutImport(
         skipped,
       };
     }
-    const others = prev.filter((d) => d.type !== typeName);
+    const others = prev.filter((d) => {
+      const mod = (d.module ?? '').trim();
+      if (lockedModules?.has(mod)) return true;
+      return d.type !== typeName;
+    });
     return {
       next: [...others, ...usable.map((r) => r.record)],
       added: usable.length,
@@ -975,16 +994,24 @@ export function mergeMasterImport<T extends { id: string }>(
   prev: T[],
   result: ImportValidationResult<T>,
   mode: ImportMode,
-  skipErrorRows: boolean
+  skipErrorRows: boolean,
+  lockedKeys?: Set<string>,
+  keyOf?: (item: T) => string
 ): { next: T[]; added: number; updated: number; skipped: number } {
-  const usable = result.rows.filter((r) =>
-    skipErrorRows ? r.errors.length === 0 : true
-  );
+  const usable = result.rows.filter((r) => {
+    const k = keyOf ? keyOf(r.record).trim() : r.key.trim();
+    if (k && lockedKeys?.has(k)) return false;
+    return skipErrorRows ? r.errors.length === 0 : true;
+  });
   const skipped = result.rows.length - usable.length;
 
   if (mode === 'replace') {
+    const lockedPreserved =
+      lockedKeys && keyOf
+        ? prev.filter((item) => lockedKeys.has(keyOf(item).trim()))
+        : [];
     return {
-      next: usable.map((r) => r.record),
+      next: [...lockedPreserved, ...usable.map((r) => r.record)],
       added: usable.length,
       updated: 0,
       skipped,

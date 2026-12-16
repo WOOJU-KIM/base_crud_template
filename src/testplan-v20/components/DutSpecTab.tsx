@@ -181,11 +181,18 @@ export function DutSpecTab({
     skipErrorRows: boolean
   ) => {
     setUndoDutsSnapshot(state.duts);
-    const merged = mergeDutImport(state.duts, filterType, result, mode, skipErrorRows);
+    const merged = mergeDutImport(
+      state.duts,
+      filterType,
+      result,
+      mode,
+      skipErrorRows,
+      lockedModules
+    );
     onUpdateDuts(() => merged.next);
     toast({
       body: `[${filterType === 'ALL' ? '전체 모듈' : filterType}] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
-        merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+        merged.skipped > 0 ? `, 오류·잠금 제외 ${merged.skipped}건` : ''
       }`,
     });
   };
@@ -524,9 +531,10 @@ export function DutSpecTab({
       field: 'dut' | 'group'
     ) => {
       if (isExcelD) return <Text type="code">{item[field]}</Text>;
+      const isModLocked = lockMap.has(lockMapKey('module', (item.module ?? '').trim()));
       if (isClickEdit) {
         const ck = `${item.id}::${field}`;
-        if (activeCell === ck) {
+        if (activeCell === ck && !isModLocked) {
           return (
             <TextInput
               label={field}
@@ -547,6 +555,7 @@ export function DutSpecTab({
             width="100%"
             label={item[field] || '(비어있음)'}
             onClick={() => {
+              if (checkModuleLock(item.module, '수정')) return;
               setSelectedDutId(item.id);
               setActiveCell(ck);
             }}
@@ -558,6 +567,7 @@ export function DutSpecTab({
           label={field}
           isLabelHidden
           size="sm"
+          isDisabled={isModLocked}
           value={item[field]}
           onChange={(v) => patchDut(item.id, { [field]: v })}
         />
@@ -668,6 +678,7 @@ export function DutSpecTab({
                 variant="ghost"
                 label={item.module || '모듈 선택'}
                 onClick={() => {
+                  if (checkModuleLock(item.module, '수정')) return;
                   setSelectedDutId(item.id);
                   setActiveCell(ck);
                 }}
@@ -679,6 +690,7 @@ export function DutSpecTab({
               label="module"
               isLabelHidden
               size="sm"
+              isDisabled={lockMap.has(lockMapKey('module', (item.module ?? '').trim()))}
               value={item.module}
               options={moduleOptions}
               onChange={(newMod) => patchDut(item.id, { module: newMod })}
@@ -733,6 +745,7 @@ export function DutSpecTab({
                 width="100%"
                 label={item.type}
                 onClick={() => {
+                  if (checkModuleLock(item.module, '수정')) return;
                   setSelectedDutId(item.id);
                   setActiveCell(ck);
                 }}
@@ -744,6 +757,7 @@ export function DutSpecTab({
               label="type"
               isLabelHidden
               size="sm"
+              isDisabled={lockMap.has(lockMapKey('module', (item.module ?? '').trim()))}
               value={item.type}
               options={typeOptions}
               onChange={(newType) => {
@@ -789,6 +803,7 @@ export function DutSpecTab({
                 width="100%"
                 label={item.subtype || 'DEFAULT'}
                 onClick={() => {
+                  if (checkModuleLock(item.module, '수정')) return;
                   setSelectedDutId(item.id);
                   setActiveCell(ck);
                 }}
@@ -800,6 +815,7 @@ export function DutSpecTab({
               label="subtype"
               isLabelHidden
               size="sm"
+              isDisabled={lockMap.has(lockMapKey('module', (item.module ?? '').trim()))}
               value={item.subtype || 'DEFAULT'}
               options={subs.map((s) => ({ value: s, label: s }))}
               onChange={(v) => patchDut(item.id, { subtype: v })}
@@ -822,6 +838,17 @@ export function DutSpecTab({
           if (isExcelD) return <Text type="code">{summary}</Text>;
 
           if (isClickEdit) {
+            if (lockMap.has(lockMapKey('module', (item.module ?? '').trim()))) {
+              return (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  width="100%"
+                  label={summary}
+                  onClick={() => checkModuleLock(item.module, '수정')}
+                />
+              );
+            }
             const pinLabels = slots.map((slotName, idx) =>
               idx < requiredCount ? `${slotName} *` : slotName
             );
@@ -922,6 +949,17 @@ export function DutSpecTab({
           if (isExcelD) return <Text type="code">{summary}</Text>;
 
           if (isClickEdit) {
+            if (lockMap.has(lockMapKey('module', (item.module ?? '').trim()))) {
+              return (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  width="100%"
+                  label={summary}
+                  onClick={() => checkModuleLock(item.module, '수정')}
+                />
+              );
+            }
             const specLabels = fields.map((f) =>
               f.name === 'polarity' && polOpts.length > 0
                 ? 'polarity *'
@@ -1063,6 +1101,17 @@ export function DutSpecTab({
           if (isExcelD) return <Text type="code">{item.items || '-'}</Text>;
 
           if (isClickEdit) {
+            if (lockMap.has(lockMapKey('module', (item.module ?? '').trim()))) {
+              return (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  width="100%"
+                  label={item.items || '-'}
+                  onClick={() => checkModuleLock(item.module, '수정')}
+                />
+              );
+            }
             return (
               <Popover
                 width={260}
@@ -1842,6 +1891,9 @@ export function DutSpecTab({
                         state,
                         selectedDut.type
                       );
+                      const isSelLocked = lockMap.has(
+                        lockMapKey('module', (selectedDut.module ?? '').trim())
+                      );
                       return slots.length === 0 ? (
                         <Text type="supporting" color="secondary">
                           핀 슬롯 없음
@@ -1855,6 +1907,7 @@ export function DutSpecTab({
                                 idx < requiredCount ? `${slotName} *` : slotName
                               }
                               size="sm"
+                              isDisabled={isSelLocked}
                               value={selectedDut.pins[idx] ?? ''}
                               onChange={(v) => {
                                 const nextPins = [...selectedDut.pins];
@@ -1881,6 +1934,9 @@ export function DutSpecTab({
                         variant="secondary"
                         icon={<Sparkles size={12} />}
                         label="기본값 채우기"
+                        isDisabled={lockMap.has(
+                          lockMapKey('module', (selectedDut.module ?? '').trim())
+                        )}
                         onClick={() => {
                           const filled = fillMissingSpecDefaults(
                             state,
@@ -1893,6 +1949,9 @@ export function DutSpecTab({
                     {(() => {
                       const fields = getSpecFieldsForDut(state, selectedDut);
                       const polOpts = getPolarityOptions(state, selectedDut.type);
+                      const isSelLocked = lockMap.has(
+                        lockMapKey('module', (selectedDut.module ?? '').trim())
+                      );
                       return (
                         <Grid columns={2} gap={1.5}>
                           {fields.map((f) =>
@@ -1901,6 +1960,7 @@ export function DutSpecTab({
                                 key={f.name}
                                 label="polarity *"
                                 size="sm"
+                                isDisabled={isSelLocked}
                                 value={
                                   selectedDut.specValues.polarity || polOpts[0]
                                 }
@@ -1924,6 +1984,7 @@ export function DutSpecTab({
                                   f.req ? ' *' : ''
                                 }`}
                                 size="sm"
+                                isDisabled={isSelLocked}
                                 value={selectedDut.specValues[f.name] ?? ''}
                                 onChange={(v) =>
                                   patchDut(selectedDut.id, {

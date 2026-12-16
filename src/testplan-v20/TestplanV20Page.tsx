@@ -78,18 +78,20 @@ export function TestplanV20Page({
   const [activeLocks, setActiveLocks] = useState<ApprovalLock[]>([]);
   const [focusRequestId, setFocusRequestId] = useState<number>(0);
 
-  const refreshApprovalsAndLocks = () => {
-    fetch('/api/testplan/approvals')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (Array.isArray(d?.requests)) {
-          setApprovalRequests(d.requests as ApprovalRequest[]);
-        }
-        if (Array.isArray(d?.locks)) {
-          setActiveLocks(d.locks as ApprovalLock[]);
-        }
-      })
-      .catch(() => {});
+  const refreshApprovalsAndLocks = async (): Promise<void> => {
+    try {
+      const r = await fetch('/api/testplan/approvals');
+      if (!r.ok) return;
+      const d = await r.json();
+      if (Array.isArray(d?.requests)) {
+        setApprovalRequests(d.requests as ApprovalRequest[]);
+      }
+      if (Array.isArray(d?.locks)) {
+        setActiveLocks(d.locks as ApprovalLock[]);
+      }
+    } catch {
+      // ignore offline
+    }
   };
 
   const reloadPublishedState = (syncWorking = true) => {
@@ -199,7 +201,7 @@ export function TestplanV20Page({
 
   const handleOpenApprovalSubmit = async () => {
     if (dbStatus !== 'offline') {
-      refreshApprovalsAndLocks();
+      await refreshApprovalsAndLocks();
     }
     setApprovalDialogOpen(true);
   };

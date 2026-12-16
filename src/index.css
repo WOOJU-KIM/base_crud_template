@@ -2061,7 +2061,7 @@ th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
   min-width: 0;
 }
 
-.astryx-table-scroll-wrapper td:not(:first-child) button {
+.astryx-table-scroll-wrapper td:not(:first-child) button:not([aria-label="결재중"]):not([aria-label="삭제예정"]) {
   width: 100%;
   max-width: 100%;
   overflow: hidden;
@@ -2071,8 +2071,8 @@ th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
     box-shadow 0.14s ease;
 }
 
-.astryx-table-scroll-wrapper td:not(:first-child) button:hover,
-.astryx-table-scroll-wrapper td:not(:first-child) button:focus-visible {
+.astryx-table-scroll-wrapper td:not(:first-child) button:not([aria-label="결재중"]):not([aria-label="삭제예정"]):hover,
+.astryx-table-scroll-wrapper td:not(:first-child) button:not([aria-label="결재중"]):not([aria-label="삭제예정"]):focus-visible {
   background-color: color-mix(
     in srgb,
     var(--color-data-categorical-blue) 7%,
@@ -2084,13 +2084,13 @@ th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
 }
 
 /* Astryx Button 구조: <button> > <span (contentWrapper flex)> > <span (label)> */
-.astryx-table-scroll-wrapper td:not(:first-child) button > span {
+.astryx-table-scroll-wrapper td:not(:first-child) button:not([aria-label="결재중"]):not([aria-label="삭제예정"]) > span {
   justify-content: flex-start;
   align-items: center;
   overflow: visible;
 }
 
-.astryx-table-scroll-wrapper td:not(:first-child) button > span > span {
+.astryx-table-scroll-wrapper td:not(:first-child) button:not([aria-label="결재중"]):not([aria-label="삭제예정"]) > span > span {
   line-height: 1.45;
   text-align: left;
 }

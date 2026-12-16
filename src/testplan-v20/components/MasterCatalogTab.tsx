@@ -146,6 +146,7 @@ interface ListEditPopoverProps {
   emptyText?: string;
   placeholder?: string;
   onChange: (nextJoined: string) => void;
+  onBlocked?: () => void;
 }
 
 /**
@@ -158,6 +159,7 @@ function ListEditPopover({
   emptyText = '-',
   placeholder = '항목 입력',
   onChange,
+  onBlocked,
 }: ListEditPopoverProps) {
   const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<string[]>(() => splitTokens(value));
@@ -194,7 +196,13 @@ function ListEditPopover({
         variant="ghost"
         width="100%"
         label={normalizedDisplay || emptyText}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (onBlocked) {
+            onBlocked();
+            return;
+          }
+          setOpen(true);
+        }}
       />
     );
   }
@@ -291,6 +299,7 @@ interface AlgParamsEditPopoverProps {
   title: string;
   value: string;
   onChange: (nextSerialized: string) => void;
+  onBlocked?: () => void;
 }
 
 /**
@@ -300,6 +309,7 @@ function AlgParamsEditPopover({
   title,
   value,
   onChange,
+  onBlocked,
 }: AlgParamsEditPopoverProps) {
   const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<AlgParamEntry[]>(() =>
@@ -426,7 +436,13 @@ function AlgParamsEditPopover({
         variant="ghost"
         width="100%"
         label={triggerLabel}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (onBlocked) {
+            onBlocked();
+            return;
+          }
+          setOpen(true);
+        }}
       />
     );
   }
@@ -478,6 +494,7 @@ interface CategoryPinMapPopoverProps {
   algPinKeys: string[];
   hasAlg: boolean;
   onChange: (nextPinMap: string) => void;
+  onBlocked?: () => void;
 }
 
 function CategoryPinMapPopover({
@@ -486,6 +503,7 @@ function CategoryPinMapPopover({
   algPinKeys,
   hasAlg,
   onChange,
+  onBlocked,
 }: CategoryPinMapPopoverProps) {
   const [open, setOpen] = useState(false);
   const entries = useMemo(() => kvLines(pinMap), [pinMap]);
@@ -516,7 +534,13 @@ function CategoryPinMapPopover({
         variant="ghost"
         width="100%"
         label={triggerLabel}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (onBlocked) {
+            onBlocked();
+            return;
+          }
+          setOpen(true);
+        }}
       />
     );
   }
@@ -618,6 +642,7 @@ interface CategoryParamsPopoverProps {
   hasAlg: boolean;
   onChangeParams: (nextParams: string) => void;
   onChangeSigned: (nextSigned: string[]) => void;
+  onBlocked?: () => void;
 }
 
 function CategoryParamsPopover({
@@ -629,6 +654,7 @@ function CategoryParamsPopover({
   hasAlg,
   onChangeParams,
   onChangeSigned,
+  onBlocked,
 }: CategoryParamsPopoverProps) {
   const [open, setOpen] = useState(false);
   const domainLabel = domain === 'device' ? '소자 파라미터' : '테스트 파라미터';
@@ -700,7 +726,13 @@ function CategoryParamsPopover({
         variant="ghost"
         width="100%"
         label={triggerLabel}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (onBlocked) {
+            onBlocked();
+            return;
+          }
+          setOpen(true);
+        }}
       />
     );
   }
@@ -787,6 +819,7 @@ interface CategoryOutputMapPopoverProps {
   algOutKeys: string[];
   hasAlg: boolean;
   onChange: (nextOutputMap: string) => void;
+  onBlocked?: () => void;
 }
 
 function CategoryOutputMapPopover({
@@ -795,6 +828,7 @@ function CategoryOutputMapPopover({
   algOutKeys,
   hasAlg,
   onChange,
+  onBlocked,
 }: CategoryOutputMapPopoverProps) {
   const [open, setOpen] = useState(false);
   const grouped = useMemo(() => {
@@ -849,7 +883,13 @@ function CategoryOutputMapPopover({
         variant="ghost"
         width="100%"
         label={triggerLabel}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (onBlocked) {
+            onBlocked();
+            return;
+          }
+          setOpen(true);
+        }}
       />
     );
   }
@@ -927,8 +967,17 @@ export function MasterCatalogTab({
 }: MasterCatalogTabProps) {
   const toast = useToast();
   const lockMap = useMemo(() => buildLockMap(locks ?? []), [locks]);
-
   const [activeSection, setActiveSection] = useState<MasterSectionId>('type');
+  const activeLockedKeys = useMemo(
+    () =>
+      new Set(
+        (locks ?? [])
+          .filter((lk) => lk.entity_type === activeSection)
+          .map((lk) => lk.entity_key.trim())
+          .filter(Boolean)
+      ),
+    [activeSection, locks]
+  );
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -975,12 +1024,14 @@ export function MasterCatalogTab({
         state.types,
         result as ImportValidationResult<TpType>,
         mode,
-        skipErrorRows
+        skipErrorRows,
+        activeLockedKeys,
+        (t) => t.type
       );
       onUpdateTypes(() => merged.next);
       toast({
         body: `[Type] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
-          merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+          merged.skipped > 0 ? `, 오류·잠금 제외 ${merged.skipped}건` : ''
         }`,
       });
     } else if (activeSection === 'category') {
@@ -989,12 +1040,14 @@ export function MasterCatalogTab({
         state.items,
         result as ImportValidationResult<TpItem>,
         mode,
-        skipErrorRows
+        skipErrorRows,
+        activeLockedKeys,
+        (it) => it.item
       );
       onUpdateItems(() => merged.next);
       toast({
         body: `[Category] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
-          merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+          merged.skipped > 0 ? `, 오류·잠금 제외 ${merged.skipped}건` : ''
         }`,
       });
     } else {
@@ -1003,12 +1056,14 @@ export function MasterCatalogTab({
         state.algs,
         result as ImportValidationResult<TpAlg>,
         mode,
-        skipErrorRows
+        skipErrorRows,
+        activeLockedKeys,
+        (a) => a.algorithm
       );
       onUpdateAlgs(() => merged.next);
       toast({
         body: `[Algorithm] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
-          merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+          merged.skipped > 0 ? `, 오류·잠금 제외 ${merged.skipped}건` : ''
         }`,
       });
     }
@@ -1367,12 +1422,28 @@ export function MasterCatalogTab({
   }, [algUsageMap, algUsedFilter, searchQuery, state.algs]);
 
   const typeColumns: TableColumn<TypeRow>[] = useMemo(() => {
+    const getTypeBlocked = (typeKey: string) => {
+      const lk = lockMap.get(lockMapKey('type', typeKey));
+      if (!lk) return undefined;
+      return () => {
+        toast({
+          body: `'${typeKey}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
+        });
+      };
+    };
     const patchType = (id: string, patch: Partial<TpType>) => {
       const cur = state.types.find((x) => x.id === id);
       if (cur) {
         const lk = lockMap.get(lockMapKey('type', cur.type));
         if (lk) {
           toast({ body: `'${cur.type}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+          return;
+        }
+      }
+      if (patch.type && patch.type.trim()) {
+        const targetLk = lockMap.get(lockMapKey('type', patch.type.trim()));
+        if (targetLk) {
+          toast({ body: `'${patch.type.trim()}'은(는) 결재중(#${targetLk.request_id} · ${targetLk.locked_by})이어서 사용할 수 없습니다.` });
           return;
         }
       }
@@ -1482,6 +1553,11 @@ export function MasterCatalogTab({
                 variant="ghost"
                 label={item.type || '(비어있음)'}
                 onClick={() => {
+                  const blocked = getTypeBlocked(item.type);
+                  if (blocked) {
+                    blocked();
+                    return;
+                  }
                   setSelTypeId(item.id);
                   setActiveTypeCell(ck);
                 }}
@@ -1493,6 +1569,7 @@ export function MasterCatalogTab({
               label="type"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(getTypeBlocked(item.type))}
               value={item.type}
               onChange={(v) => patchType(item.id, { type: v })}
             />
@@ -1505,9 +1582,10 @@ export function MasterCatalogTab({
         width: isClickEditT ? proportional(0.9, { minWidth: 68 }) : pixel(130),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{item.subtypes || '-'}</Text>;
+          const blocked = getTypeBlocked(item.type);
           if (isClickEditT) {
             const ck = `${item.id}::subtypes`;
-            if (activeTypeCell === ck) {
+            if (activeTypeCell === ck && !blocked) {
               return (
                 <TextInput
                   label="subtype"
@@ -1528,6 +1606,10 @@ export function MasterCatalogTab({
                 variant="ghost"
                 label={item.subtypes || '-'}
                 onClick={() => {
+                  if (blocked) {
+                    blocked();
+                    return;
+                  }
                   setSelTypeId(item.id);
                   setActiveTypeCell(ck);
                 }}
@@ -1539,6 +1621,7 @@ export function MasterCatalogTab({
               label="subtype"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.subtypes}
               onChange={(v) => patchType(item.id, { subtypes: v })}
             />
@@ -1551,6 +1634,7 @@ export function MasterCatalogTab({
         width: isClickEditT ? proportional(1.6, { minWidth: 104 }) : pixel(240),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.pin_order).join(', ') || '미정'}</Text>;
+          const blocked = getTypeBlocked(item.type);
           if (isClickEditT) {
             return (
               <ListEditPopover
@@ -1558,6 +1642,7 @@ export function MasterCatalogTab({
                 value={item.pin_order}
                 emptyText="미정"
                 placeholder="예: DRAIN, GATE"
+                onBlocked={blocked}
                 onChange={(v) => patchType(item.id, { pin_order: v })}
               />
             );
@@ -1567,6 +1652,7 @@ export function MasterCatalogTab({
               label="pin_order"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.pin_order}
               onChange={(v) => patchType(item.id, { pin_order: v })}
             />
@@ -1579,12 +1665,14 @@ export function MasterCatalogTab({
         width: isClickEditT ? proportional(1, { minWidth: 78 }) : pixel(140),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.optional_pins).join(', ') || '-'}</Text>;
+          const blocked = getTypeBlocked(item.type);
           if (isClickEditT) {
             return (
               <ListEditPopover
                 title={`${item.type} · optional_pins`}
                 value={item.optional_pins}
                 placeholder="예: GUARD"
+                onBlocked={blocked}
                 onChange={(v) => patchType(item.id, { optional_pins: v })}
               />
             );
@@ -1594,6 +1682,7 @@ export function MasterCatalogTab({
               label="optional_pins"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.optional_pins}
               onChange={(v) => patchType(item.id, { optional_pins: v })}
             />
@@ -1606,12 +1695,14 @@ export function MasterCatalogTab({
         width: isClickEditT ? proportional(1.6, { minWidth: 104 }) : pixel(240),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.categories).join(', ') || '-'}</Text>;
+          const blocked = getTypeBlocked(item.type);
           if (isClickEditT) {
             return (
               <ListEditPopover
                 title={`${item.type} · categories`}
                 value={item.categories}
                 placeholder="예: IOFF, VT"
+                onBlocked={blocked}
                 onChange={(v) => patchType(item.id, { categories: v })}
               />
             );
@@ -1621,6 +1712,7 @@ export function MasterCatalogTab({
               label="categories"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.categories}
               onChange={(v) => patchType(item.id, { categories: v })}
             />
@@ -1633,12 +1725,14 @@ export function MasterCatalogTab({
         width: isClickEditT ? proportional(2, { minWidth: 120 }) : pixel(320),
         renderCell: (item) => {
           if (isExcelT) return <Text type="code">{splitList(item.specs).join(', ') || '-'}</Text>;
+          const blocked = getTypeBlocked(item.type);
           if (isClickEditT) {
             return (
               <ListEditPopover
                 title={`${item.type} · 스펙`}
                 value={item.specs}
                 placeholder="예: vdd, width"
+                onBlocked={blocked}
                 onChange={(v) => patchType(item.id, { specs: v })}
               />
             );
@@ -1648,6 +1742,7 @@ export function MasterCatalogTab({
               label="스펙"
               isLabelHidden
               rows={2}
+              isDisabled={Boolean(blocked)}
               value={item.specs}
               onChange={(v) => patchType(item.id, { specs: v })}
             />
@@ -1667,12 +1762,28 @@ export function MasterCatalogTab({
   }, [state.algs]);
 
   const itemColumns: TableColumn<ItemRow>[] = useMemo(() => {
+    const getItemBlocked = (itemKey: string) => {
+      const lk = lockMap.get(lockMapKey('category', itemKey));
+      if (!lk) return undefined;
+      return () => {
+        toast({
+          body: `'${itemKey}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
+        });
+      };
+    };
     const patchItem = (id: string, patch: Partial<TpItem>) => {
       const cur = state.items.find((x) => x.id === id);
       if (cur) {
         const lk = lockMap.get(lockMapKey('category', cur.item));
         if (lk) {
           toast({ body: `'${cur.item}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+          return;
+        }
+      }
+      if (patch.item && patch.item.trim()) {
+        const targetLk = lockMap.get(lockMapKey('category', patch.item.trim()));
+        if (targetLk) {
+          toast({ body: `'${patch.item.trim()}'은(는) 결재중(#${targetLk.request_id} · ${targetLk.locked_by})이어서 사용할 수 없습니다.` });
           return;
         }
       }
@@ -1760,9 +1871,10 @@ export function MasterCatalogTab({
         width: isClickEditI ? proportional(1.1, { minWidth: 82 }) : pixel(136),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{item.item}</Text>;
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             const ck = `${item.id}::item`;
-            if (activeItemCell === ck) {
+            if (activeItemCell === ck && !blocked) {
               return (
                 <TextInput
                   label="category"
@@ -1782,6 +1894,10 @@ export function MasterCatalogTab({
                 variant="ghost"
                 label={item.item || '(비어있음)'}
                 onClick={() => {
+                  if (blocked) {
+                    blocked();
+                    return;
+                  }
                   setSelItemId(item.id);
                   setActiveItemCell(ck);
                 }}
@@ -1793,6 +1909,7 @@ export function MasterCatalogTab({
               label="category"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.item}
               onChange={(v) => patchItem(item.id, { item: v })}
             />
@@ -1805,6 +1922,7 @@ export function MasterCatalogTab({
         width: isClickEditI ? proportional(0.85, { minWidth: 64 }) : pixel(150),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{splitList(item.use_pins).join(', ') || '전체'}</Text>;
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <ListEditPopover
@@ -1812,6 +1930,7 @@ export function MasterCatalogTab({
                 value={item.use_pins}
                 emptyText="전체"
                 placeholder="예: RAMP, BASE"
+                onBlocked={blocked}
                 onChange={(v) => patchItem(item.id, { use_pins: v })}
               />
             );
@@ -1822,6 +1941,7 @@ export function MasterCatalogTab({
               isLabelHidden
               size="sm"
               placeholder="전체"
+              isDisabled={Boolean(blocked)}
               value={item.use_pins}
               onChange={(v) => patchItem(item.id, { use_pins: v })}
             />
@@ -1834,12 +1954,14 @@ export function MasterCatalogTab({
         width: isClickEditI ? proportional(1.4, { minWidth: 96 }) : pixel(210),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{splitList(item.required_specs).join(', ') || '-'}</Text>;
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <ListEditPopover
                 title={`${item.item} · required_specs`}
                 value={item.required_specs}
                 placeholder="예: polarity, vdd"
+                onBlocked={blocked}
                 onChange={(v) => patchItem(item.id, { required_specs: v })}
               />
             );
@@ -1849,6 +1971,7 @@ export function MasterCatalogTab({
               label="required_specs"
               isLabelHidden
               rows={2}
+              isDisabled={Boolean(blocked)}
               value={item.required_specs}
               onChange={(v) => patchItem(item.id, { required_specs: v })}
             />
@@ -1861,12 +1984,14 @@ export function MasterCatalogTab({
         width: isClickEditI ? proportional(1.1, { minWidth: 82 }) : pixel(210),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{splitList(item.optional_specs).join(', ') || '-'}</Text>;
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <ListEditPopover
                 title={`${item.item} · optional_specs`}
                 value={item.optional_specs}
                 placeholder="예: i_force"
+                onBlocked={blocked}
                 onChange={(v) => patchItem(item.id, { optional_specs: v })}
               />
             );
@@ -1876,6 +2001,7 @@ export function MasterCatalogTab({
               label="optional_specs"
               isLabelHidden
               rows={2}
+              isDisabled={Boolean(blocked)}
               value={item.optional_specs}
               onChange={(v) => patchItem(item.id, { optional_specs: v })}
             />
@@ -1888,9 +2014,10 @@ export function MasterCatalogTab({
         width: isClickEditI ? proportional(1.6, { minWidth: 112 }) : pixel(230),
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{item.algorithm || '-'}</Text>;
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             const ck = `${item.id}::algorithm`;
-            if (activeItemCell === ck) {
+            if (activeItemCell === ck && !blocked) {
               return (
                 <Selector
                   label="algorithm"
@@ -1912,6 +2039,10 @@ export function MasterCatalogTab({
                 variant="ghost"
                 label={item.algorithm || '(선택)'}
                 onClick={() => {
+                  if (blocked) {
+                    blocked();
+                    return;
+                  }
                   setSelItemId(item.id);
                   setActiveItemCell(ck);
                 }}
@@ -1923,6 +2054,7 @@ export function MasterCatalogTab({
               label="algorithm"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.algorithm}
               options={algOptions}
               onChange={(v) => patchItem(item.id, { algorithm: v })}
@@ -1938,6 +2070,7 @@ export function MasterCatalogTab({
         renderCell: (item) => {
           if (isExcelI) return <Text type="code">{item.pin_map.replace(/\n/g, ', ') || '-'}</Text>;
           const alg = algByKey.get(item.algorithm.trim());
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <CategoryPinMapPopover
@@ -1945,6 +2078,7 @@ export function MasterCatalogTab({
                 pinMap={item.pin_map}
                 algPinKeys={splitTokens(alg?.pins ?? '')}
                 hasAlg={Boolean(alg)}
+                onBlocked={blocked}
                 onChange={(v) => patchItem(item.id, { pin_map: v })}
               />
             );
@@ -1954,6 +2088,7 @@ export function MasterCatalogTab({
               label="핀 맵핑"
               isLabelHidden
               rows={3}
+              isDisabled={Boolean(blocked)}
               value={item.pin_map}
               onChange={(v) => patchItem(item.id, { pin_map: v })}
             />
@@ -1977,6 +2112,7 @@ export function MasterCatalogTab({
               .join('; ');
             return <Text type="code">{txt || '-'}</Text>;
           }
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <CategoryParamsPopover
@@ -1986,6 +2122,7 @@ export function MasterCatalogTab({
                 signedParams={item.signedParams ?? []}
                 algParams={algPars}
                 hasAlg={Boolean(alg)}
+                onBlocked={blocked}
                 onChangeParams={(v) => patchItem(item.id, { params: v })}
                 onChangeSigned={(sg) => patchItem(item.id, { signedParams: sg })}
               />
@@ -1996,6 +2133,7 @@ export function MasterCatalogTab({
               label="소자 파라미터"
               isLabelHidden
               rows={3}
+              isDisabled={Boolean(blocked)}
               value={item.params}
               onChange={(v) => patchItem(item.id, { params: v })}
             />
@@ -2019,6 +2157,7 @@ export function MasterCatalogTab({
               .join('; ');
             return <Text type="code">{txt || '-'}</Text>;
           }
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <CategoryParamsPopover
@@ -2028,6 +2167,7 @@ export function MasterCatalogTab({
                 signedParams={item.signedParams ?? []}
                 algParams={algPars}
                 hasAlg={Boolean(alg)}
+                onBlocked={blocked}
                 onChangeParams={(v) => patchItem(item.id, { params: v })}
                 onChangeSigned={(sg) => patchItem(item.id, { signedParams: sg })}
               />
@@ -2053,6 +2193,7 @@ export function MasterCatalogTab({
             );
           }
           const alg = algByKey.get(item.algorithm.trim());
+          const blocked = getItemBlocked(item.item);
           if (isClickEditI) {
             return (
               <CategoryOutputMapPopover
@@ -2060,6 +2201,7 @@ export function MasterCatalogTab({
                 outputMap={item.output_map}
                 algOutKeys={splitTokens(alg?.outputs ?? '')}
                 hasAlg={Boolean(alg)}
+                onBlocked={blocked}
                 onChange={(v) => patchItem(item.id, { output_map: v })}
               />
             );
@@ -2069,6 +2211,7 @@ export function MasterCatalogTab({
               label="output 맵핑"
               isLabelHidden
               rows={3}
+              isDisabled={Boolean(blocked)}
               value={item.output_map}
               onChange={(v) => patchItem(item.id, { output_map: v })}
             />
@@ -2079,12 +2222,28 @@ export function MasterCatalogTab({
   }, [activeItemCell, algByKey, algOptions, isClickEditI, isExcelI, itemRows, lockMap, onUpdateItems, selItemId, selItemIds]);
 
   const algColumns: TableColumn<AlgRow>[] = useMemo(() => {
+    const getAlgBlocked = (algKey: string) => {
+      const lk = lockMap.get(lockMapKey('algorithm', algKey));
+      if (!lk) return undefined;
+      return () => {
+        toast({
+          body: `'${algKey}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
+        });
+      };
+    };
     const patchAlg = (id: string, patch: Partial<TpAlg>) => {
       const cur = state.algs.find((x) => x.id === id);
       if (cur) {
         const lk = lockMap.get(lockMapKey('algorithm', cur.algorithm));
         if (lk) {
           toast({ body: `'${cur.algorithm}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.` });
+          return;
+        }
+      }
+      if (patch.algorithm && patch.algorithm.trim()) {
+        const targetLk = lockMap.get(lockMapKey('algorithm', patch.algorithm.trim()));
+        if (targetLk) {
+          toast({ body: `'${patch.algorithm.trim()}'은(는) 결재중(#${targetLk.request_id} · ${targetLk.locked_by})이어서 사용할 수 없습니다.` });
           return;
         }
       }
@@ -2172,9 +2331,10 @@ export function MasterCatalogTab({
         width: isClickEditA ? proportional(1.8, { minWidth: 130 }) : pixel(250),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{item.algorithm}</Text>;
+          const blocked = getAlgBlocked(item.algorithm);
           if (isClickEditA) {
             const ck = `${item.id}::algorithm`;
-            if (activeAlgCell === ck) {
+            if (activeAlgCell === ck && !blocked) {
               return (
                 <TextInput
                   label="algorithm"
@@ -2194,6 +2354,10 @@ export function MasterCatalogTab({
                 variant="ghost"
                 label={item.algorithm || '(비어있음)'}
                 onClick={() => {
+                  if (blocked) {
+                    blocked();
+                    return;
+                  }
                   setSelAlgId(item.id);
                   setActiveAlgCell(ck);
                 }}
@@ -2205,6 +2369,7 @@ export function MasterCatalogTab({
               label="algorithm"
               isLabelHidden
               size="sm"
+              isDisabled={Boolean(blocked)}
               value={item.algorithm}
               onChange={(v) => patchAlg(item.id, { algorithm: v })}
             />
@@ -2217,12 +2382,14 @@ export function MasterCatalogTab({
         width: isClickEditA ? proportional(1.8, { minWidth: 120 }) : pixel(230),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{splitTokens(item.pins).join(', ') || '-'}</Text>;
+          const blocked = getAlgBlocked(item.algorithm);
           if (isClickEditA) {
             return (
               <ListEditPopover
                 title={`${item.algorithm} · pin_keys`}
                 value={item.pins}
                 placeholder="예: DRAIN_PIN, PIN01"
+                onBlocked={blocked}
                 onChange={(v) => patchAlg(item.id, { pins: v })}
               />
             );
@@ -2232,6 +2399,7 @@ export function MasterCatalogTab({
               label="pin_keys"
               isLabelHidden
               rows={3}
+              isDisabled={Boolean(blocked)}
               value={item.pins}
               onChange={(v) => patchAlg(item.id, { pins: v })}
             />
@@ -2244,11 +2412,13 @@ export function MasterCatalogTab({
         width: isClickEditA ? proportional(1.3, { minWidth: 110 }) : pixel(360),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{item.params.replace(/\n/g, '; ') || '-'}</Text>;
+          const blocked = getAlgBlocked(item.algorithm);
           if (isClickEditA) {
             return (
               <AlgParamsEditPopover
                 title={item.algorithm || 'Algorithm'}
                 value={item.params}
+                onBlocked={blocked}
                 onChange={(v) => patchAlg(item.id, { params: v })}
               />
             );
@@ -2258,6 +2428,7 @@ export function MasterCatalogTab({
               label="파라미터"
               isLabelHidden
               rows={3}
+              isDisabled={Boolean(blocked)}
               value={item.params}
               onChange={(v) => patchAlg(item.id, { params: v })}
             />
@@ -2270,12 +2441,14 @@ export function MasterCatalogTab({
         width: isClickEditA ? proportional(1.8, { minWidth: 120 }) : pixel(250),
         renderCell: (item) => {
           if (isExcelA) return <Text type="code">{splitTokens(item.outputs).join(', ') || '-'}</Text>;
+          const blocked = getAlgBlocked(item.algorithm);
           if (isClickEditA) {
             return (
               <ListEditPopover
                 title={`${item.algorithm} · 출력 키`}
                 value={item.outputs}
                 placeholder="예: VT_LIN, MEAS_VALUE01"
+                onBlocked={blocked}
                 onChange={(v) => patchAlg(item.id, { outputs: v })}
               />
             );
@@ -2285,6 +2458,7 @@ export function MasterCatalogTab({
               label="출력 키"
               isLabelHidden
               rows={3}
+              isDisabled={Boolean(blocked)}
               value={item.outputs}
               onChange={(v) => patchAlg(item.id, { outputs: v })}
             />
@@ -2946,6 +3120,7 @@ export function MasterCatalogTab({
       onOpenChange={setImportOpen}
       state={state}
       target={{ kind: activeSection }}
+      lockedKeys={activeLockedKeys}
       initialSource={importSource}
       initialPasteText={importPasteText}
       onApplyMaster={handleApplyMasterImport}
@@ -2968,6 +3143,8 @@ export function MasterCatalogTab({
           ? lockMap.get(lockMapKey('algorithm', selA.algorithm))
           : undefined;
 
+      const isLockedInspector = Boolean(activeLock);
+
       const safePatchType = (patch: Partial<TpType>) => {
         if (!selT) return;
         const lk = lockMap.get(lockMapKey('type', selT.type));
@@ -2976,6 +3153,15 @@ export function MasterCatalogTab({
             body: `'${selT.type}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
           });
           return;
+        }
+        if (patch.type && patch.type.trim()) {
+          const tLk = lockMap.get(lockMapKey('type', patch.type.trim()));
+          if (tLk) {
+            toast({
+              body: `'${patch.type.trim()}'은(는) 결재중(#${tLk.request_id} · ${tLk.locked_by})이어서 사용할 수 없습니다.`,
+            });
+            return;
+          }
         }
         onUpdateTypes((p) =>
           p.map((x) => (x.id === selT.id ? { ...x, ...patch } : x))
@@ -2991,6 +3177,15 @@ export function MasterCatalogTab({
           });
           return;
         }
+        if (patch.item && patch.item.trim()) {
+          const tLk = lockMap.get(lockMapKey('category', patch.item.trim()));
+          if (tLk) {
+            toast({
+              body: `'${patch.item.trim()}'은(는) 결재중(#${tLk.request_id} · ${tLk.locked_by})이어서 사용할 수 없습니다.`,
+            });
+            return;
+          }
+        }
         onUpdateItems((p) =>
           p.map((x) => (x.id === selI.id ? { ...x, ...patch } : x))
         );
@@ -3004,6 +3199,15 @@ export function MasterCatalogTab({
             body: `'${selA.algorithm}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
           });
           return;
+        }
+        if (patch.algorithm && patch.algorithm.trim()) {
+          const tLk = lockMap.get(lockMapKey('algorithm', patch.algorithm.trim()));
+          if (tLk) {
+            toast({
+              body: `'${patch.algorithm.trim()}'은(는) 결재중(#${tLk.request_id} · ${tLk.locked_by})이어서 사용할 수 없습니다.`,
+            });
+            return;
+          }
         }
         onUpdateAlgs((p) =>
           p.map((x) => (x.id === selA.id ? { ...x, ...patch } : x))
@@ -3083,6 +3287,7 @@ export function MasterCatalogTab({
                           <TextInput
                             label="Type 코드"
                             size="sm"
+                            isDisabled={isLockedInspector}
                             value={selT.type}
                             onChange={(v) => safePatchType({ type: v })}
                           />
@@ -3091,6 +3296,7 @@ export function MasterCatalogTab({
                           label="Subtype"
                           size="sm"
                           width={160}
+                          isDisabled={isLockedInspector}
                           value={selT.subtypes}
                           onChange={(v) => safePatchType({ subtypes: v })}
                         />
@@ -3098,36 +3304,42 @@ export function MasterCatalogTab({
                       <TextInput
                         label="Polarity 규칙"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selT.polarity}
                         onChange={(v) => safePatchType({ polarity: v })}
                       />
                       <TextInput
                         label="필수 핀 (pin_order)"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selT.pin_order}
                         onChange={(v) => safePatchType({ pin_order: v })}
                       />
                       <TextInput
                         label="옵션 핀 (optional_pins)"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selT.optional_pins}
                         onChange={(v) => safePatchType({ optional_pins: v })}
                       />
                       <TextArea
                         label="연결 Categories"
                         rows={3}
+                        isDisabled={isLockedInspector}
                         value={selT.categories}
                         onChange={(v) => safePatchType({ categories: v })}
                       />
                       <TextArea
                         label="스펙 목록 (specs)"
                         rows={3}
+                        isDisabled={isLockedInspector}
                         value={selT.specs}
                         onChange={(v) => safePatchType({ specs: v })}
                       />
                       <TextArea
                         label="메모"
                         rows={2}
+                        isDisabled={isLockedInspector}
                         value={selT.memo}
                         onChange={(v) => safePatchType({ memo: v })}
                       />
@@ -3154,6 +3366,7 @@ export function MasterCatalogTab({
                           <TextInput
                             label="Category 코드"
                             size="sm"
+                            isDisabled={isLockedInspector}
                             value={selI.item}
                             onChange={(v) => safePatchItem({ item: v })}
                           />
@@ -3162,6 +3375,7 @@ export function MasterCatalogTab({
                           label="Algorithm"
                           size="sm"
                           width={240}
+                          isDisabled={isLockedInspector}
                           value={selI.algorithm}
                           options={algOptions}
                           onChange={(v) => safePatchItem({ algorithm: v })}
@@ -3170,42 +3384,49 @@ export function MasterCatalogTab({
                       <TextInput
                         label="사용 핀 (use_pins)"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selI.use_pins}
                         onChange={(v) => safePatchItem({ use_pins: v })}
                       />
                       <TextInput
                         label="필수 스펙 (required_specs)"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selI.required_specs}
                         onChange={(v) => safePatchItem({ required_specs: v })}
                       />
                       <TextInput
                         label="선택 스펙 (optional_specs)"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selI.optional_specs}
                         onChange={(v) => safePatchItem({ optional_specs: v })}
                       />
                       <TextArea
                         label="핀 맵핑 (pin_map)"
                         rows={3}
+                        isDisabled={isLockedInspector}
                         value={selI.pin_map}
                         onChange={(v) => safePatchItem({ pin_map: v })}
                       />
                       <TextArea
                         label="파라미터 수식 (params)"
                         rows={5}
+                        isDisabled={isLockedInspector}
                         value={selI.params}
                         onChange={(v) => safePatchItem({ params: v })}
                       />
                       <TextArea
                         label="출력 맵핑 (output_map)"
                         rows={3}
+                        isDisabled={isLockedInspector}
                         value={selI.output_map}
                         onChange={(v) => safePatchItem({ output_map: v })}
                       />
                       <TextArea
                         label="메모"
                         rows={2}
+                        isDisabled={isLockedInspector}
                         value={selI.memo}
                         onChange={(v) => safePatchItem({ memo: v })}
                       />
@@ -3228,30 +3449,35 @@ export function MasterCatalogTab({
                       <TextInput
                         label="Algorithm ID"
                         size="sm"
+                        isDisabled={isLockedInspector}
                         value={selA.algorithm}
                         onChange={(v) => safePatchAlg({ algorithm: v })}
                       />
                       <TextArea
                         label="지원 핀 (pins)"
                         rows={2}
+                        isDisabled={isLockedInspector}
                         value={selA.pins}
                         onChange={(v) => safePatchAlg({ pins: v })}
                       />
                       <TextArea
                         label="파라미터 정의 (params)"
                         rows={6}
+                        isDisabled={isLockedInspector}
                         value={selA.params}
                         onChange={(v) => safePatchAlg({ params: v })}
                       />
                       <TextArea
                         label="출력 키 (outputs)"
                         rows={3}
+                        isDisabled={isLockedInspector}
                         value={selA.outputs}
                         onChange={(v) => safePatchAlg({ outputs: v })}
                       />
                       <TextArea
                         label="메모"
                         rows={2}
+                        isDisabled={isLockedInspector}
                         value={selA.memo}
                         onChange={(v) => safePatchAlg({ memo: v })}
                       />

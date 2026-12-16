@@ -47,6 +47,7 @@ export interface SmartImportDialogProps {
   state: TpState;
   target: ImportTarget;
   lockedModules?: Set<string>;
+  lockedKeys?: Set<string>;
   initialSource?: 'paste' | 'file';
   initialPasteText?: string;
   onApplyDut?: (
@@ -78,6 +79,7 @@ export function SmartImportDialog({
   state,
   target,
   lockedModules,
+  lockedKeys,
   initialSource = 'paste',
   initialPasteText = '',
   onApplyDut,
@@ -141,14 +143,18 @@ export function SmartImportDialog({
     }
     return {
       kind: 'master' as const,
-      result: validateMasterImport(state, target.kind, rawRows, mode),
+      result: validateMasterImport(state, target.kind, rawRows, mode, {
+        lockedKeys,
+      }),
     };
-  }, [autoFillSpecDefaults, lockedModules, mode, rawRows, state, target]);
+  }, [autoFillSpecDefaults, lockedKeys, lockedModules, mode, rawRows, state, target]);
 
   const summary = validation.result;
-  const applicableCount = skipErrorRows
-    ? summary.validCount
-    : summary.rows.length;
+  const applicableCount = (summary.rows as ValidatedImportRow<unknown>[]).filter((r) => {
+    const isLockErr = r.errors.some((e) => e.includes('결재중'));
+    if (isLockErr) return false;
+    return skipErrorRows ? r.errors.length === 0 : true;
+  }).length;
 
   const previewRows: PreviewTableRow[] = useMemo(() => {
     const list = summary.rows as ValidatedImportRow<unknown>[];
