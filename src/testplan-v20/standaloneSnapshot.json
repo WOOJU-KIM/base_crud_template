@@ -1,0 +1,1779 @@
+{
+  "state": {
+    "types": [
+      {
+        "id": "type-1",
+        "type": "FET",
+        "subtypes": "IO",
+        "pin_order": "DRAIN,GATE,SOURCE,BULK",
+        "optional_pins": "SUB",
+        "categories": "IOFF,VT,SS,IDLIN,IDSAT",
+        "polarity": "N/P",
+        "specs": "polarity, vdd, width, length, num, vd_lin, i_target, vd_sat, i_force",
+        "memo": "SUB 옵션 핀 추가",
+        "rev_no": 2
+      },
+      {
+        "id": "type-2",
+        "type": "RES_2T",
+        "subtypes": "",
+        "pin_order": "P1,P2",
+        "optional_pins": "",
+        "categories": "RS2T",
+        "polarity": "",
+        "specs": "i_force",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-3",
+        "type": "RES_4T",
+        "subtypes": "",
+        "pin_order": "F1,F2,S1,S2",
+        "optional_pins": "",
+        "categories": "RS4T",
+        "polarity": "",
+        "specs": "i_force",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-4",
+        "type": "BTI",
+        "subtypes": "",
+        "pin_order": "DRAIN,GATE,SOURCE,BULK",
+        "optional_pins": "",
+        "categories": "BTI_VSENSE",
+        "polarity": "N/P",
+        "specs": "polarity, vdd, width, length, num, i_force",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-5",
+        "type": "CAP",
+        "subtypes": "",
+        "pin_order": "CMU_HIGH,CMU_LOW,CMU_GUARD",
+        "optional_pins": "",
+        "categories": "CAP",
+        "polarity": "",
+        "specs": "freq, instrument, smu_comp, smu_pin, smu_v, vac, vbias",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-6",
+        "type": "BJT",
+        "subtypes": "PNP",
+        "pin_order": "",
+        "optional_pins": "",
+        "categories": "VBE",
+        "polarity": "",
+        "specs": "force_value",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-7",
+        "type": "LEAK",
+        "subtypes": "",
+        "pin_order": "P1,P2,P3,P4,P5",
+        "optional_pins": "",
+        "categories": "PIN_LEAK",
+        "polarity": "",
+        "specs": "force_value",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-8",
+        "type": "PCHK",
+        "subtypes": "",
+        "pin_order": "P1,P2,P3,P4",
+        "optional_pins": "",
+        "categories": "PCHK_LKG,PCHK_RES",
+        "polarity": "",
+        "specs": "force_value",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-9",
+        "type": "BDV",
+        "subtypes": "",
+        "pin_order": "",
+        "optional_pins": "",
+        "categories": "BV",
+        "polarity": "",
+        "specs": "force_value",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-10",
+        "type": "VRAMP",
+        "subtypes": "",
+        "pin_order": "RAMP,BASE",
+        "optional_pins": "GUARD",
+        "categories": "STAIRVBD,SILCVBD",
+        "polarity": "",
+        "specs": "i_comp, vstart, vstep, vstop, hard_fail_i, step_delay_s, base_w_s, failure_current, stress_w_s, voper",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-11",
+        "type": "LATCHUP",
+        "subtypes": "",
+        "pin_order": "IO,SUPPLY1,SUPPLY2,SUPPLY3",
+        "optional_pins": "",
+        "categories": "LUP",
+        "polarity": "",
+        "specs": "istart, istep, istop, i_end, v_comp",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-12",
+        "type": "SRAM_NODE",
+        "subtypes": "",
+        "pin_order": "BL1,BL2,NODE1,NODE2,VDD,VSS,WL",
+        "optional_pins": "",
+        "categories": "SNM,WRM",
+        "polarity": "",
+        "specs": "vdd, vbl, vstart, vstep, vstop, vwl, vstart_offset, vstart_scale, vstop_offset, vstop_scale",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-13",
+        "type": "SRAM_READ",
+        "subtypes": "",
+        "pin_order": "BL,PD,PG,PW,VSS",
+        "optional_pins": "",
+        "categories": "IREAD",
+        "polarity": "",
+        "specs": "gate_offset, vref1, vref2",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-14",
+        "type": "SRAM_STBY",
+        "subtypes": "",
+        "pin_order": "VDD,VSS,BLT,BLC,WL,PW,RBL",
+        "optional_pins": "",
+        "categories": "ISTBY,ISTBY_TPW",
+        "polarity": "",
+        "specs": "meas1_after_state, meas2_after_state, sfv01, sfv02, sfv03, sfv04, sfv05, sfv06, state_count",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-15",
+        "type": "POWER_GATE",
+        "subtypes": "",
+        "pin_order": "VDD,VSS,PW,NW",
+        "optional_pins": "",
+        "categories": "ISTBY_PG",
+        "polarity": "",
+        "specs": "force_value",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-16",
+        "type": "CBCM",
+        "subtypes": "",
+        "pin_order": "MEAS,REF,CLK1,CLK2",
+        "optional_pins": "",
+        "categories": "CBCM",
+        "polarity": "",
+        "specs": "freq1, freq2, pulse_amp, v_meas_sup, v_ref",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-17",
+        "type": "CBCM_6PAD",
+        "subtypes": "",
+        "pin_order": "MEAS,CLK1,CLK2,REF,AUX1,AUX2",
+        "optional_pins": "",
+        "categories": "CBCM_6PAD",
+        "polarity": "",
+        "specs": "clk1_edge, clk1_width, clk2_delay, clk2_edge, clk2_width, freq, v_aux1, v_aux2, v_meas_sup",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-18",
+        "type": "ROSC",
+        "subtypes": "",
+        "pin_order": "VDD,EN,OSC_OUT,SUP_A,SUP_B",
+        "optional_pins": "",
+        "categories": "FREQ",
+        "polarity": "",
+        "specs": "vdd, fmu_edge, fmu_imp, freq_delay, gate_time_s, no_loop, ramp_steps, target_id, vsup_a, vsup_b, vth, v_en_off, v_en_on",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "type-19",
+        "type": "INV_CHAIN",
+        "subtypes": "",
+        "pin_order": "",
+        "optional_pins": "",
+        "categories": "HOLD",
+        "polarity": "",
+        "specs": "force_value",
+        "memo": "",
+        "rev_no": 1
+      }
+    ],
+    "items": [
+      {
+        "id": "item-1",
+        "item": "IOFF",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "FORCE_VALUE=vdd, 0, 0, 0\nMODE=FVMI,FVMI,FVMI,FVMI\nFORCE_COMP=1E-1,1E-1,1E-1,1E-1\nMEAS_RANGE=1E-6,1E-6,1E-6,1E-6\nINTEGRATION=SHORT,SHORT,SHORT,SHORT\nINSTRUMENT=PSMU,PSMU,PSMU,PSMU\nDELAY_S=0.001",
+        "pin_map": "PIN01=DRAIN\nPIN02=GATE\nPIN03=SOURCE\nPIN04=BULK",
+        "output_map": "MEAS_VALUE01=IDOFF\nMEAS_VALUE02=IGOFF\nMEAS_VALUE03=ISOFF\nMEAS_VALUE04=IBOFF",
+        "memo": "",
+        "signedParams": [
+          "FORCE_VALUE"
+        ],
+        "rev_no": 1
+      },
+      {
+        "id": "item-2",
+        "item": "VT",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num,vd_lin,i_target,vd_sat",
+        "optional_specs": "i_force",
+        "algorithm": "threshold_search_fet8",
+        "params": "VD_LIN=vd_lin\nVD_SAT=vd_sat\nVG_START=0\nVG_STOP=vdd\nI_TARGET=i_target * width / length\nW=width\nL=length\nNum=num\nSEARCH_MODE=BOTH\nID_COMP=0.001\nIG_COMP=0.001\nDELAY_S=0.001\nINTEGRATION=SHORT",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "VT_LIN=VTLIN\nVT_SAT=VTSAT",
+        "memo": "",
+        "signedParams": [
+          "VD_LIN",
+          "VD_SAT",
+          "VG_STOP"
+        ],
+        "rev_no": 1
+      },
+      {
+        "id": "item-3",
+        "item": "SS",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num,vd_lin",
+        "optional_specs": "i_force",
+        "algorithm": "iv_multi_bias_fet_8",
+        "params": "POINT_COUNT=2\nID_COMP=0.001\nIG_COMP=0.001\nDELAY_S=0.001\nINTEGRATION=SHORT\nVD=vd_lin\nVG=0\nVS=0\nVB=0",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "IS_POINT01=IS1\nIS_POINT02=IS2",
+        "memo": "",
+        "signedParams": [
+          "VD"
+        ],
+        "rev_no": 1
+      },
+      {
+        "id": "item-4",
+        "item": "IDLIN",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num,vd_lin",
+        "optional_specs": "i_force",
+        "algorithm": "iv_multi_bias_fet_8",
+        "params": "POINT_COUNT=3\nID_COMP=0.001\nIG_COMP=0.001\nDELAY_S=0.001\nINTEGRATION=SHORT\nVD=vd_lin\nVG=vdd\nVS=0\nVB=0",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "ID_POINT01=IODLIN1\nID_POINT02=IODLIN2\nID_POINT03=IODLIN3",
+        "memo": "",
+        "signedParams": [
+          "VD",
+          "VG"
+        ],
+        "rev_no": 1
+      },
+      {
+        "id": "item-5",
+        "item": "IDSAT",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "iv_multi_bias_fet_8",
+        "params": "POINT_COUNT=3\nID_COMP=0.001\nIG_COMP=0.001\nDELAY_S=0.001\nINTEGRATION=SHORT\nVD=vdd\nVG=vdd\nVS=0\nVB=0",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "ID_POINT01=IODSAT1\nID_POINT02=IODSAT2\nID_POINT03=IODSAT3",
+        "memo": "",
+        "signedParams": [
+          "VD",
+          "VG"
+        ],
+        "rev_no": 1
+      },
+      {
+        "id": "item-6",
+        "item": "ION",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "MEAS_VALUE01=IDON\nMEAS_VALUE02=IGON\nMEAS_VALUE03=ISON\nMEAS_VALUE04=IBON",
+        "memo": "",
+        "signedParams": [
+          "FORCE_VALUE"
+        ],
+        "rev_no": 1
+      },
+      {
+        "id": "item-7",
+        "item": "IGINV",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "iv_multi_bias_fet_8",
+        "params": "",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "ID_POINT01=IGINV\nIG_POINT01=IGINV_G",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-8",
+        "item": "IEFF",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "iv_multi_bias_fet_8",
+        "params": "",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "ID_POINT01=IHIGH\nID_POINT02=ILOW",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-9",
+        "item": "RODLIN_5PT",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "iv_multi_bias_fet4",
+        "params": "",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "ID_POINT01=IODLIN2\nID_POINT02=IODLIN4\nID_POINT03=IODLIN5\nID_POINT04=IODLIN8\nID_POINT05=IODSAT4",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-10",
+        "item": "RS2T",
+        "use_pins": "",
+        "required_specs": "i_force",
+        "optional_specs": "",
+        "algorithm": "resistance_pin_table",
+        "params": "FORCE_COMP=i_force\nMODE=FIMV\nINSTRUMENT=PSMU\nOFFSET_ENABLE=0\nDELAY_S=0.001",
+        "pin_map": "PIN01=P1\nPIN02=P2",
+        "output_map": "RESISTANCE01=RS2T",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-11",
+        "item": "RS4T",
+        "use_pins": "",
+        "required_specs": "i_force",
+        "optional_specs": "",
+        "algorithm": "resistance_pin_table",
+        "params": "FORCE_COMP=i_force\nMODE=FIMV\nINSTRUMENT=PSMU\nOFFSET_ENABLE=0\nDELAY_S=0.001\nKELVIN_DIFF=1",
+        "pin_map": "PIN01=F1\nPIN02=F2\nPIN03=S1\nPIN04=S2",
+        "output_map": "RESISTANCE03=RS4T",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-12",
+        "item": "BTI_VSENSE",
+        "use_pins": "",
+        "required_specs": "polarity,vdd,width,length,num",
+        "optional_specs": "i_force",
+        "algorithm": "threshold_search_fet8",
+        "params": "",
+        "pin_map": "DRAIN_PIN=DRAIN\nGATE_PIN=GATE\nSOURCE_PIN=SOURCE\nBULK_PIN=BULK",
+        "output_map": "VT_SAT=VSENSE",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-13",
+        "item": "CAP",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "freq,instrument,smu_comp,smu_pin,smu_v,vac,vbias",
+        "algorithm": "capacitance_2term",
+        "params": "",
+        "pin_map": "CMU_HIGH_PIN=CMU_HIGH\nCMU_LOW_PIN=CMU_LOW\nCMU_GUARD_PIN=CMU_GUARD",
+        "output_map": "CAP=CAP",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-14",
+        "item": "VBE",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "",
+        "pin_map": "",
+        "output_map": "MEAS_VALUE02=VE\nMEAS_VALUE04=VB",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-15",
+        "item": "PIN_LEAK",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "",
+        "pin_map": "PIN01=P1\nPIN02=P2\nPIN03=P3\nPIN04=P4\nPIN05=P5",
+        "output_map": "MEAS_VALUE01=ILEAK_P1\nMEAS_VALUE02=ILEAK_P2\nMEAS_VALUE03=ILEAK_P3\nMEAS_VALUE04=ILEAK_P4\nMEAS_VALUE05=ILEAK_P5",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-16",
+        "item": "PCHK_LKG",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "",
+        "pin_map": "PIN01=P1\nPIN02=P2\nPIN03=P3\nPIN04=P4",
+        "output_map": "MEAS_VALUE01=PCHKLKG\nMEAS_VALUE02=PCHKLKG_P2\nMEAS_VALUE03=PCHKLKG_P3\nMEAS_VALUE04=PCHKLKG_P4",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-17",
+        "item": "PCHK_RES",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "resistance_pin_table",
+        "params": "",
+        "pin_map": "PIN01=P1\nPIN02=P2\nPIN03=P3\nPIN04=P4",
+        "output_map": "RESISTANCE01=PCHKRES\nRESISTANCE02=PCHKRES_P2\nRESISTANCE03=PCHKRES_P3",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-18",
+        "item": "BV",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "resistance_pin_table",
+        "params": "",
+        "pin_map": "",
+        "output_map": "MEAS_VALUE01=BV",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-19",
+        "item": "STAIRVBD",
+        "use_pins": "",
+        "required_specs": "i_comp,vstart,vstep,vstop",
+        "optional_specs": "hard_fail_i,step_delay_s",
+        "algorithm": "ramp_capture_2term",
+        "params": "",
+        "pin_map": "RAMP_PIN=RAMP\nBASE_PIN=BASE",
+        "output_map": "V_FAIL=VRAMP_V\nI_FAIL=VRAMP_I\nFAIL_TYPE=VRAMP_TYPE\nI_FIRST=VRAMP_I0",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-20",
+        "item": "SILCVBD",
+        "use_pins": "RAMP,BASE,GUARD",
+        "required_specs": "i_comp,vstart,vstep,vstop",
+        "optional_specs": "base_w_s,failure_current,stress_w_s,voper",
+        "algorithm": "stress_ramp_2term",
+        "params": "",
+        "pin_map": "RAMP_PIN=RAMP\nBASE_PIN=BASE\nGUARD_PIN=GUARD",
+        "output_map": "VRAMP_I0=VRAMP_I0\nVRAMP_IF=VRAMP_IF\nVRAMP_V1=VRAMP_V1\nVRAMP_V2=VRAMP_V2\nVRAMP_V3=VRAMP_V3\nVRAMP_I1=VRAMP_I1\nVRAMP_I2=VRAMP_I2\nVRAMP_I3=VRAMP_I3\nVRAMP_LK1=VRAMP_LK1\nVRAMP_LK2=VRAMP_LK2\nVRAMP_LK3=VRAMP_LK3",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-21",
+        "item": "LUP",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "istart,istep,istop,i_end,v_comp",
+        "algorithm": "latchup_supply_io",
+        "params": "",
+        "pin_map": "IO_PIN=IO\nSUPPLY1_PIN=SUPPLY1\nSUPPLY2_PIN=SUPPLY2\nSUPPLY3_PIN=SUPPLY3",
+        "output_map": "POINT_COUNT_RAW=POINT_COUNT_RAW\nVT=VTRIG\nVH=VHOLD\nVT_I=VTRIG_I\nVH_I=VHOLD_I",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-22",
+        "item": "SNM",
+        "use_pins": "",
+        "required_specs": "vdd",
+        "optional_specs": "vbl,vstart,vstep,vstop,vwl,vstart_offset,vstart_scale,vstop_offset,vstop_scale",
+        "algorithm": "snm_sram6t",
+        "params": "",
+        "pin_map": "BL1_PIN=BL1\nBL2_PIN=BL2\nNODE1_PIN=NODE1\nNODE2_PIN=NODE2\nVDD_PIN=VDD\nVSS_PIN=VSS\nWL_PIN=WL",
+        "output_map": "SNM=BCR\nSNM_L=BCR_L\nSNM_R=BCR_R\nIREAD=IRD\nIREAD_L=IRD_L\nIREAD_R=IRD_R\nIWRITE=IWT\nIRD_AVG=IRD_AVG",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-23",
+        "item": "WRM",
+        "use_pins": "",
+        "required_specs": "vdd",
+        "optional_specs": "vbl,vstart,vstep,vstop,vwl,vstart_offset,vstart_scale,vstop_offset,vstop_scale",
+        "algorithm": "write_margin_sram6t",
+        "params": "",
+        "pin_map": "BL1_PIN=BL1\nBL2_PIN=BL2\nNODE1_PIN=NODE1\nNODE2_PIN=NODE2\nVDD_PIN=VDD\nVSS_PIN=VSS\nWL_PIN=WL",
+        "output_map": "QWM=QWM\nQWM_L_VBL=QWM_L_VBL\nQWM_R_VBL=QWM_R_VBL\nBWM=BWM\nBWM_L_VBL=BWM_L_VBL\nBWM_R_VBL=BWM_R_VBL",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-24",
+        "item": "IREAD",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "gate_offset,vref1,vref2",
+        "algorithm": "read_current_sram6t",
+        "params": "",
+        "pin_map": "BL_PIN=BL\nPD_PIN=PD\nPG_PIN=PG\nPW_PIN=PW\nVSS_PIN=VSS",
+        "output_map": "IREAD=IREAD",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-25",
+        "item": "ISTBY",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "meas1_after_state,meas2_after_state,sfv01,sfv02,sfv03,sfv04,sfv05,sfv06,state_count",
+        "algorithm": "dc_state_sequence_pin_table",
+        "params": "",
+        "pin_map": "PIN01=VDD\nPIN02=VSS\nPIN03=BLT\nPIN04=BLC\nPIN05=WL\nPIN06=PW\nPIN07=RBL",
+        "output_map": "MEAS1_VALUE01=IDD\nMEAS1_VALUE02=ISS\nMEAS1_VALUE03=IBL\nMEAS1_VALUE04=IWL\nMEAS1_VALUE05=INW\nMEAS1_VALUE06=IPW\nMEAS1_VALUE07=IRBL",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-26",
+        "item": "ISTBY_TPW",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "meas1_after_state,meas2_after_state,sfv01,sfv02,sfv03,sfv04,sfv05,sfv06,state_count",
+        "algorithm": "dc_state_sequence_pin_table",
+        "params": "",
+        "pin_map": "PIN01=VDD\nPIN02=VSS\nPIN03=BLT\nPIN04=BLC\nPIN05=WL\nPIN06=PW\nPIN07=RBL",
+        "output_map": "MEAS1_VALUE01=IDD_H\nMEAS1_VALUE02=ISS_H\nMEAS1_VALUE03=IBLT_H\nMEAS1_VALUE04=IBLC_H\nMEAS1_VALUE05=IWL_H\nMEAS1_VALUE06=IPW_H\nMEAS1_VALUE07=IRBL_H\nMEAS2_VALUE01=IDD_L\nMEAS2_VALUE02=ISS_L\nMEAS2_VALUE03=IBLT_L\nMEAS2_VALUE04=IBLC_L\nMEAS2_VALUE05=IWL_L\nMEAS2_VALUE06=IPW_L\nMEAS2_VALUE07=IRBL_L",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-27",
+        "item": "ISTBY_PG",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "",
+        "pin_map": "PIN01=VDD\nPIN02=VSS\nPIN03=PW\nPIN04=NW",
+        "output_map": "MEAS_VALUE01=IDD_PG\nMEAS_VALUE02=ISS_PG\nMEAS_VALUE03=IPW_PG\nMEAS_VALUE04=INW_PG",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-28",
+        "item": "CBCM",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "freq1,freq2,pulse_amp,v_meas_sup,v_ref",
+        "algorithm": "switching_cap_multi_node",
+        "params": "",
+        "pin_map": "MEAS_PIN=MEAS\nREF_PIN=REF\nCLK1_PIN=CLK1\nCLK2_PIN=CLK2",
+        "output_map": "I_PHASE1=IM1\nI_PHASE2=IM2\nCBCAP=CBCAP",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-29",
+        "item": "CBCM_6PAD",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "clk1_edge,clk1_width,clk2_delay,clk2_edge,clk2_width,freq,v_aux1,v_aux2,v_meas_sup",
+        "algorithm": "switching_cap_two_pad",
+        "params": "",
+        "pin_map": "MEAS_PIN=MEAS\nCLK1_PIN=CLK1\nCLK2_PIN=CLK2\nREF_PIN=REF\nAUX1_PIN=AUX1\nAUX2_PIN=AUX2",
+        "output_map": "IM1=IM1\nIM2=IM2",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-30",
+        "item": "FREQ",
+        "use_pins": "",
+        "required_specs": "vdd",
+        "optional_specs": "fmu_edge,fmu_imp,freq_delay,gate_time_s,no_loop,ramp_steps,target_id,vsup_a,vsup_b,vth,v_en_off,v_en_on",
+        "algorithm": "frequency_ring_oscillator",
+        "params": "",
+        "pin_map": "VDD_PIN=VDD\nEN_PIN=EN\nOSC_OUT_PIN=OSC_OUT\nSUP_A_PIN=SUP_A\nSUP_B_PIN=SUP_B",
+        "output_map": "FREQ=FREQ\nIDD_QUIET=IDDQ\nIDDA=IDDA\nIDRIVE=IDRIVE\nACREFF=ACREFF\nCEFF=CEFF",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      },
+      {
+        "id": "item-31",
+        "item": "HOLD",
+        "use_pins": "",
+        "required_specs": "",
+        "optional_specs": "force_value",
+        "algorithm": "dc_parametric_pin_table",
+        "params": "",
+        "pin_map": "",
+        "output_map": "MEAS_VALUE02=IDDA_13\nMEAS_VALUE02=IDDA_14\nMEAS_VALUE02=IDDA_15\nMEAS_VALUE02=IDDA_16\nMEAS_VALUE02=IDDA_17\nMEAS_VALUE02=IDDA_18\nMEAS_VALUE02=IDDA_19\nMEAS_VALUE02=IDDA_20\nMEAS_VALUE04=VOUT_13\nMEAS_VALUE04=VOUT_14\nMEAS_VALUE04=VOUT_15\nMEAS_VALUE04=VOUT_16\nMEAS_VALUE04=VOUT_17\nMEAS_VALUE04=VOUT_18\nMEAS_VALUE04=VOUT_19\nMEAS_VALUE04=VOUT_20\nMEAS_VALUE02=IDDA_21\nMEAS_VALUE02=IDDA_22\nMEAS_VALUE02=IDDA_23\nMEAS_VALUE02=IDDA_24\nMEAS_VALUE02=IDDA_25\nMEAS_VALUE02=IDDA_26\nMEAS_VALUE02=IDDA_27\nMEAS_VALUE02=IDDA_28\nMEAS_VALUE04=VOUT_21\nMEAS_VALUE04=VOUT_22\nMEAS_VALUE04=VOUT_23\nMEAS_VALUE04=VOUT_24\nMEAS_VALUE04=VOUT_25\nMEAS_VALUE04=VOUT_26\nMEAS_VALUE04=VOUT_27\nMEAS_VALUE04=VOUT_28\nMEAS_VALUE02=IDDA_29\nMEAS_VALUE02=IDDA_30\nMEAS_VALUE02=IDDA_35\nMEAS_VALUE02=IDDA_40\nMEAS_VALUE02=IDDA_45\nMEAS_VALUE02=IDDA_50\nMEAS_VALUE02=IDDA_55\nMEAS_VALUE02=IDDA_60\nMEAS_VALUE04=VOUT_29\nMEAS_VALUE04=VOUT_30\nMEAS_VALUE04=VOUT_35\nMEAS_VALUE04=VOUT_40\nMEAS_VALUE04=VOUT_45\nMEAS_VALUE04=VOUT_50\nMEAS_VALUE04=VOUT_55\nMEAS_VALUE04=VOUT_60",
+        "memo": "",
+        "signedParams": [],
+        "rev_no": 1
+      }
+    ],
+    "algs": [
+      {
+        "id": "alg-1",
+        "algorithm": "dc_parametric_pin_table",
+        "pins": "PIN01, PIN02, PIN03, PIN04, PIN05, PIN06, PIN07, PIN08, PIN09, PIN10, PIN11, PIN12, PIN13, PIN14, PIN15, PIN16, PIN17, PIN18, PIN19, PIN20",
+        "params": "[소자]\nFORCE_VALUE:REAL_LIST\n[테스트]\nDELAY_S:REAL\nFORCE_COMP:STRING\nINSTRUMENT:STRING\nINTEGRATION:STRING\nMEAS_RANGE:STRING\nMODE:STRING",
+        "outputs": "MEAS_VALUE02, MEAS_VALUE04, MEAS_VALUE01, MEAS_VALUE03, MEAS_VALUE05",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-2",
+        "algorithm": "resistance_pin_table",
+        "pins": "PIN01, PIN02, PIN03, PIN04, PIN05, PIN06, PIN07, PIN08, PIN09, PIN10, PIN11, PIN12",
+        "params": "[소자]\nFORCE_VALUE:REAL_LIST\n[테스트]\nDELAY_S:REAL\nFORCE_COMP:STRING\nINSTRUMENT:STRING\nINTEGRATION:STRING\nMEAS_RANGE:STRING\nMODE:STRING\nOFFSET_ENABLE:INTEGER\nKELVIN_DIFF:INTEGER",
+        "outputs": "MEAS_VALUE01, RESISTANCE01, RESISTANCE02, RESISTANCE03, RESISTANCE04, RESISTANCE05, RESISTANCE06, RESISTANCE07, RESISTANCE08",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-3",
+        "algorithm": "bti_shift",
+        "pins": "PIN01, PIN02, PIN03, PIN04, PIN05, PIN06, PIN07, PIN08",
+        "params": "[소자]\nPOLARITY:STRING\n[테스트]\nINTEGRATION:STRING\nPRE_SWEEP:STRING\nREF_BIAS:STRING\nREG_WINDOW:STRING\nSTATIC_BIAS:STRING\nSTRESS_SEQUENCE:STRING",
+        "outputs": "PRE_VT_RAW, REF_IG_RAW, REF_ID_RAW, INTERCEPT_RAW, SLOPE_RAW, GOF_RAW, SHIFT_1_RAW, SHIFT_2_RAW",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-4",
+        "algorithm": "threshold_search_fet8",
+        "pins": "PIN05, PIN06, PIN07, PIN08, BULK_PIN, DRAIN_PIN, GATE_PIN, SOURCE_PIN",
+        "params": "[소자]\nI_TARGET:REAL\nVB:NUM_STRING\nVD_LIN:REAL\nVD_SAT:REAL\nVG_START:REAL\nVG_STOP:REAL\nVS:NUM_STRING\nL:REAL\nNum:INTEGER\nW:REAL\nSEARCH_MODE:STRING\n[테스트]\nDELAY_S:REAL\nID_COMP:REAL\nIG_COMP:REAL\nINTEGRATION:STRING\ndL:REAL\ndW:REAL",
+        "outputs": "VT_SAT, VT_LIN",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-5",
+        "algorithm": "calculation_expression",
+        "pins": "",
+        "params": "[테스트]\nARG01:STRING\nARG02:STRING\nARG03:STRING\nARG04:STRING\nARG05:STRING\nARG06:STRING\nARG07:STRING\nARG08:STRING\nARG09:STRING\nARG10:STRING\nARG11:STRING\nARG12:STRING\nFORMULA:STRING",
+        "outputs": "RESULT",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-6",
+        "algorithm": "capacitance_2term",
+        "pins": "CMU_GUARD_PIN, CMU_HIGH_PIN, CMU_LOW_PIN, SMU_PIN",
+        "params": "[소자]\nFREQ:REAL\nSMU_COMP:REAL\nSMU_V:REAL\nVAC:REAL\nVBIAS:REAL\n[테스트]\nDELAY_S:REAL\nINSTRUMENT:STRING\nINTEGRATION:STRING",
+        "outputs": "CAP",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-7",
+        "algorithm": "iv_multi_bias_fet_8",
+        "pins": "PIN05, PIN06, PIN07, PIN08, BULK_PIN, DRAIN_PIN, GATE_PIN, SOURCE_PIN",
+        "params": "[소자]\nVB:NUM_STRING\nVD:NUM_STRING\nVG:NUM_STRING\nVS:NUM_STRING\n[테스트]\nDELAY_S:REAL\nID_COMP:REAL\nIG_COMP:REAL\nINTEGRATION:STRING\nPOINT_COUNT:INTEGER\nVG_OFFSET:STRING\nVT_REF:REAL\nGANG:STRING",
+        "outputs": "ID_POINT01, ID_POINT02, IG_POINT01, ID_POINT03, IS_POINT01, IS_POINT02",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-8",
+        "algorithm": "iv_multi_bias_fet4",
+        "pins": "BULK_PIN, DRAIN_PIN, GATE_PIN, SOURCE_PIN",
+        "params": "[소자]\nVB:NUM_STRING\nVD:NUM_STRING\nVG:NUM_STRING\nVS:NUM_STRING\n[테스트]\nDELAY_S:REAL\nID_COMP:REAL\nIG_COMP:REAL\nINTEGRATION:STRING\nPOINT_COUNT:INTEGER\nVG_OFFSET:STRING\nVT_REF:REAL",
+        "outputs": "ID_POINT01, ID_POINT02, ID_POINT03, ID_POINT04, ID_POINT05",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-9",
+        "algorithm": "sweep_trace_pin_table",
+        "pins": "PIN01, PIN02, PIN03, PIN04, PIN05",
+        "params": "[소자]\nSTEP_DELAY_S:REAL\n[테스트]\nINTEGRATION:STRING\nMEAS_RANGE:STRING\nSTATIC_COMP:STRING\nSTATIC_FORCE:REAL\nSWEEP_LIMIT:REAL\nSWEEP_MODE:STRING\nSWEEP_START:REAL\nSWEEP_STEP:REAL\nSWEEP_STOP:REAL",
+        "outputs": "POINT_COUNT_RAW",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-10",
+        "algorithm": "frequency_ring_oscillator",
+        "pins": "EN_PIN, OSC_OUT_PIN, SUP_A_PIN, SUP_B_PIN, VDD_PIN",
+        "params": "[소자]\nFMU_EDGE:STRING\nFMU_IMP:STRING\nFREQ_DELAY:REAL\nGATE_TIME_S:REAL\nNO_LOOP:STRING\nRAMP_STEPS:STRING\nTARGET_ID:REAL\nVDD:REAL\nVSUP_A:REAL\nVSUP_B:REAL\nVTH:REAL\nV_EN_OFF:REAL\nV_EN_ON:REAL\n[테스트]\nDELAY_S:REAL\nIDD_COMP:REAL\nINTEGRATION:STRING\nSUP_COMP:REAL",
+        "outputs": "FREQ, IDD_QUIET, IDDA, IDRIVE, ACREFF, CEFF",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-11",
+        "algorithm": "latchup_supply_io",
+        "pins": "IO_PIN, SUPPLY1_PIN, SUPPLY2_PIN, SUPPLY3_PIN",
+        "params": "[소자]\nISTART:REAL\nISTEP:REAL\nISTOP:REAL\nI_END:REAL\nV_COMP:REAL\n[테스트]\nDELAY_S:REAL\nINTEGRATION:STRING\nSUP_COMP:REAL",
+        "outputs": "POINT_COUNT_RAW, VT, VH, VT_I, VH_I",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-12",
+        "algorithm": "ramp_capture_2term",
+        "pins": "BASE_PIN, RAMP_PIN",
+        "params": "[소자]\nHARD_FAIL_I:REAL\nI_COMP:REAL\nSTEP_DELAY_S:REAL\nVSTART:REAL\nVSTEP:REAL\nVSTOP:REAL\n[테스트]\nINTEGRATION:STRING\nSOFT_FAIL_RATIO:REAL",
+        "outputs": "V_FAIL, I_FAIL, FAIL_TYPE, I_FIRST",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-13",
+        "algorithm": "snm_sram6t",
+        "pins": "BL1_PIN, BL2_PIN, NODE1_PIN, NODE2_PIN, VDD_PIN, VSS_PIN, WL_PIN",
+        "params": "[소자]\nVBL:REAL\nVDD:REAL\nVSTART:REAL\nVSTEP:REAL\nVSTOP:REAL\nVWL:REAL\n[테스트]\nDELAY_S:REAL\nINTEGRATION:STRING\nSUPPLY_COMP:REAL\nV_NODE_COMP:REAL",
+        "outputs": "SNM, SNM_L, SNM_R, IREAD, IREAD_L, IREAD_R, IWRITE, IRD_AVG",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-14",
+        "algorithm": "read_current_sram6t",
+        "pins": "BL_PIN, PD_PIN, PG_PIN, PW_PIN, VSS_PIN",
+        "params": "[소자]\nGATE_OFFSET:REAL\nVREF1:REAL\nVREF2:REAL\n[테스트]\nDELAY_S:REAL",
+        "outputs": "IREAD",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-15",
+        "algorithm": "dc_state_sequence_pin_table",
+        "pins": "PIN01, PIN02, PIN03, PIN04, PIN05, PIN06, PIN07, PIN08, PIN09, PIN10, PIN11, PIN12, PIN13, PIN14, PIN15, PIN16",
+        "params": "[소자]\nMEAS1_AFTER_STATE:STRING\nMEAS2_AFTER_STATE:STRING\nSFV01:STRING\nSFV02:STRING\nSFV03:STRING\nSFV04:STRING\nSFV05:STRING\nSFV06:STRING\nSTATE_COUNT:STRING\n[테스트]\nDELAY_S:REAL\nFORCE_COMP:STRING\nINTEGRATION:STRING\nMEAS_RANGE:STRING\nMODE:STRING",
+        "outputs": "MEAS1_VALUE01, MEAS1_VALUE02, MEAS1_VALUE03, MEAS1_VALUE04, MEAS1_VALUE05, MEAS1_VALUE06, MEAS1_VALUE07, MEAS2_VALUE01, MEAS2_VALUE02, MEAS2_VALUE03, MEAS2_VALUE04, MEAS2_VALUE05, MEAS2_VALUE06, MEAS2_VALUE07",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-16",
+        "algorithm": "stress_ramp_2term",
+        "pins": "BASE_PIN, GUARD_PIN, RAMP_PIN",
+        "params": "[소자]\nBASE_W_S:REAL\nFAILURE_CURRENT:REAL\nI_COMP:REAL\nSTRESS_W_S:REAL\nVOPER:REAL\nVSTART:REAL\nVSTEP:REAL\nVSTOP:REAL\n[테스트]\nINTEGRATION:STRING",
+        "outputs": "VRAMP_I0, VRAMP_IF, VRAMP_V1, VRAMP_V2, VRAMP_V3, VRAMP_I1, VRAMP_I2, VRAMP_I3, VRAMP_LK1, VRAMP_LK2, VRAMP_LK3",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-17",
+        "algorithm": "switching_cap_two_pad",
+        "pins": "AUX1_PIN, AUX2_PIN, CLK1_PIN, CLK2_PIN, MEAS_PIN, REF_PIN",
+        "params": "[소자]\nCLK1_EDGE:REAL\nCLK1_WIDTH:REAL\nCLK2_DELAY:REAL\nCLK2_EDGE:REAL\nCLK2_WIDTH:REAL\nFREQ:REAL\nV_AUX1:REAL\nV_AUX2:REAL\nV_MEAS_SUP:REAL\n[테스트]\nCLK1_VPP:REAL\nCLK2_VPP:REAL\nDELAY_S:REAL\nINTEGRATION:STRING\nI_AUX1_COMP:REAL\nI_MEAS_COMP:REAL",
+        "outputs": "IM1, IM2",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-18",
+        "algorithm": "switching_cap_multi_node",
+        "pins": "CLK1_PIN, CLK2_PIN, MEAS_PIN, REF_PIN",
+        "params": "[소자]\nFREQ1:REAL\nFREQ2:REAL\nPULSE_AMP:REAL\nV_MEAS_SUP:REAL\nV_REF:REAL\n[테스트]\nDELAY_S:REAL\nINTEGRATION:STRING\nI_MEAS_COMP:REAL\nI_REF_COMP:REAL\nP1_CLK1_WIDTH:REAL\nP1_CLK2_WIDTH:REAL\nP2_CLK1_WIDTH:REAL\nP2_CLK2_WIDTH:REAL",
+        "outputs": "I_PHASE1, I_PHASE2, CBCAP",
+        "memo": "",
+        "rev_no": 1
+      },
+      {
+        "id": "alg-19",
+        "algorithm": "write_margin_sram6t",
+        "pins": "BL1_PIN, BL2_PIN, NODE1_PIN, NODE2_PIN, VDD_PIN, VSS_PIN, WL_PIN",
+        "params": "[소자]\nVDD:REAL\nVSTART:REAL\nVSTART_OFFSET:REAL\nVSTART_SCALE:STRING\nVSTEP:REAL\nVSTOP:REAL\nVSTOP_OFFSET:REAL\nVSTOP_SCALE:STRING\nVWL:REAL\n[테스트]\nDELAY_S:REAL\nINTEGRATION:STRING\nSUPPLY_COMP:REAL\nV_NODE_COMP:REAL",
+        "outputs": "QWM, QWM_L_VBL, QWM_R_VBL, BWM, BWM_L_VBL, BWM_R_VBL",
+        "memo": "",
+        "rev_no": 1
+      }
+    ],
+    "specs": [
+      {
+        "id": "spec-1",
+        "name": "vdd",
+        "unit": "V",
+        "def": "0.8"
+      },
+      {
+        "id": "spec-2",
+        "name": "width",
+        "unit": "um",
+        "def": "1.0"
+      },
+      {
+        "id": "spec-3",
+        "name": "length",
+        "unit": "um",
+        "def": "0.1"
+      },
+      {
+        "id": "spec-4",
+        "name": "num",
+        "unit": "",
+        "def": "1"
+      },
+      {
+        "id": "spec-5",
+        "name": "vd_lin",
+        "unit": "V",
+        "def": "0.05"
+      },
+      {
+        "id": "spec-6",
+        "name": "i_target",
+        "unit": "A",
+        "def": "1e-7"
+      },
+      {
+        "id": "spec-7",
+        "name": "i_force",
+        "unit": "A",
+        "def": "0.0001"
+      },
+      {
+        "id": "spec-8",
+        "name": "vd_sat",
+        "unit": "V",
+        "def": "0.8"
+      }
+    ],
+    "duts": [
+      {
+        "id": "dut-1",
+        "module": "TEG_M01",
+        "dut": "NFET_01",
+        "group": "NOM",
+        "type": "FET",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          ""
+        ],
+        "items": "IOFF,VT,SS,IDLIN,IDSAT",
+        "specValues": {
+          "i_target": "1e-7",
+          "length": "0.1",
+          "num": "1",
+          "polarity": "N",
+          "vd_lin": "0.05",
+          "vd_sat": "0.85",
+          "vdd": "0.85",
+          "width": "1.0"
+        },
+        "rev_no": 2
+      },
+      {
+        "id": "dut-2",
+        "module": "TEG_M01",
+        "dut": "NFET_01",
+        "group": "HV",
+        "type": "FET",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          ""
+        ],
+        "items": "IOFF,VT,SS,IDLIN,IDSAT",
+        "specValues": {
+          "i_target": "1e-7",
+          "length": "0.1",
+          "num": "1",
+          "polarity": "N",
+          "vd_lin": "0.05",
+          "vd_sat": "1.1",
+          "vdd": "1.1",
+          "width": "1.0"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-3",
+        "module": "TEG_M01",
+        "dut": "PFET_01",
+        "group": "DEFAULT",
+        "type": "FET",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          ""
+        ],
+        "items": "IOFF,VT,SS,IDLIN,IDSAT",
+        "specValues": {
+          "i_target": "1e-7",
+          "length": "0.1",
+          "num": "1",
+          "polarity": "P",
+          "vd_lin": "0.05",
+          "vd_sat": "0.8",
+          "vdd": "0.8",
+          "width": "1.0"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-4",
+        "module": "TEG_M01",
+        "dut": "NFET_G",
+        "group": "DEFAULT",
+        "type": "FET",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1_3",
+          "2",
+          "4",
+          "5",
+          ""
+        ],
+        "items": "IOFF,VT,SS,IDLIN,IDSAT",
+        "specValues": {
+          "i_target": "1e-7",
+          "length": "0.1",
+          "num": "1",
+          "polarity": "N",
+          "vd_lin": "0.05",
+          "vd_sat": "0.8",
+          "vdd": "0.8",
+          "width": "1.0"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-5",
+        "module": "TEG_M01",
+        "dut": "R_01",
+        "group": "DEFAULT",
+        "type": "RES_2T",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2"
+        ],
+        "items": "RS2T",
+        "specValues": {
+          "i_force": "0.0001"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-6",
+        "module": "TEG_M01",
+        "dut": "R_02",
+        "group": "DEFAULT",
+        "type": "RES_4T",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "items": "RS4T",
+        "specValues": {
+          "i_force": "0.0001"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-7",
+        "module": "TEG_M01",
+        "dut": "NFET_BTI_01",
+        "group": "DEFAULT",
+        "type": "BTI",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "items": "BTI_VSENSE",
+        "specValues": {
+          "length": "0.1",
+          "num": "1",
+          "polarity": "N",
+          "vdd": "0.8",
+          "width": "1.0"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-8",
+        "module": "TEG_M01",
+        "dut": "C_01",
+        "group": "DEFAULT",
+        "type": "CAP",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3"
+        ],
+        "items": "CAP",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-9",
+        "module": "TEG_M01",
+        "dut": "Q_01",
+        "group": "DEFAULT",
+        "type": "BJT",
+        "subtype": "DEFAULT",
+        "pins": [],
+        "items": "VBE",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-10",
+        "module": "TEG_M01",
+        "dut": "LK_01",
+        "group": "DEFAULT",
+        "type": "LEAK",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "items": "PIN_LEAK",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-11",
+        "module": "TEG_M01",
+        "dut": "PCHK_01",
+        "group": "DEFAULT",
+        "type": "PCHK",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "items": "PCHK_LKG,PCHK_RES",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-12",
+        "module": "TEG_M01",
+        "dut": "BD_01",
+        "group": "DEFAULT",
+        "type": "BDV",
+        "subtype": "DEFAULT",
+        "pins": [],
+        "items": "BV",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-13",
+        "module": "TEG_M01",
+        "dut": "VR_01",
+        "group": "DEFAULT",
+        "type": "VRAMP",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3"
+        ],
+        "items": "STAIRVBD,SILCVBD",
+        "specValues": {
+          "i_comp": "0.001",
+          "vstart": "0",
+          "vstep": "0.1",
+          "vstop": "2"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-14",
+        "module": "TEG_M01",
+        "dut": "LU_01",
+        "group": "DEFAULT",
+        "type": "LATCHUP",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "items": "LUP",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-15",
+        "module": "TEG_M01",
+        "dut": "SRAM_N_01",
+        "group": "DEFAULT",
+        "type": "SRAM_NODE",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "items": "SNM,WRM",
+        "specValues": {
+          "vdd": "0.8"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-16",
+        "module": "TEG_M01",
+        "dut": "SRAM_R_01",
+        "group": "DEFAULT",
+        "type": "SRAM_READ",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "items": "IREAD",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-17",
+        "module": "TEG_M01",
+        "dut": "SRAM_S_01",
+        "group": "DEFAULT",
+        "type": "SRAM_STBY",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "items": "ISTBY,ISTBY_TPW",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-18",
+        "module": "TEG_M01",
+        "dut": "PG_01",
+        "group": "DEFAULT",
+        "type": "POWER_GATE",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "items": "ISTBY_PG",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-19",
+        "module": "TEG_M01",
+        "dut": "CBCM_01",
+        "group": "DEFAULT",
+        "type": "CBCM",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "items": "CBCM",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-20",
+        "module": "TEG_M01",
+        "dut": "CBCM6_01",
+        "group": "DEFAULT",
+        "type": "CBCM_6PAD",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "items": "CBCM_6PAD",
+        "specValues": {},
+        "rev_no": 1
+      },
+      {
+        "id": "dut-21",
+        "module": "TEG_M01",
+        "dut": "ROSC_01",
+        "group": "DEFAULT",
+        "type": "ROSC",
+        "subtype": "DEFAULT",
+        "pins": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "items": "FREQ",
+        "specValues": {
+          "vdd": "0.8"
+        },
+        "rev_no": 1
+      },
+      {
+        "id": "dut-22",
+        "module": "TEG_M01",
+        "dut": "INV_01",
+        "group": "DEFAULT",
+        "type": "INV_CHAIN",
+        "subtype": "DEFAULT",
+        "pins": [],
+        "items": "HOLD",
+        "specValues": {},
+        "rev_no": 1
+      }
+    ]
+  },
+  "requests": [
+    {
+      "request_id": 4,
+      "title": "2026 Q4 고온 누설(IDSS_HT) 신설 및 FET·TEG_M02 개정",
+      "reason": "신규 IDSS_HT 추가, FET/VT 업데이트, PFET_HVT_01 신설",
+      "requester": "차보람 선임",
+      "scope": "BOTH",
+      "status": "PENDING",
+      "current_step": 2,
+      "total_steps": 3,
+      "diff": {
+        "added": 2,
+        "modified": 5,
+        "deleted": 0,
+        "total": 7,
+        "scope": "BOTH",
+        "entries": [
+          {
+            "section": "category",
+            "action": "add",
+            "key": "IDSS_HT",
+            "field": "신규 Category",
+            "beforeVal": "",
+            "afterVal": "alg=dc_parametric_pin_table, req=[polarity,vdd,width,length,num]"
+          },
+          {
+            "section": "category",
+            "action": "modify",
+            "key": "VT",
+            "field": "memo",
+            "beforeVal": "",
+            "afterVal": "임계전압 타겟 정밀도 개선"
+          },
+          {
+            "section": "type",
+            "action": "modify",
+            "key": "FET",
+            "field": "categories",
+            "beforeVal": "IOFF,VT,SS,IDLIN,IDSAT",
+            "afterVal": "IOFF,VT,SS,IDLIN,IDSAT,IDSS_HT"
+          },
+          {
+            "section": "type",
+            "action": "modify",
+            "key": "FET",
+            "field": "memo",
+            "beforeVal": "SUB 옵션 핀 추가",
+            "afterVal": "고온 누설(IDSS_HT) 연결"
+          },
+          {
+            "section": "dut",
+            "action": "modify",
+            "key": "TEG_M01::NFET_01::NOM",
+            "field": "categories",
+            "beforeVal": "IOFF,VT,SS,IDLIN,IDSAT",
+            "afterVal": "IOFF,VT,SS,IDLIN,IDSAT,IDSS_HT"
+          },
+          {
+            "section": "dut",
+            "action": "modify",
+            "key": "TEG_M01::NFET_01::NOM",
+            "field": "specs",
+            "beforeVal": "i_target=1e-7, length=0.1, num=1, polarity=N, vd_lin=0.05, vd_sat=0.85, vdd=0.85, width=1.0",
+            "afterVal": "i_target=1e-7, length=0.1, num=1, polarity=N, vd_lin=0.05, vd_sat=0.85, vdd=0.85, width=1.5"
+          },
+          {
+            "section": "dut",
+            "action": "add",
+            "key": "TEG_M02::PFET_HVT_01::HVT",
+            "field": "신규 DUT",
+            "beforeVal": "",
+            "afterVal": "type=FET, items=[IOFF,VT,SS,IDLIN,IDSAT,IDSS_HT]"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step_id": 7,
+          "request_id": 4,
+          "step_order": 1,
+          "role_label": "1차 실무검토",
+          "approver_name": "정현우 선임",
+          "status": "APPROVED",
+          "comment": "기준정보-DUT 정합성 검증 완료. 2차 파트장님 검토 부탁드립니다.",
+          "decided_at": "2026-12-16T12:29:18"
+        },
+        {
+          "step_id": 8,
+          "request_id": 4,
+          "step_order": 2,
+          "role_label": "2차 파트승인",
+          "approver_name": "김민수 파트장",
+          "status": "PENDING",
+          "comment": "",
+          "decided_at": ""
+        },
+        {
+          "step_id": 9,
+          "request_id": 4,
+          "step_order": 3,
+          "role_label": "3차 최종승인",
+          "approver_name": "박지훈 팀장",
+          "status": "WAITING",
+          "comment": "",
+          "decided_at": ""
+        }
+      ],
+      "changes": [
+        {
+          "change_id": 5,
+          "request_id": 4,
+          "entity_type": "category",
+          "entity_key": "IDSS_HT",
+          "op": "ADD",
+          "base_rev": 0,
+          "new_rev": 0,
+          "after_json": "{\"id\":\"item-idss-ht\",\"item\":\"IDSS_HT\",\"use_pins\":\"\",\"required_specs\":\"polarity,vdd,width,length,num\",\"optional_specs\":\"i_force\",\"algorithm\":\"dc_parametric_pin_table\",\"params\":\"FORCE_VALUE=vdd, 0, 0, 0\\nMODE=FVMI,FVMI,FVMI,FVMI\\nDELAY_S=0.002\",\"pin_map\":\"PIN01=DRAIN\\nPIN02=GATE\\nPIN03=SOURCE\\nPIN04=BULK\",\"output_map\":\"MEAS_VALUE01=IDSS_HT\",\"memo\":\"125C 고온 누설 신규 항목\",\"signedParams\":[\"FORCE_VALUE\"]}"
+        },
+        {
+          "change_id": 6,
+          "request_id": 4,
+          "entity_type": "category",
+          "entity_key": "VT",
+          "op": "MODIFY",
+          "base_rev": 1,
+          "new_rev": 0,
+          "before_json": "{\"id\":\"\",\"item\":\"VT\",\"use_pins\":\"\",\"required_specs\":\"polarity,vdd,width,length,num,vd_lin,i_target,vd_sat\",\"optional_specs\":\"i_force\",\"algorithm\":\"threshold_search_fet8\",\"params\":\"VD_LIN=vd_lin\\nVD_SAT=vd_sat\\nVG_START=0\\nVG_STOP=vdd\\nI_TARGET=i_target * width / length\\nW=width\\nL=length\\nNum=num\\nSEARCH_MODE=BOTH\\nID_COMP=0.001\\nIG_COMP=0.001\\nDELAY_S=0.001\\nINTEGRATION=SHORT\",\"pin_map\":\"DRAIN_PIN=DRAIN\\nGATE_PIN=GATE\\nSOURCE_PIN=SOURCE\\nBULK_PIN=BULK\",\"output_map\":\"VT_LIN=VTLIN\\nVT_SAT=VTSAT\",\"memo\":\"\",\"signedParams\":[\"VD_LIN\",\"VD_SAT\",\"VG_STOP\"],\"rev_no\":1}",
+          "after_json": "{\"id\":\"item-2\",\"item\":\"VT\",\"use_pins\":\"\",\"required_specs\":\"polarity,vdd,width,length,num,vd_lin,i_target,vd_sat\",\"optional_specs\":\"i_force\",\"algorithm\":\"threshold_search_fet8\",\"params\":\"VD_LIN=vd_lin\\nVD_SAT=vd_sat\\nVG_START=0\\nVG_STOP=vdd\\nI_TARGET=i_target * width / length\\nW=width\\nL=length\\nNum=num\\nSEARCH_MODE=BOTH\\nID_COMP=0.001\\nIG_COMP=0.001\\nDELAY_S=0.001\\nINTEGRATION=SHORT\",\"pin_map\":\"DRAIN_PIN=DRAIN\\nGATE_PIN=GATE\\nSOURCE_PIN=SOURCE\\nBULK_PIN=BULK\",\"output_map\":\"VT_LIN=VTLIN\\nVT_SAT=VTSAT\",\"memo\":\"임계전압 타겟 정밀도 개선\",\"signedParams\":[\"VD_LIN\",\"VD_SAT\",\"VG_STOP\"],\"rev_no\":1}"
+        },
+        {
+          "change_id": 7,
+          "request_id": 4,
+          "entity_type": "type",
+          "entity_key": "FET",
+          "op": "MODIFY",
+          "base_rev": 2,
+          "new_rev": 0,
+          "before_json": "{\"id\":\"\",\"type\":\"FET\",\"subtypes\":\"IO\",\"pin_order\":\"DRAIN,GATE,SOURCE,BULK\",\"optional_pins\":\"SUB\",\"categories\":\"IOFF,VT,SS,IDLIN,IDSAT\",\"polarity\":\"N/P\",\"specs\":\"polarity, vdd, width, length, num, vd_lin, i_target, vd_sat, i_force\",\"memo\":\"SUB 옵션 핀 추가\",\"rev_no\":2}",
+          "after_json": "{\"id\":\"type-1\",\"type\":\"FET\",\"subtypes\":\"IO\",\"pin_order\":\"DRAIN,GATE,SOURCE,BULK\",\"optional_pins\":\"SUB\",\"categories\":\"IOFF,VT,SS,IDLIN,IDSAT,IDSS_HT\",\"polarity\":\"N/P\",\"specs\":\"polarity, vdd, width, length, num, vd_lin, i_target, vd_sat, i_force\",\"memo\":\"고온 누설(IDSS_HT) 연결\",\"rev_no\":2}"
+        },
+        {
+          "change_id": 8,
+          "request_id": 4,
+          "entity_type": "dut",
+          "entity_key": "TEG_M01::NFET_01::NOM",
+          "op": "MODIFY",
+          "base_rev": 2,
+          "new_rev": 0,
+          "before_json": "{\"id\":\"dut-1\",\"module\":\"TEG_M01\",\"dut\":\"NFET_01\",\"group\":\"NOM\",\"type\":\"FET\",\"subtype\":\"DEFAULT\",\"pins\":[\"1\",\"2\",\"3\",\"4\",\"\"],\"items\":\"IOFF,VT,SS,IDLIN,IDSAT\",\"specValues\":{\"i_target\":\"1e-7\",\"length\":\"0.1\",\"num\":\"1\",\"polarity\":\"N\",\"vd_lin\":\"0.05\",\"vd_sat\":\"0.85\",\"vdd\":\"0.85\",\"width\":\"1.0\"},\"rev_no\":2}",
+          "after_json": "{\"id\":\"dut-1\",\"module\":\"TEG_M01\",\"dut\":\"NFET_01\",\"group\":\"NOM\",\"type\":\"FET\",\"subtype\":\"DEFAULT\",\"pins\":[\"1\",\"2\",\"3\",\"4\",\"\"],\"items\":\"IOFF,VT,SS,IDLIN,IDSAT,IDSS_HT\",\"specValues\":{\"i_target\":\"1e-7\",\"length\":\"0.1\",\"num\":\"1\",\"polarity\":\"N\",\"vd_lin\":\"0.05\",\"vd_sat\":\"0.85\",\"vdd\":\"0.85\",\"width\":\"1.5\"},\"rev_no\":2}"
+        },
+        {
+          "change_id": 9,
+          "request_id": 4,
+          "entity_type": "dut",
+          "entity_key": "TEG_M02::PFET_HVT_01::HVT",
+          "op": "ADD",
+          "base_rev": 0,
+          "new_rev": 0,
+          "after_json": "{\"id\":\"dut-pfet-hvt-01\",\"module\":\"TEG_M02\",\"dut\":\"PFET_HVT_01\",\"group\":\"HVT\",\"type\":\"FET\",\"subtype\":\"IO\",\"pins\":[\"6\",\"7\",\"8\",\"9\"],\"items\":\"IOFF,VT,SS,IDLIN,IDSAT,IDSS_HT\",\"specValues\":{\"polarity\":\"P\",\"vdd\":\"0.9\",\"width\":\"1.2\",\"length\":\"0.12\",\"num\":\"1\",\"vd_lin\":\"0.05\",\"vd_sat\":\"0.9\",\"i_target\":\"1e-7\"}}"
+        }
+      ],
+      "created_at": "2026-12-16T12:29:18",
+      "decided_at": ""
+    },
+    {
+      "request_id": 3,
+      "title": "CAP 기준정보 고주파 측정 메모 보완",
+      "reason": "CAP 병렬 작업 건 (FET 결재와 독립 진행)",
+      "requester": "이서연 책임",
+      "scope": "MASTER",
+      "status": "PENDING",
+      "current_step": 1,
+      "total_steps": 2,
+      "diff": {
+        "added": 0,
+        "modified": 1,
+        "deleted": 0,
+        "total": 1,
+        "scope": "MASTER",
+        "entries": [
+          {
+            "section": "type",
+            "action": "modify",
+            "key": "CAP",
+            "field": "memo",
+            "beforeVal": "",
+            "afterVal": "고주파 CV 측정 옵션 보완"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step_id": 5,
+          "request_id": 3,
+          "step_order": 1,
+          "role_label": "1차 검토",
+          "approver_name": "김민수 파트장",
+          "status": "PENDING",
+          "comment": "",
+          "decided_at": ""
+        },
+        {
+          "step_id": 6,
+          "request_id": 3,
+          "step_order": 2,
+          "role_label": "2차 최종승인",
+          "approver_name": "박지훈 팀장",
+          "status": "WAITING",
+          "comment": "",
+          "decided_at": ""
+        }
+      ],
+      "changes": [
+        {
+          "change_id": 4,
+          "request_id": 3,
+          "entity_type": "type",
+          "entity_key": "CAP",
+          "op": "MODIFY",
+          "base_rev": 1,
+          "new_rev": 0,
+          "before_json": "{\"id\":\"\",\"type\":\"CAP\",\"subtypes\":\"\",\"pin_order\":\"CMU_HIGH,CMU_LOW,CMU_GUARD\",\"optional_pins\":\"\",\"categories\":\"CAP\",\"polarity\":\"\",\"specs\":\"freq, instrument, smu_comp, smu_pin, smu_v, vac, vbias\",\"memo\":\"\",\"rev_no\":1}",
+          "after_json": "{\"id\":\"type-5\",\"type\":\"CAP\",\"subtypes\":\"\",\"pin_order\":\"CMU_HIGH,CMU_LOW,CMU_GUARD\",\"optional_pins\":\"\",\"categories\":\"CAP\",\"polarity\":\"\",\"specs\":\"freq, instrument, smu_comp, smu_pin, smu_v, vac, vbias\",\"memo\":\"고주파 CV 측정 옵션 보완\",\"rev_no\":1}"
+        }
+      ],
+      "created_at": "2026-12-16T12:29:18",
+      "decided_at": ""
+    },
+    {
+      "request_id": 2,
+      "title": "IOFF 측정 지연시간(DELAY_S) 5ms 상향 요청",
+      "reason": "저전류 안정화 시간 확보",
+      "requester": "이서연 책임",
+      "scope": "MASTER",
+      "status": "REJECTED",
+      "current_step": 2,
+      "total_steps": 2,
+      "diff": {
+        "added": 0,
+        "modified": 2,
+        "deleted": 0,
+        "total": 2,
+        "scope": "MASTER",
+        "entries": [
+          {
+            "section": "category",
+            "action": "modify",
+            "key": "IOFF",
+            "field": "params",
+            "beforeVal": "FORCE_VALUE=vdd, 0, 0, 0\nMODE=FVMI,FVMI,FVMI,FVMI\nFORCE_COMP=1E-1,1E-1,1E-1,1E-1\nMEAS_RANGE=1E-6,1E-6,1E-6,1E-6\nINTEGRATION=SHORT,SHORT,SHORT,SHORT\nINSTRUMENT=PSMU,PSMU,PSMU,PSMU\nDELAY_S=0.001",
+            "afterVal": "FORCE_VALUE=vdd, 0, 0, 0\nMODE=FVMI,FVMI,FVMI,FVMI\nFORCE_COMP=1E-1,1E-1,1E-1,1E-1\nMEAS_RANGE=1E-6,1E-6,1E-6,1E-6\nINTEGRATION=SHORT,SHORT,SHORT,SHORT\nINSTRUMENT=PSMU,PSMU,PSMU,PSMU\nDELAY_S=0.005"
+          },
+          {
+            "section": "category",
+            "action": "modify",
+            "key": "IOFF",
+            "field": "memo",
+            "beforeVal": "",
+            "afterVal": "DELAY_S 5ms 상향 검토"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step_id": 3,
+          "request_id": 2,
+          "step_order": 1,
+          "role_label": "1차 기술검토",
+          "approver_name": "김민수 파트장",
+          "status": "APPROVED",
+          "comment": "1차 검토 완료",
+          "decided_at": "2026-12-16T12:29:18"
+        },
+        {
+          "step_id": 4,
+          "request_id": 2,
+          "step_order": 2,
+          "role_label": "2차 품질승인",
+          "approver_name": "최영진 QA리드",
+          "status": "REJECTED",
+          "comment": "양산 택타임 18% 증가 우려. 2ms 이하로 재조정 후 재상신 바랍니다.",
+          "decided_at": "2026-12-16T12:29:18"
+        }
+      ],
+      "changes": [
+        {
+          "change_id": 3,
+          "request_id": 2,
+          "entity_type": "category",
+          "entity_key": "IOFF",
+          "op": "MODIFY",
+          "base_rev": 1,
+          "new_rev": 0,
+          "before_json": "{\"id\":\"\",\"item\":\"IOFF\",\"use_pins\":\"\",\"required_specs\":\"polarity,vdd,width,length,num\",\"optional_specs\":\"i_force\",\"algorithm\":\"dc_parametric_pin_table\",\"params\":\"FORCE_VALUE=vdd, 0, 0, 0\\nMODE=FVMI,FVMI,FVMI,FVMI\\nFORCE_COMP=1E-1,1E-1,1E-1,1E-1\\nMEAS_RANGE=1E-6,1E-6,1E-6,1E-6\\nINTEGRATION=SHORT,SHORT,SHORT,SHORT\\nINSTRUMENT=PSMU,PSMU,PSMU,PSMU\\nDELAY_S=0.001\",\"pin_map\":\"PIN01=DRAIN\\nPIN02=GATE\\nPIN03=SOURCE\\nPIN04=BULK\",\"output_map\":\"MEAS_VALUE01=IDOFF\\nMEAS_VALUE02=IGOFF\\nMEAS_VALUE03=ISOFF\\nMEAS_VALUE04=IBOFF\",\"memo\":\"\",\"signedParams\":[\"FORCE_VALUE\"],\"rev_no\":1}",
+          "after_json": "{\"id\":\"item-1\",\"item\":\"IOFF\",\"use_pins\":\"\",\"required_specs\":\"polarity,vdd,width,length,num\",\"optional_specs\":\"i_force\",\"algorithm\":\"dc_parametric_pin_table\",\"params\":\"FORCE_VALUE=vdd, 0, 0, 0\\nMODE=FVMI,FVMI,FVMI,FVMI\\nFORCE_COMP=1E-1,1E-1,1E-1,1E-1\\nMEAS_RANGE=1E-6,1E-6,1E-6,1E-6\\nINTEGRATION=SHORT,SHORT,SHORT,SHORT\\nINSTRUMENT=PSMU,PSMU,PSMU,PSMU\\nDELAY_S=0.005\",\"pin_map\":\"PIN01=DRAIN\\nPIN02=GATE\\nPIN03=SOURCE\\nPIN04=BULK\",\"output_map\":\"MEAS_VALUE01=IDOFF\\nMEAS_VALUE02=IGOFF\\nMEAS_VALUE03=ISOFF\\nMEAS_VALUE04=IBOFF\",\"memo\":\"DELAY_S 5ms 상향 검토\",\"signedParams\":[\"FORCE_VALUE\"],\"rev_no\":1}"
+        }
+      ],
+      "created_at": "2026-12-16T12:29:18",
+      "decided_at": "2026-12-16T12:29:18"
+    },
+    {
+      "request_id": 1,
+      "title": "FET 옵션 핀(SUB) 추가 및 NFET_01 VDD 0.85V 반영",
+      "reason": "Q3 양산 스펙 상향 및 SUB 핀 확장",
+      "requester": "차보람 선임",
+      "scope": "BOTH",
+      "status": "APPROVED",
+      "current_step": 2,
+      "total_steps": 2,
+      "diff": {
+        "added": 0,
+        "modified": 3,
+        "deleted": 0,
+        "total": 3,
+        "scope": "BOTH",
+        "entries": [
+          {
+            "section": "type",
+            "action": "modify",
+            "key": "FET",
+            "field": "optional_pins",
+            "beforeVal": "",
+            "afterVal": "SUB"
+          },
+          {
+            "section": "type",
+            "action": "modify",
+            "key": "FET",
+            "field": "memo",
+            "beforeVal": "",
+            "afterVal": "SUB 옵션 핀 추가"
+          },
+          {
+            "section": "dut",
+            "action": "modify",
+            "key": "TEG_M01::NFET_01::NOM",
+            "field": "specs",
+            "beforeVal": "i_target=1e-7, length=0.1, num=1, polarity=N, vd_lin=0.05, vd_sat=0.8, vdd=0.8, width=1.0",
+            "afterVal": "i_target=1e-7, length=0.1, num=1, polarity=N, vd_lin=0.05, vd_sat=0.85, vdd=0.85, width=1.0"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step_id": 1,
+          "request_id": 1,
+          "step_order": 1,
+          "role_label": "1차 검토",
+          "approver_name": "김민수 파트장",
+          "status": "APPROVED",
+          "comment": "FET SUB 핀 및 VDD 마진 검토 완료",
+          "decided_at": "2026-12-16T12:29:18"
+        },
+        {
+          "step_id": 2,
+          "request_id": 1,
+          "step_order": 2,
+          "role_label": "2차 최종승인",
+          "approver_name": "박지훈 팀장",
+          "status": "APPROVED",
+          "comment": "운영본 반영 승인 (FET v2, NFET_01 v2)",
+          "decided_at": "2026-12-16T12:29:18"
+        }
+      ],
+      "changes": [
+        {
+          "change_id": 1,
+          "request_id": 1,
+          "entity_type": "type",
+          "entity_key": "FET",
+          "op": "MODIFY",
+          "base_rev": 1,
+          "new_rev": 2,
+          "before_json": "{\"id\":\"\",\"type\":\"FET\",\"subtypes\":\"IO\",\"pin_order\":\"DRAIN,GATE,SOURCE,BULK\",\"optional_pins\":\"\",\"categories\":\"IOFF,VT,SS,IDLIN,IDSAT\",\"polarity\":\"N/P\",\"specs\":\"polarity, vdd, width, length, num, vd_lin, i_target, vd_sat, i_force\",\"memo\":\"\",\"rev_no\":1}",
+          "after_json": "{\"id\":\"type-1\",\"type\":\"FET\",\"subtypes\":\"IO\",\"pin_order\":\"DRAIN,GATE,SOURCE,BULK\",\"optional_pins\":\"SUB\",\"categories\":\"IOFF,VT,SS,IDLIN,IDSAT\",\"polarity\":\"N/P\",\"specs\":\"polarity, vdd, width, length, num, vd_lin, i_target, vd_sat, i_force\",\"memo\":\"SUB 옵션 핀 추가\",\"rev_no\":1}"
+        },
+        {
+          "change_id": 2,
+          "request_id": 1,
+          "entity_type": "dut",
+          "entity_key": "TEG_M01::NFET_01::NOM",
+          "op": "MODIFY",
+          "base_rev": 1,
+          "new_rev": 2,
+          "before_json": "{\"id\":\"dut-1\",\"module\":\"TEG_M01\",\"dut\":\"NFET_01\",\"group\":\"NOM\",\"type\":\"FET\",\"subtype\":\"DEFAULT\",\"pins\":[\"1\",\"2\",\"3\",\"4\"],\"items\":\"IOFF,VT,SS,IDLIN,IDSAT\",\"specValues\":{\"i_target\":\"1e-7\",\"length\":\"0.1\",\"num\":\"1\",\"polarity\":\"N\",\"vd_lin\":\"0.05\",\"vd_sat\":\"0.8\",\"vdd\":\"0.8\",\"width\":\"1.0\"},\"rev_no\":1}",
+          "after_json": "{\"id\":\"dut-1\",\"module\":\"TEG_M01\",\"dut\":\"NFET_01\",\"group\":\"NOM\",\"type\":\"FET\",\"subtype\":\"DEFAULT\",\"pins\":[\"1\",\"2\",\"3\",\"4\"],\"items\":\"IOFF,VT,SS,IDLIN,IDSAT\",\"specValues\":{\"i_target\":\"1e-7\",\"length\":\"0.1\",\"num\":\"1\",\"polarity\":\"N\",\"vd_lin\":\"0.05\",\"vd_sat\":\"0.85\",\"vdd\":\"0.85\",\"width\":\"1.0\"},\"rev_no\":1}"
+        }
+      ],
+      "created_at": "2026-12-16T12:29:18",
+      "decided_at": "2026-12-16T12:29:18"
+    }
+  ],
+  "locks": [
+    {
+      "entity_type": "type",
+      "entity_key": "CAP",
+      "request_id": 3,
+      "locked_by": "이서연 책임",
+      "locked_at": "2026-12-16T12:29:18",
+      "title": "CAP 기준정보 고주파 측정 메모 보완"
+    },
+    {
+      "entity_type": "category",
+      "entity_key": "IDSS_HT",
+      "request_id": 4,
+      "locked_by": "차보람 선임",
+      "locked_at": "2026-12-16T12:29:18",
+      "title": "2026 Q4 고온 누설(IDSS_HT) 신설 및 FET·TEG_M02 개정"
+    },
+    {
+      "entity_type": "category",
+      "entity_key": "VT",
+      "request_id": 4,
+      "locked_by": "차보람 선임",
+      "locked_at": "2026-12-16T12:29:18",
+      "title": "2026 Q4 고온 누설(IDSS_HT) 신설 및 FET·TEG_M02 개정"
+    },
+    {
+      "entity_type": "type",
+      "entity_key": "FET",
+      "request_id": 4,
+      "locked_by": "차보람 선임",
+      "locked_at": "2026-12-16T12:29:18",
+      "title": "2026 Q4 고온 누설(IDSS_HT) 신설 및 FET·TEG_M02 개정"
+    },
+    {
+      "entity_type": "dut",
+      "entity_key": "TEG_M01::NFET_01::NOM",
+      "request_id": 4,
+      "locked_by": "차보람 선임",
+      "locked_at": "2026-12-16T12:29:18",
+      "title": "2026 Q4 고온 누설(IDSS_HT) 신설 및 FET·TEG_M02 개정"
+    },
+    {
+      "entity_type": "dut",
+      "entity_key": "TEG_M02::PFET_HVT_01::HVT",
+      "request_id": 4,
+      "locked_by": "차보람 선임",
+      "locked_at": "2026-12-16T12:29:18",
+      "title": "2026 Q4 고온 누설(IDSS_HT) 신설 및 FET·TEG_M02 개정"
+    }
+  ]
+}

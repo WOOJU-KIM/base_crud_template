@@ -471,7 +471,7 @@ export function DutSpecTab({
       {
         key: 'rev_no',
         header: '버전',
-        width: pixel(76),
+        width: pixel(60),
         align: 'center',
         renderCell: (item) => {
           const lk = lockMap.get(lockMapKey('dut', dutEntityKey(item)));
@@ -480,9 +480,10 @@ export function DutSpecTab({
               <Button
                 size="sm"
                 variant="secondary"
-                icon={<Lock size={11} />}
+                icon={<Lock size={13} />}
                 label="결재중"
-                tooltip={`#${lk.request_id} · ${lk.locked_by} (클릭하여 결재 확인)`}
+                isIconOnly
+                tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
                 onClick={() => onOpenApprovalRequest?.(lk.request_id)}
               />
             );
