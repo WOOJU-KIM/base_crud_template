@@ -20,7 +20,6 @@ import {
   FileJson,
   FileSpreadsheet,
   RotateCcw,
-  Save,
   MoreHorizontal,
   Database,
   Send,
@@ -72,7 +71,6 @@ export function TestplanV20Page({
   const [dutSubPane, setDutSubPane] = useState<DutSubPaneId>('p1');
   const [excelAll, setExcelAll] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<DbStatus>('loading');
-  const [lastSavedAt, setLastSavedAt] = useState<string>('');
   const [approvalDialogOpen, setApprovalDialogOpen] = useState<boolean>(false);
   const [approvalRequests, setApprovalRequests] = useState<ApprovalRequest[]>(
     []
@@ -133,33 +131,6 @@ export function TestplanV20Page({
 
   const plan = useMemo(() => buildTestplan(state), [state]);
 
-  const handleManualDbSave = () => {
-    setDbStatus('saving');
-    fetch('/api/testplan/state/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ state }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((res) => {
-        setDbStatus('connected');
-        setLastSavedAt(String(res?.saved_at ?? ''));
-        reloadPublishedState(false);
-        toast({
-          body: `DB 저장 완료 (DUT ${res?.duts ?? state.duts.length}건 · 플랜 ${
-            res?.plan_items ?? plan.rows.length
-          }건)`,
-        });
-      })
-      .catch(() => {
-        setDbStatus('offline');
-        toast({ body: 'DB API 서버에 연결할 수 없습니다 (포트 8090 확인).' });
-      });
-  };
-
   const handleExportCsv = () => {
     const csv = '\uFEFF' + buildPlanCsv(plan);
     triggerFileDownload(
@@ -219,9 +190,7 @@ export function TestplanV20Page({
 
   const dbStatusText =
     dbStatus === 'connected'
-      ? lastSavedAt
-        ? `DB 저장됨 (${lastSavedAt.slice(11)})`
-        : 'DB 연결됨'
+      ? 'DB 연결됨'
       : dbStatus === 'saving'
       ? 'DB 저장 중...'
       : dbStatus === 'loading'
@@ -358,7 +327,7 @@ export function TestplanV20Page({
               )}
             </HStack>
 
-            {/* 우측: 결재 상신 + DB 저장 + 내보내기 드롭다운 + 더보기 메뉴 */}
+            {/* 우측: 결재 상신 + 내보내기 드롭다운 + 더보기 메뉴 */}
             {section !== 'approvals' && (
               <HStack gap={1.5} vAlign="center">
                 <Button
@@ -367,13 +336,6 @@ export function TestplanV20Page({
                   icon={<Send size={13} />}
                   label="결재 상신"
                   onClick={() => void handleOpenApprovalSubmit()}
-                />
-                <Button
-                  size="sm"
-                  variant={unlockedChangeCount > 0 ? 'secondary' : 'primary'}
-                  icon={<Save size={13} />}
-                  label="DB 저장"
-                  onClick={handleManualDbSave}
                 />
                 <DropdownMenu
                   button={{
@@ -432,6 +394,19 @@ export function TestplanV20Page({
                       icon: <FileSpreadsheet size={13} />,
                       onClick: () => setExcelAll((v) => !v),
                     },
+                    ...(unlockedChangeCount > 0
+                      ? [
+                          {
+                            id: 'discard-draft',
+                            label: '미상신 편집 취소 (운영본 복원)',
+                            icon: <RotateCcw size={13} />,
+                            onClick: () => {
+                              setState(publishedState);
+                              toast({ body: '미상신 편집 내용을 취소하고 운영본으로 되돌렸습니다.' });
+                            },
+                          },
+                        ]
+                      : []),
                     { type: 'divider' },
                     {
                       id: 'reset-seed',
