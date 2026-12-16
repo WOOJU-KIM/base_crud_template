@@ -4,10 +4,8 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Heading } from '@astryxdesign/core/Heading';
-import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Button } from '@astryxdesign/core/Button';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import {
@@ -181,24 +179,6 @@ export function TestplanV20Page({
       });
   };
 
-  const dbStatusTone: 'success' | 'warning' | 'accent' | 'neutral' =
-    dbStatus === 'connected'
-      ? 'success'
-      : dbStatus === 'saving'
-      ? 'accent'
-      : dbStatus === 'loading'
-      ? 'neutral'
-      : 'warning';
-
-  const dbStatusText =
-    dbStatus === 'connected'
-      ? 'DB 연결됨'
-      : dbStatus === 'saving'
-      ? 'DB 저장 중...'
-      : dbStatus === 'loading'
-      ? '불러오는 중...'
-      : '오프라인';
-
   const handleOpenApprovalSubmit = async () => {
     if (dbStatus !== 'offline') {
       await refreshApprovalsAndLocks();
@@ -289,7 +269,7 @@ export function TestplanV20Page({
       header={
         <LayoutHeader padding={3}>
           <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-            {/* 좌측: 간결한 1줄 타이틀 + DB 상태 도트 + 핵심 요약 */}
+            {/* 좌측: 간결한 1줄 타이틀 + 핵심 요약 */}
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Heading level={4}>
                 {section === 'master'
@@ -298,12 +278,6 @@ export function TestplanV20Page({
                   ? '결재함'
                   : 'Test Plan'}
               </Heading>
-              <HStack gap={1} vAlign="center">
-                <StatusDot label={dbStatusText} variant={dbStatusTone} />
-                <Text type="supporting" color="secondary">
-                  {dbStatusText}
-                </Text>
-              </HStack>
               {section === 'dut-spec' && (
                 <SegmentedControl
                   label="DUT 및 최종 테스트플랜 전환"
