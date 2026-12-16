@@ -492,3 +492,98 @@ func TestNStageApprovalWorkflowAndDiff(t *testing.T) {
 	}
 }
 
+func TestProcessPartMasterIndependentCloneAndScopedApproval(t *testing.T) {
+	store, _ := setupTestServer(t)
+
+	// 1. Default base state has N2_LOGIC::__BASE__ with seeded DUTs
+	baseState, err := store.GetFrontendStateForPart(DefaultBasePartID)
+	if err != nil {
+		t.Fatalf("GetFrontendStateForPart base failed: %v", err)
+	}
+	if len(baseState.State.Duts) == 0 {
+		t.Fatalf("expected seeded DUTs on base part")
+	}
+
+	// 2. Independently clone PART_A_LP from N2_LOGIC::__BASE__
+	partA, err := store.CreatePartMaster(CreatePartMasterPayload{
+		ProcessID:    DefaultProcessID,
+		PartCode:     "PART_A_LP",
+		SourcePartID: DefaultBasePartID,
+		Memo:         "저전력 파생",
+	})
+	if err != nil {
+		t.Fatalf("CreatePartMaster failed: %v", err)
+	}
+	if partA.DutCount != len(baseState.State.Duts) {
+		t.Fatalf("expected cloned dut_count=%d, got %d", len(baseState.State.Duts), partA.DutCount)
+	}
+	if partA.RevID == baseState.RevID {
+		t.Fatalf("expected distinct independent rev_id for cloned part")
+	}
+
+	// 3. Submit approval modifying TEG_M01 on PART_A_LP ONLY
+	partAState, err := store.GetFrontendStateForPart(partA.PartID)
+	if err != nil {
+		t.Fatalf("GetFrontendStateForPart partA failed: %v", err)
+	}
+	m01A := []TpDut{}
+	for _, d := range partAState.State.Duts {
+		if d.Module == "TEG_M01" {
+			if d.Dut == "NFET_01" && d.Group == "NOM" {
+				d.SpecValues["vdd"] = "0.75"
+			}
+			m01A = append(m01A, d)
+		}
+	}
+	m01AJSON, _ := json.Marshal(m01A)
+	reqA, err := store.CreateApprovalRequest(CreateApprovalPayload{
+		Title:     "PART_A_LP TEG_M01 VDD 0.75V",
+		Requester: "테스터A",
+		PartID:    partA.PartID,
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "홍길동"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "module", EntityKey: "TEG_M01", Op: "MODIFY", BaseRev: 1, After: m01AJSON}},
+	})
+	if err != nil {
+		t.Fatalf("CreateApprovalRequest on PART_A_LP failed: %v", err)
+	}
+
+	// 4. Scoped Lock Verification: TEG_M01 on BASE must NOT be blocked by PART_A_LP's lock!
+	m01Base := []TpDut{}
+	for _, d := range baseState.State.Duts {
+		if d.Module == "TEG_M01" {
+			if d.Dut == "NFET_01" {
+				d.SpecValues["vdd"] = "0.95"
+			}
+			m01Base = append(m01Base, d)
+		}
+	}
+	m01BaseJSON, _ := json.Marshal(m01Base)
+	reqBase, err := store.CreateApprovalRequest(CreateApprovalPayload{
+		Title:     "BASE TEG_M01 VDD 0.95V",
+		Requester: "테스터B",
+		PartID:    DefaultBasePartID,
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "홍길동"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "module", EntityKey: "TEG_M01", Op: "MODIFY", BaseRev: 1, After: m01BaseJSON}},
+	})
+	if err != nil {
+		t.Fatalf("expected BASE TEG_M01 to be unlocked in parallel with PART_A_LP, got error: %v", err)
+	}
+
+	// 5. Approve PART_A_LP only -> verify BASE is untouched and ComparePartMasters detects the 1 diff!
+	if _, err := store.DecideApproval(reqA.RequestID, DecideApprovalPayload{Decision: "APPROVED", Actor: "홍길동"}); err != nil {
+		t.Fatalf("approve reqA failed: %v", err)
+	}
+	if err := store.CancelApproval(reqBase.RequestID); err != nil {
+		t.Fatalf("cancel reqBase failed: %v", err)
+	}
+
+	cmp, err := store.ComparePartMasters(DefaultBasePartID, partA.PartID)
+	if err != nil {
+		t.Fatalf("ComparePartMasters failed: %v", err)
+	}
+	if cmp.ModifiedCount != 1 {
+		t.Fatalf("expected ModifiedCount=1 between BASE and PART_A_LP, got %+v", cmp)
+	}
+}
+
+

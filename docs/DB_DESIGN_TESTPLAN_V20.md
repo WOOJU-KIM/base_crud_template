@@ -1,9 +1,9 @@
 # Testplan v20 DB 설계서 (Oracle 19c / 21c / 23ai 기준)
 
-> **대상 시스템**: Testplan v20 (기준정보 · 모듈·DUT·스펙 정보 · N단 결재 및 동시성 제어)
-> **표준 접두사**: 전체 14개 테이블 모두 **`TP_`** 접두사로 통일
+> **대상 시스템**: Testplan v20 (Test 기준정보 · 공법/Part Master 계층 Test Plan · N단 결재 및 동시성 제어)
+> **표준 접두사**: 전체 16개 테이블 모두 **`TP_`** 접두사로 통일
 > **DDL 원본**: [`server/schema_oracle.sql`](../server/schema_oracle.sql)
-> **백엔드 구현**: Go (`server/go/db.go`, `server/go/approval.go`) — 개발/검증은 Oracle 호환 SQLite WAL, 양산은 Oracle 그대로 이식 가능
+> **백엔드 구현**: Go (`server/go/db.go`, `server/go/hierarchy.go`, `server/go/approval.go`) — 개발/검증은 Oracle 호환 SQLite WAL, 양산은 Oracle 그대로 이식 가능
 
 ---
 
@@ -15,13 +15,16 @@
 2. **운영본(Published) / 작업본(ChangeSet) 완전 분리**
    - 코어 10개 테이블(`TP_TYPE`, `TP_CATEGORY`, `TP_ALGORITHM`, `TP_DUT`, `TP_PLAN_ITEM` 등)은 **항상 최종 승인된 공식 운영본만 보관**합니다.
    - 결재 상신 시 전체 DB 스냅샷 대신 **실제 변경된 요소만 `TP_APPROVAL_CHANGE`에 저장**하므로 10만 행 양산 환경에서도 결재 데이터 용량이 최소화됩니다.
-3. **요소별 개별 버전 (`REV_NO`) + DB 레벨 동시성 락 (`TP_APPROVAL_LOCK`)**
-   - `TP_TYPE`, `TP_CATEGORY`, `TP_ALGORITHM`, `TP_DUT` 각 행마다 독립 `REV_NO`를 관리해, 승인 시 **변경된 요소의 버전만 `+1`** 됩니다.
-   - `TP_APPROVAL_LOCK`에 `PRIMARY KEY (ENTITY_TYPE, ENTITY_KEY)` 제약을 걸어, 여러 담당자가 동시에 작업해도 **동일 요소의 중복 결재·덮어쓰기가 물리적으로 불가능**합니다.
+3. **요소별 개별 버전 (`REV_NO`) + Part 스코프 동시성 락 (`TP_APPROVAL_LOCK`)**
+   - `TP_TYPE`, `TP_CATEGORY`, `TP_ALGORITHM`, `TP_DUT` 각 행마다 독립 `REV_NO`를 관리해, 승인 시 **변경된 요소(모듈)의 버전만 `+1`** 됩니다.
+   - `TP_APPROVAL_LOCK`에 `PRIMARY KEY (ENTITY_TYPE, ENTITY_KEY, PART_ID)` 제약을 걸어, 기준정보는 전역(`PART_ID=''`), 모듈은 Part별(`PART_ID='<PROCESS_ID>::<PART_CODE>'`)로 **중복 결재·덮어쓰기를 물리적으로 차단**하면서도 서로 다른 Part의 동일 모듈명은 병렬 작업이 가능합니다.
+4. **공법(`TP_PROCESS`) → 기본 / Part Master(`TP_PART_MASTER`) 독립 복제 계층**
+   - 모든 공법(`PROCESS_ID`)은 반드시 1개의 `기본 (표준)` (`PART_CODE='__BASE__'`, `IS_BASE=1`)을 가지며, 파생 `Part Master`는 `기본`과 동급 형제 노드로 존재합니다.
+   - 각 `TP_PART_MASTER`는 **자신만의 독립된 `TP_PLAN_REVISION(REV_ID)`과 독립된 `TP_DUT` 세트**를 소유합니다. 파생 시 원본의 `TP_DUT`를 Deep Clone하므로, 이후 원본(`기본`)을 수정해도 파생 Part에 의도치 않은 영향이 전파되지 않습니다.
 
 ---
 
-## 2. 전체 테이블 목록 (14개 — 전원 `TP_` 접두사)
+## 2. 전체 테이블 목록 (16개 — 전원 `TP_` 접두사)
 
 | # | 영역 | 테이블명 | 역할 | 개별 버전(`REV_NO`) |
 | :-: | :--- | :--- | :--- | :-: |
@@ -31,14 +34,16 @@
 | 4 | 기준정보 | `TP_ALGORITHM` | SDK 측정 알고리즘 마스터 | **O** |
 | 5 | 기준정보 | `TP_CATEGORY` | 측정 Category 마스터 (Type ↔ Algorithm 브릿지) | **O** |
 | 6 | 기준정보 | `TP_TYPE_CATEGORY` | Type ↔ Category N:M 매핑 및 테스트 순서 | - |
-| 7 | 플랜/DUT | `TP_PLAN_REVISION` | 테스트플랜 리비전 헤더 (`DRAFT`/`RELEASED`/`ARCHIVED`) | - |
-| 8 | 플랜/DUT | `TP_DUT` | 모듈·DUT·스펙 입력 마스터 (10만 행+) | **O** |
-| 9 | 플랜/DUT | `TP_PLAN_ITEM` | 최종 계산·구체화된 테스트플랜 (10만 행+) | - |
-| 10 | 감사 로그 | `TP_CHANGE_LOG` | 엔티티 변경 감사 로그 | - |
-| 11 | 결재/락 | `TP_APPROVAL_REQUEST` | 결재 요청 헤더 (제목·작성자·상태·진행 단계·Diff) | - |
-| 12 | 결재/락 | `TP_APPROVAL_STEP` | N단 결재선 단계 (결재/합의·승인자·의견·시각) | - |
-| 13 | 결재/락 | `TP_APPROVAL_CHANGE` | 결재 포함 변경 요소(ChangeSet: `ADD`/`MODIFY`/`DELETE`) | `BASE_REV`/`NEW_REV` |
-| 14 | 결재/락 | `TP_APPROVAL_LOCK` | 활성 행 단위 결재 락 (**유일성 PK 보장**) | - |
+| 7 | 계층 | `TP_PROCESS` | 최상위 공법(Process ID) 마스터 (`N2_LOGIC`, `N3E_MOBILE` 등) | - |
+| 8 | 계층 | `TP_PART_MASTER` | 공법 하위 `기본(__BASE__)` 및 파생 Part Master (각 독립 `REV_ID` 소유) | - |
+| 9 | 플랜/DUT | `TP_PLAN_REVISION` | 테스트플랜 리비전 헤더 (`DRAFT`/`RELEASED`/`ARCHIVED`) | - |
+| 10 | 플랜/DUT | `TP_DUT` | 모듈·DUT·스펙 입력 마스터 (10만 행+, Part별 독립 `REV_ID`) | **O** |
+| 11 | 플랜/DUT | `TP_PLAN_ITEM` | 최종 계산·구체화된 테스트플랜 (10만 행+) | - |
+| 12 | 감사 로그 | `TP_CHANGE_LOG` | 엔티티 변경 감사 로그 | - |
+| 13 | 결재/락 | `TP_APPROVAL_REQUEST` | 결재 요청 헤더 (제목·작성자·`PART_ID`·상태·진행 단계·Diff) | - |
+| 14 | 결재/락 | `TP_APPROVAL_STEP` | N단 결재선 단계 (결재/합의·승인자·의견·시각) | - |
+| 15 | 결재/락 | `TP_APPROVAL_CHANGE` | 결재 포함 변경 요소(ChangeSet: `ADD`/`MODIFY`/`DELETE`) | `BASE_REV`/`NEW_REV` |
+| 16 | 결재/락 | `TP_APPROVAL_LOCK` | 활성 행/모듈 단위 결재 락 (**`(ENTITY_TYPE, ENTITY_KEY, PART_ID)` PK 보장**) | - |
 
 ---
 
@@ -46,6 +51,8 @@
 
 ```mermaid
 erDiagram
+    TP_PROCESS ||--o{ TP_PART_MASTER : "has base and derived parts"
+    TP_PLAN_REVISION ||--|| TP_PART_MASTER : "owned independently by"
     TP_TYPE ||--o{ TP_TYPE_PIN : "has pin slots"
     TP_TYPE ||--o{ TP_TYPE_CATEGORY : "maps categories"
     TP_CATEGORY ||--o{ TP_TYPE_CATEGORY : "mapped to types"
@@ -58,6 +65,20 @@ erDiagram
     TP_APPROVAL_REQUEST ||--o{ TP_APPROVAL_STEP : "N-stage steps"
     TP_APPROVAL_REQUEST ||--o{ TP_APPROVAL_CHANGE : "changed entities"
     TP_APPROVAL_REQUEST ||--o{ TP_APPROVAL_LOCK : "holds active locks"
+
+    TP_PROCESS {
+        VARCHAR2 PROCESS_ID PK
+        VARCHAR2 PROCESS_DESC
+    }
+    TP_PART_MASTER {
+        VARCHAR2 PART_ID PK
+        VARCHAR2 PROCESS_ID FK
+        VARCHAR2 PART_CODE
+        VARCHAR2 PART_LABEL
+        NUMBER IS_BASE
+        VARCHAR2 SOURCE_PART_ID
+        NUMBER REV_ID FK
+    }
 
     TP_TYPE {
         VARCHAR2 TYPE_CODE PK
@@ -103,6 +124,7 @@ erDiagram
         NUMBER REQUEST_ID PK
         VARCHAR2 TITLE
         VARCHAR2 REQUESTER
+        VARCHAR2 PART_ID
         VARCHAR2 STATUS
         NUMBER CURRENT_STEP
         NUMBER TOTAL_STEPS
@@ -119,6 +141,7 @@ erDiagram
     TP_APPROVAL_LOCK {
         VARCHAR2 ENTITY_TYPE PK
         VARCHAR2 ENTITY_KEY PK
+        VARCHAR2 PART_ID PK
         NUMBER REQUEST_ID FK
         VARCHAR2 LOCKED_BY
     }
@@ -195,7 +218,34 @@ erDiagram
 
 ---
 
-### 4.2 플랜 · DUT · 감사 로그 영역 (4개)
+### 4.2 공법 · Part Master 계층 영역 (2개)
+
+#### 7) `TP_PROCESS` (최상위 공법 마스터)
+| 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |
+| :--- | :--- | :-: | :--- | :--- |
+| `PROCESS_ID` | `VARCHAR2(64)` | N | - | **PK**, 공법 식별자 (`N2_LOGIC`, `N3E_MOBILE`, `SF4X_AUTO` 등) |
+| `PROCESS_DESC` | `VARCHAR2(256)` | Y | - | 공법 설명 |
+| `CREATED_AT` / `UPDATED_AT` | `TIMESTAMP` | N | `SYSTIMESTAMP` | 생성/수정 일시 |
+
+#### 8) `TP_PART_MASTER` (기본 및 파생 Part Master — 독립 복제 단위)
+| 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |
+| :--- | :--- | :-: | :--- | :--- |
+| `PART_ID` | `VARCHAR2(128)` | N | - | **PK**, 복합 식별자 (`<PROCESS_ID>::<PART_CODE>`, 예: `N2_LOGIC::__BASE__`, `N2_LOGIC::PART_A_LP`) |
+| `PROCESS_ID` | `VARCHAR2(64)` | N | - | **FK** → `TP_PROCESS(PROCESS_ID)` `ON DELETE CASCADE` |
+| `PART_CODE` | `VARCHAR2(64)` | N | - | Part 코드 (`__BASE__`는 공정 표준 기본, 그 외 파생 Part 코드) |
+| `PART_LABEL` | `VARCHAR2(128)` | N | - | 화면 표시명 (`기본 (표준)` 또는 Part 코드) |
+| `IS_BASE` | `NUMBER(1)` | N | `0` | `1`=공정 기본(표준), `0`=파생 Part (`CHECK IN (0, 1)`) |
+| `SOURCE_PART_ID` | `VARCHAR2(128)` | Y | - | 독립 복제 시 복사 원본 `PART_ID` (이력 추적용) |
+| `REV_ID` | `NUMBER(19)` | N | - | **FK** → `TP_PLAN_REVISION(REV_ID)` `ON DELETE CASCADE` (**각 Part별 독립 Test Plan 리비전**) |
+| `MEMO` | `VARCHAR2(500)` | Y | - | 비고 |
+| `CREATED_AT` / `UPDATED_AT` | `TIMESTAMP` | N | `SYSTIMESTAMP` | 생성/수정 일시 |
+| *(복합 유일 제약)* | `UQ_TP_PART_CODE` | - | - | **`UNIQUE (PROCESS_ID, PART_CODE)`** |
+
+> **사내 마스터 DB 연동 포인트**: UI의 `공법+대상 추가` 모달은 사내 별도 기준 DB 테이블에서 `SELECT DISTINCT PROCESS_ID, PART_MASTER FROM <사내_테이블>`로 후보를 조회·선택하여 `TP_PROCESS` / `TP_PART_MASTER`에 등록하는 구조입니다. 신규 공법 등록 시 해당 공법의 `기본 (표준)`(`__BASE__`)이 항상 1개 자동 생성됩니다.
+
+---
+
+### 4.3 플랜 · DUT · 감사 로그 영역 (4개)
 
 #### 7) `TP_PLAN_REVISION` (테스트플랜 리비전 헤더)
 | 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |
@@ -250,15 +300,16 @@ erDiagram
 
 ---
 
-### 4.3 N단 결재 · ChangeSet · 동시성 락 영역 (4개)
+### 4.4 N단 결재 · ChangeSet · 동시성 락 영역 (4개)
 
-#### 11) `TP_APPROVAL_REQUEST` (결재 요청 헤더)
+#### 13) `TP_APPROVAL_REQUEST` (결재 요청 헤더)
 | 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |
 | :--- | :--- | :-: | :--- | :--- |
 | `REQUEST_ID` | `NUMBER(19)` | N | `IDENTITY` | **PK**, 결재 요청 ID |
 | `TITLE` | `VARCHAR2(256)` | N | - | 결재 제목 |
 | `REASON` | `VARCHAR2(1000)` | Y | - | 변경 사유 |
 | `REQUESTER` | `VARCHAR2(64)` | N | - | 상신자 |
+| `PART_ID` | `VARCHAR2(128)` | N | `''` | 대상 `TP_PART_MASTER.PART_ID` (모듈 승인 시 해당 Part의 `REV_ID`에만 반영) |
 | `SCOPE` | `VARCHAR2(32)` | N | - | 변경 범위 (`MASTER` / `DUT_SPEC` / `BOTH`) |
 | `STATUS` | `VARCHAR2(16)` | N | `'PENDING'` | `CHECK IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELED')` |
 | `CURRENT_STEP` / `TOTAL_STEPS` | `NUMBER(5)` | N | `1` | 현재 결재 단계 / 전체 단계 수 (N단) |
@@ -290,11 +341,12 @@ erDiagram
 | `BEFORE_JSON` / `AFTER_JSON` | `CLOB` | Y | - | 해당 요소 1건의 변경 전/후 JSON |
 | *(복합 유일 제약)* | `UQ_TP_CHG_KEY` | - | - | `UNIQUE (REQUEST_ID, ENTITY_TYPE, ENTITY_KEY)` |
 
-#### 14) `TP_APPROVAL_LOCK` (활성 행 단위 결재 락)
+#### 16) `TP_APPROVAL_LOCK` (활성 행/모듈 단위 결재 락)
 | 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |
 | :--- | :--- | :-: | :--- | :--- |
 | `ENTITY_TYPE` | `VARCHAR2(32)` | N | - | **PK**, `CHECK IN ('type', 'category', 'algorithm', 'module')` |
 | `ENTITY_KEY` | `VARCHAR2(256)` | N | - | **PK**, 잠금 대상 키 (모듈 잠금 시 소속 DUT 전체 수정·추가·삭제·순서 변경 차단) |
+| `PART_ID` | `VARCHAR2(128)` | N | `''` | **PK**, 기준정보(`type`/`category`/`algorithm`)는 `''`(전역 잠금), `module`은 대상 `PART_ID`(Part별 독립 잠금) |
 | `REQUEST_ID` | `NUMBER(19)` | N | - | **FK** → `TP_APPROVAL_REQUEST(REQUEST_ID)` `ON DELETE CASCADE` |
 | `LOCKED_BY` | `VARCHAR2(64)` | N | - | 잠금 소유자 (상신자) |
 | `LOCKED_AT` | `TIMESTAMP` | N | `SYSTIMESTAMP` | 잠금 시각 |
@@ -355,6 +407,8 @@ sequenceDiagram
 | `IDX_TP_APPR_STATUS` | `TP_APPROVAL_REQUEST` | `(STATUS, CREATED_AT)` | 결재함 상태별 필터 및 최신순 정렬 |
 | `IDX_TP_STEP_REQ` | `TP_APPROVAL_STEP` | `(REQUEST_ID, STEP_ORDER)` | 결재선 단계 순서 조회 |
 | `IDX_TP_LOCK_REQ` | `TP_APPROVAL_LOCK` | `(REQUEST_ID)` | 승인/반려/취소 시 해당 요청의 락 일괄 해제 |
+| `IDX_TP_PART_PROC` | `TP_PART_MASTER` | `(PROCESS_ID, IS_BASE, PART_CODE)` | 공법별 기본 및 파생 Part Master 목록 조회 |
+| `IDX_TP_PART_REV` | `TP_PART_MASTER` | `(REV_ID)` | Part Master ↔ Test Plan 리비전 역참조 |
 
 ---
 

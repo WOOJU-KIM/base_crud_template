@@ -78,9 +78,13 @@ type StateCounts struct {
 }
 
 type FrontendStateResponse struct {
-	RevID  int64       `json:"rev_id"`
-	Counts StateCounts `json:"counts"`
-	State  TpState     `json:"state"`
+	RevID     int64              `json:"rev_id"`
+	ProcessID string             `json:"process_id"`
+	PartID    string             `json:"part_id"`
+	Processes []ProcessRecord    `json:"processes"`
+	Parts     []PartMasterRecord `json:"parts"`
+	Counts    StateCounts        `json:"counts"`
+	State     TpState            `json:"state"`
 }
 
 type SyncStateRequest struct {

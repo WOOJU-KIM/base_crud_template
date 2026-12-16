@@ -26,9 +26,27 @@ export function lockMapKey(entityType: EntityType, entityKey: string): string {
   return `${entityType}::${entityKey}`;
 }
 
-export function buildLockMap(locks: ApprovalLock[]): Map<string, ApprovalLock> {
+export const DEFAULT_BASE_PART_ID = 'N2_LOGIC::__BASE__';
+
+export function filterLocksForPart(
+  locks: ApprovalLock[],
+  partId?: string
+): ApprovalLock[] {
+  const curPart = (partId || DEFAULT_BASE_PART_ID).trim();
+  return locks.filter((lk) => {
+    if (lk.entity_type !== 'module') return true;
+    const lkPart = (lk.part_id || DEFAULT_BASE_PART_ID).trim();
+    return lkPart === curPart;
+  });
+}
+
+export function buildLockMap(
+  locks: ApprovalLock[],
+  partId?: string
+): Map<string, ApprovalLock> {
   const m = new Map<string, ApprovalLock>();
-  for (const lk of locks) {
+  const scoped = partId ? filterLocksForPart(locks, partId) : locks;
+  for (const lk of scoped) {
     m.set(lockMapKey(lk.entity_type, lk.entity_key), lk);
   }
   return m;

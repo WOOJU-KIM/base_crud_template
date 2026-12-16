@@ -49,6 +49,10 @@ func OpenTestplanDB(dbPath, seedPath string) (*TestplanDB, error) {
 		_ = sqlDB.Close()
 		return nil, err
 	}
+	if err := store.InitHierarchySchema(); err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
 
 	// Auto-seed if empty
 	var cnt int
@@ -223,7 +227,7 @@ CREATE INDEX IF NOT EXISTS IDX_TP_CAT_ALG         ON TP_CATEGORY (ALGORITHM_ID);
 
 func (s *TestplanDB) getActiveRevIDTx(tx *sql.Tx) (int64, error) {
 	var revID int64
-	err := tx.QueryRow(`SELECT REV_ID FROM TP_PLAN_REVISION WHERE STATUS = 'DRAFT' ORDER BY REV_ID DESC LIMIT 1`).Scan(&revID)
+	err := tx.QueryRow(`SELECT REV_ID FROM TP_PLAN_REVISION WHERE STATUS = 'DRAFT' ORDER BY REV_ID ASC LIMIT 1`).Scan(&revID)
 	if err == nil {
 		return revID, nil
 	}
@@ -240,7 +244,7 @@ func (s *TestplanDB) getActiveRevIDTx(tx *sql.Tx) (int64, error) {
 
 func (s *TestplanDB) getActiveRevID() (int64, error) {
 	var revID int64
-	err := s.db.QueryRow(`SELECT REV_ID FROM TP_PLAN_REVISION WHERE STATUS = 'DRAFT' ORDER BY REV_ID DESC LIMIT 1`).Scan(&revID)
+	err := s.db.QueryRow(`SELECT REV_ID FROM TP_PLAN_REVISION WHERE STATUS = 'DRAFT' ORDER BY REV_ID ASC LIMIT 1`).Scan(&revID)
 	if err == nil {
 		return revID, nil
 	}
@@ -589,8 +593,10 @@ func (s *TestplanDB) SeedFromJSON(seedPath string) (map[string]int, error) {
 		return nil, err
 	}
 	_, _ = s.db.Exec(`PRAGMA foreign_keys = ON;`)
-	// Reset baseline & pending approvals when re-seeding
-	_, _ = s.db.Exec(`DELETE FROM TP_APPROVAL_STEP; DELETE FROM TP_APPROVAL_REQUEST; DELETE FROM TP_APPROVAL_BASELINE;`)
+	// Reset baseline & pending approvals and re-initialize default Process / Part Master hierarchy
+	_, _ = s.db.Exec(`DELETE FROM TP_APPROVAL_LOCK; DELETE FROM TP_APPROVAL_CHANGE; DELETE FROM TP_APPROVAL_STEP; DELETE FROM TP_APPROVAL_REQUEST;`)
+	_, _ = s.db.Exec(`DELETE FROM TP_PART_MASTER; DELETE FROM TP_PROCESS;`)
+	_ = s.ensureDefaultHierarchyLocked()
 	return map[string]int{"duts": len(raw.Duts), "plan_items": planCount}, nil
 }
 
@@ -921,7 +927,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		}
 
 		outRows = append(outRows, PlanItemRow{
-			PlanItemID:         fmt.Sprintf("%s__%s", d.DutID, cc),
+			PlanItemID:         fmt.Sprintf("r%d__%s__%s", d.RevID, d.DutID, cc),
 			RevID:              d.RevID,
 			DutID:              d.DutID,
 			SeqNo:              seq,
@@ -1003,10 +1009,18 @@ func (s *TestplanDB) rebuildPlanForRevTx(tx *sql.Tx, revID int64) (int, error) {
 }
 
 func (s *TestplanDB) GetFrontendState() (*FrontendStateResponse, error) {
+	return s.GetFrontendStateForPart("")
+}
+
+func (s *TestplanDB) GetFrontendStateForPart(partID string) (*FrontendStateResponse, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	revID, err := s.getActiveRevID()
+	resolvedPartID, resolvedProcID, revID, err := s.resolvePartRevID(partID)
+	if err != nil {
+		return nil, err
+	}
+	procs, parts, err := s.listProcessesAndPartsNoLock()
 	if err != nil {
 		return nil, err
 	}
@@ -1138,7 +1152,11 @@ func (s *TestplanDB) GetFrontendState() (*FrontendStateResponse, error) {
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM TP_PLAN_ITEM WHERE REV_ID = ?`, revID).Scan(&totalPlan)
 
 	return &FrontendStateResponse{
-		RevID: revID,
+		RevID:     revID,
+		ProcessID: resolvedProcID,
+		PartID:    resolvedPartID,
+		Processes: procs,
+		Parts:     parts,
 		Counts: StateCounts{
 			Duts:      totalDuts,
 			PlanItems: totalPlan,

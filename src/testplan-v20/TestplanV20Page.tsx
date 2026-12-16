@@ -30,11 +30,17 @@ import {
   createInitialState,
   triggerFileDownload,
 } from './engine';
-import { computeLocalChanges } from './changeSetEngine';
+import {
+  computeLocalChanges,
+  DEFAULT_BASE_PART_ID,
+  filterLocksForPart,
+} from './changeSetEngine';
 import type {
   ApprovalChangeInput,
   ApprovalLock,
   ApprovalRequest,
+  PartMasterRecord,
+  ProcessRecord,
   TpState,
 } from './types';
 import { DutSpecTab } from './components/DutSpecTab';
@@ -75,6 +81,22 @@ export function TestplanV20Page({
   );
   const [activeLocks, setActiveLocks] = useState<ApprovalLock[]>([]);
   const [focusRequestId, setFocusRequestId] = useState<number>(0);
+  const [processes, setProcesses] = useState<ProcessRecord[]>([
+    { process_id: 'N2_LOGIC', process_desc: '2nm Logic 표준 공정' },
+  ]);
+  const [parts, setParts] = useState<PartMasterRecord[]>([
+    {
+      part_id: DEFAULT_BASE_PART_ID,
+      process_id: 'N2_LOGIC',
+      part_code: '__BASE__',
+      part_label: '기본 (표준)',
+      is_base: true,
+      rev_id: 1,
+      dut_count: 0,
+      module_count: 0,
+    },
+  ]);
+  const [selectedPartId, setSelectedPartId] = useState<string>(DEFAULT_BASE_PART_ID);
 
   const refreshApprovalsAndLocks = async (): Promise<void> => {
     try {
@@ -92,37 +114,104 @@ export function TestplanV20Page({
     }
   };
 
-  const reloadPublishedState = (syncWorking = true) => {
-    fetch('/api/testplan/state')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (data?.state) {
-          const st = data.state as TpState;
-          setPublishedState(st);
-          if (syncWorking) {
-            setState(st);
-          }
+  const reloadPublishedState = async (
+    syncWorking = true,
+    partIdOverride?: string
+  ): Promise<void> => {
+    const targetPartId = partIdOverride ?? selectedPartId;
+    try {
+      const qs = targetPartId
+        ? `?part_id=${encodeURIComponent(targetPartId)}`
+        : '';
+      const res = await fetch(`/api/testplan/state${qs}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data?.processes) && data.processes.length > 0) {
+        setProcesses(data.processes as ProcessRecord[]);
+      }
+      if (Array.isArray(data?.parts) && data.parts.length > 0) {
+        setParts(data.parts as PartMasterRecord[]);
+      }
+      if (typeof data?.part_id === 'string' && data.part_id) {
+        setSelectedPartId(data.part_id);
+      }
+      if (data?.state) {
+        const st = data.state as TpState;
+        setPublishedState(st);
+        if (syncWorking) {
+          setState(st);
         }
-        setDbStatus('connected');
-        refreshApprovalsAndLocks();
-      })
-      .catch(() => {
-        setDbStatus('offline');
-      });
+      }
+      setDbStatus('connected');
+      void refreshApprovalsAndLocks();
+    } catch {
+      setDbStatus('offline');
+    }
   };
 
   // Load initial official published state from SQLite DB API
   useEffect(() => {
-    reloadPublishedState(true);
+    void reloadPublishedState(true, DEFAULT_BASE_PART_ID);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const localCandidates = useMemo(
-    () => computeLocalChanges(publishedState, state, activeLocks),
-    [publishedState, state, activeLocks]
+  const scopedLocks = useMemo(
+    () => filterLocksForPart(activeLocks, selectedPartId),
+    [activeLocks, selectedPartId]
   );
+
+  const localCandidates = useMemo(
+    () => computeLocalChanges(publishedState, state, scopedLocks),
+    [publishedState, state, scopedLocks]
+  );
+
+  const handleSelectPartId = async (nextPartId: string) => {
+    if (!nextPartId || nextPartId === selectedPartId) return;
+    setSelectedPartId(nextPartId);
+    await reloadPublishedState(true, nextPartId);
+  };
+
+  const handleCreatePartMaster = async (payload: {
+    process_id: string;
+    part_code: string;
+    source_part_id: string;
+    memo?: string;
+  }): Promise<void> => {
+    const res = await fetch('/api/testplan/parts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error || `HTTP ${res.status}`);
+    }
+    const created = data.part as PartMasterRecord;
+    await reloadPublishedState(true, created.part_id);
+    toast({
+      body: `[${created.process_id}] '${created.part_label}' 생성 완료 (독립 복제 DUT ${created.dut_count}건)`,
+    });
+  };
+
+  const handleCreateProcess = async (payload: {
+    process_id: string;
+    process_desc?: string;
+  }): Promise<void> => {
+    const res = await fetch('/api/testplan/processes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error || `HTTP ${res.status}`);
+    }
+    const basePart = data.base_part as PartMasterRecord;
+    await reloadPublishedState(true, basePart.part_id);
+    toast({
+      body: `공정 '${basePart.process_id}' 및 기본(표준) Test Plan을 생성했습니다.`,
+    });
+  };
 
   const unlockedChangeCount = useMemo(
     () => localCandidates.filter((c) => !c.lock).length,
@@ -196,14 +285,14 @@ export function TestplanV20Page({
     const res = await fetch('/api/testplan/approvals', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, part_id: selectedPartId }),
     });
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }
     const reqId = data.request?.request_id ?? 0;
-    reloadPublishedState(true);
+    await reloadPublishedState(true, selectedPartId);
     setFocusRequestId(reqId);
     toast({
       body: `${payload.steps.length}단 결재 상신 완료 (#${reqId})`,
@@ -467,7 +556,13 @@ export function TestplanV20Page({
                   state={state}
                   plan={plan}
                   excelModeGlobal={excelAll}
-                  locks={activeLocks}
+                  locks={scopedLocks}
+                  processes={processes}
+                  parts={parts}
+                  selectedPartId={selectedPartId}
+                  onSelectPartId={handleSelectPartId}
+                  onCreatePartMaster={handleCreatePartMaster}
+                  onCreateProcess={handleCreateProcess}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
                   onUpdateDuts={(updater) =>
                     setState((prev) => ({ ...prev, duts: updater(prev.duts) }))

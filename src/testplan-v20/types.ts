@@ -150,6 +150,7 @@ export type EntityType = 'type' | 'category' | 'algorithm' | 'module';
 export interface ApprovalLock {
   entity_type: EntityType;
   entity_key: string;
+  part_id?: string;
   request_id: number;
   locked_by: string;
   locked_at: string;
@@ -182,6 +183,7 @@ export interface ApprovalRequest {
   reason: string;
   scope: 'MASTER' | 'DUT_SPEC' | 'BOTH' | 'NONE';
   requester: string;
+  part_id?: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELED';
   current_step: number;
   total_steps: number;
@@ -191,4 +193,47 @@ export interface ApprovalRequest {
   created_at: string;
   updated_at?: string;
   decided_at: string;
+}
+
+export interface ProcessRecord {
+  process_id: string;
+  process_desc: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PartMasterRecord {
+  part_id: string;
+  process_id: string;
+  part_code: string;
+  part_label: string;
+  is_base: boolean;
+  source_part_id?: string;
+  rev_id: number;
+  dut_count: number;
+  module_count: number;
+  memo?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PartDiffEntry {
+  module: string;
+  dut: string;
+  group: string;
+  action: 'add' | 'modify' | 'delete';
+  field: string;
+  before_val: string;
+  after_val: string;
+}
+
+export interface PartCompareResponse {
+  base_part_id: string;
+  target_part_id: string;
+  base_dut_count: number;
+  target_dut_count: number;
+  added_count: number;
+  modified_count: number;
+  deleted_count: number;
+  entries: PartDiffEntry[];
 }

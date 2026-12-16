@@ -85,6 +85,7 @@ type ApprovalChange struct {
 type ApprovalLock struct {
 	EntityType string `json:"entity_type"`
 	EntityKey  string `json:"entity_key"`
+	PartID     string `json:"part_id,omitempty"`
 	RequestID  int64  `json:"request_id"`
 	LockedBy   string `json:"locked_by"`
 	LockedAt   string `json:"locked_at"`
@@ -96,6 +97,7 @@ type ApprovalRequest struct {
 	Title       string           `json:"title"`
 	Reason      string           `json:"reason"`
 	Requester   string           `json:"requester"`
+	PartID      string           `json:"part_id,omitempty"`
 	Scope       string           `json:"scope"`
 	Status      string           `json:"status"` // PENDING | APPROVED | REJECTED | CANCELED
 	CurrentStep int              `json:"current_step"`
@@ -111,6 +113,7 @@ type CreateApprovalPayload struct {
 	Title     string                `json:"title"`
 	Reason    string                `json:"reason"`
 	Requester string                `json:"requester"`
+	PartID    string                `json:"part_id,omitempty"`
 	Steps     []ApprovalStepInput   `json:"steps"`
 	Changes   []ApprovalChangeInput `json:"changes"`
 }
@@ -144,6 +147,7 @@ CREATE TABLE IF NOT EXISTS TP_APPROVAL_REQUEST (
     TITLE           TEXT NOT NULL,
     REASON          TEXT DEFAULT '',
     REQUESTER       TEXT NOT NULL,
+    PART_ID         TEXT NOT NULL DEFAULT '',
     SCOPE           TEXT NOT NULL,
     STATUS          TEXT NOT NULL DEFAULT 'PENDING' CHECK (STATUS IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELED')),
     CURRENT_STEP    INTEGER NOT NULL DEFAULT 1,
@@ -182,10 +186,11 @@ CREATE TABLE IF NOT EXISTS TP_APPROVAL_CHANGE (
 CREATE TABLE IF NOT EXISTS TP_APPROVAL_LOCK (
     ENTITY_TYPE     TEXT NOT NULL CHECK (ENTITY_TYPE IN ('type', 'category', 'algorithm', 'module')),
     ENTITY_KEY      TEXT NOT NULL,
+    PART_ID         TEXT NOT NULL DEFAULT '',
     REQUEST_ID      INTEGER NOT NULL,
     LOCKED_BY       TEXT NOT NULL,
     LOCKED_AT       TEXT NOT NULL,
-    PRIMARY KEY (ENTITY_TYPE, ENTITY_KEY),
+    PRIMARY KEY (ENTITY_TYPE, ENTITY_KEY, PART_ID),
     FOREIGN KEY (REQUEST_ID) REFERENCES TP_APPROVAL_REQUEST(REQUEST_ID) ON DELETE CASCADE
 );
 
@@ -194,8 +199,34 @@ CREATE INDEX IF NOT EXISTS IDX_TP_STEP_REQ    ON TP_APPROVAL_STEP (REQUEST_ID, S
 CREATE INDEX IF NOT EXISTS IDX_TP_CHG_REQ     ON TP_APPROVAL_CHANGE (REQUEST_ID);
 CREATE INDEX IF NOT EXISTS IDX_TP_LOCK_REQ    ON TP_APPROVAL_LOCK (REQUEST_ID);
 `
-	_, err := s.db.Exec(ddl)
-	return err
+	if _, err := s.db.Exec(ddl); err != nil {
+		return err
+	}
+	// Safe idempotent migration for existing SQLite files missing PART_ID
+	_, _ = s.db.Exec(`ALTER TABLE TP_APPROVAL_REQUEST ADD COLUMN PART_ID TEXT NOT NULL DEFAULT ''`)
+	var curLockDDL string
+	_ = s.db.QueryRow(`SELECT COALESCE(sql, '') FROM sqlite_master WHERE type='table' AND name='TP_APPROVAL_LOCK'`).Scan(&curLockDDL)
+	if curLockDDL != "" && !strings.Contains(curLockDDL, "PART_ID") {
+		_, _ = s.db.Exec(`
+			CREATE TABLE TP_APPROVAL_LOCK_NEW (
+				ENTITY_TYPE TEXT NOT NULL CHECK (ENTITY_TYPE IN ('type', 'category', 'algorithm', 'module')),
+				ENTITY_KEY  TEXT NOT NULL,
+				PART_ID     TEXT NOT NULL DEFAULT '',
+				REQUEST_ID  INTEGER NOT NULL,
+				LOCKED_BY   TEXT NOT NULL,
+				LOCKED_AT   TEXT NOT NULL,
+				PRIMARY KEY (ENTITY_TYPE, ENTITY_KEY, PART_ID),
+				FOREIGN KEY (REQUEST_ID) REFERENCES TP_APPROVAL_REQUEST(REQUEST_ID) ON DELETE CASCADE
+			);
+			INSERT INTO TP_APPROVAL_LOCK_NEW (ENTITY_TYPE, ENTITY_KEY, PART_ID, REQUEST_ID, LOCKED_BY, LOCKED_AT)
+			SELECT ENTITY_TYPE, ENTITY_KEY, CASE WHEN ENTITY_TYPE = 'module' THEN 'N2_LOGIC::__BASE__' ELSE '' END, REQUEST_ID, LOCKED_BY, LOCKED_AT
+			FROM TP_APPROVAL_LOCK;
+			DROP TABLE TP_APPROVAL_LOCK;
+			ALTER TABLE TP_APPROVAL_LOCK_NEW RENAME TO TP_APPROVAL_LOCK;
+			CREATE INDEX IF NOT EXISTS IDX_TP_LOCK_REQ ON TP_APPROVAL_LOCK (REQUEST_ID);
+		`)
+	}
+	return nil
 }
 
 func (s *TestplanDB) ClearApprovalsAndLocks() error {
@@ -585,7 +616,7 @@ func (s *TestplanDB) ListActiveLocks() ([]ApprovalLock, error) {
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(`
-		SELECT l.ENTITY_TYPE, l.ENTITY_KEY, l.REQUEST_ID, l.LOCKED_BY, l.LOCKED_AT, COALESCE(r.TITLE, '')
+		SELECT l.ENTITY_TYPE, l.ENTITY_KEY, COALESCE(l.PART_ID, ''), l.REQUEST_ID, l.LOCKED_BY, l.LOCKED_AT, COALESCE(r.TITLE, '')
 		FROM TP_APPROVAL_LOCK l
 		LEFT JOIN TP_APPROVAL_REQUEST r ON r.REQUEST_ID = l.REQUEST_ID
 		ORDER BY l.LOCKED_AT DESC
@@ -598,7 +629,7 @@ func (s *TestplanDB) ListActiveLocks() ([]ApprovalLock, error) {
 	out := []ApprovalLock{}
 	for rows.Next() {
 		var lk ApprovalLock
-		if err := rows.Scan(&lk.EntityType, &lk.EntityKey, &lk.RequestID, &lk.LockedBy, &lk.LockedAt, &lk.Title); err == nil {
+		if err := rows.Scan(&lk.EntityType, &lk.EntityKey, &lk.PartID, &lk.RequestID, &lk.LockedBy, &lk.LockedAt, &lk.Title); err == nil {
 			out = append(out, lk)
 		}
 	}
@@ -639,7 +670,7 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	revID, err := s.getActiveRevIDTx(tx)
+	resolvedPartID, _, revID, err := s.resolvePartRevIDTx(tx, p.PartID)
 	if err != nil {
 		return nil, err
 	}
@@ -704,12 +735,16 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 		}
 		seen[dedupKey] = true
 
-		// Interlock #1: Active Lock Check (Row/Module Level)
+		// Interlock #1: Active Lock Check (Row/Module Level, scoped by PART_ID for module)
+		lockPartID := ""
+		if et == "module" {
+			lockPartID = resolvedPartID
+		}
 		var lockReqID int64
 		var lockedBy string
 		lockErr := tx.QueryRow(
-			`SELECT REQUEST_ID, LOCKED_BY FROM TP_APPROVAL_LOCK WHERE ENTITY_TYPE = ? AND ENTITY_KEY = ?`,
-			et, ek,
+			`SELECT REQUEST_ID, LOCKED_BY FROM TP_APPROVAL_LOCK WHERE ENTITY_TYPE = ? AND ENTITY_KEY = ? AND PART_ID = ?`,
+			et, ek, lockPartID,
 		).Scan(&lockReqID, &lockedBy)
 		if lockErr == nil {
 			return nil, &ConflictError{
@@ -956,9 +991,9 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 	ts := nowISO()
 
 	res, err := tx.Exec(
-		`INSERT INTO TP_APPROVAL_REQUEST (TITLE, REASON, REQUESTER, SCOPE, STATUS, CURRENT_STEP, TOTAL_STEPS, DIFF_JSON, CREATED_AT, DECIDED_AT)
-		 VALUES (?, ?, ?, ?, 'PENDING', 1, ?, ?, ?, '')`,
-		title, strings.TrimSpace(p.Reason), requester, diff.Scope, len(p.Steps), string(diffBytes), ts,
+		`INSERT INTO TP_APPROVAL_REQUEST (TITLE, REASON, REQUESTER, PART_ID, SCOPE, STATUS, CURRENT_STEP, TOTAL_STEPS, DIFF_JSON, CREATED_AT, DECIDED_AT)
+		 VALUES (?, ?, ?, ?, ?, 'PENDING', 1, ?, ?, ?, '')`,
+		title, strings.TrimSpace(p.Reason), requester, resolvedPartID, diff.Scope, len(p.Steps), string(diffBytes), ts,
 	)
 	if err != nil {
 		return nil, err
@@ -1016,10 +1051,14 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 			AfterJSON:  rc.afterJSON,
 		})
 
+		lockPartID := ""
+		if rc.entityType == "module" {
+			lockPartID = resolvedPartID
+		}
 		if _, err := tx.Exec(
-			`INSERT INTO TP_APPROVAL_LOCK (ENTITY_TYPE, ENTITY_KEY, REQUEST_ID, LOCKED_BY, LOCKED_AT)
-			 VALUES (?, ?, ?, ?, ?)`,
-			rc.entityType, rc.entityKey, reqID, requester, ts,
+			`INSERT INTO TP_APPROVAL_LOCK (ENTITY_TYPE, ENTITY_KEY, PART_ID, REQUEST_ID, LOCKED_BY, LOCKED_AT)
+			 VALUES (?, ?, ?, ?, ?, ?)`,
+			rc.entityType, rc.entityKey, lockPartID, reqID, requester, ts,
 		); err != nil {
 			return nil, &ConflictError{
 				Code:       "ENTITY_LOCKED",
@@ -1039,6 +1078,7 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 		Title:       title,
 		Reason:      strings.TrimSpace(p.Reason),
 		Requester:   requester,
+		PartID:      resolvedPartID,
 		Scope:       diff.Scope,
 		Status:      "PENDING",
 		CurrentStep: 1,
@@ -1059,7 +1099,7 @@ func (s *TestplanDB) ListApprovalRequests() ([]ApprovalRequest, error) {
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(`
-		SELECT REQUEST_ID, TITLE, REASON, REQUESTER, SCOPE, STATUS, CURRENT_STEP, TOTAL_STEPS, DIFF_JSON, CREATED_AT, DECIDED_AT
+		SELECT REQUEST_ID, TITLE, REASON, REQUESTER, COALESCE(PART_ID, ''), SCOPE, STATUS, CURRENT_STEP, TOTAL_STEPS, DIFF_JSON, CREATED_AT, DECIDED_AT
 		FROM TP_APPROVAL_REQUEST
 		ORDER BY REQUEST_ID DESC
 	`)
@@ -1072,7 +1112,7 @@ func (s *TestplanDB) ListApprovalRequests() ([]ApprovalRequest, error) {
 	for rows.Next() {
 		var r ApprovalRequest
 		var diffRaw string
-		if err := rows.Scan(&r.RequestID, &r.Title, &r.Reason, &r.Requester, &r.Scope, &r.Status, &r.CurrentStep, &r.TotalSteps, &diffRaw, &r.CreatedAt, &r.DecidedAt); err == nil {
+		if err := rows.Scan(&r.RequestID, &r.Title, &r.Reason, &r.Requester, &r.PartID, &r.Scope, &r.Status, &r.CurrentStep, &r.TotalSteps, &diffRaw, &r.CreatedAt, &r.DecidedAt); err == nil {
 			_ = json.Unmarshal([]byte(diffRaw), &r.Diff)
 			if r.Diff.Entries == nil {
 				r.Diff.Entries = []DiffEntry{}
@@ -1222,7 +1262,9 @@ func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*Appr
 }
 
 func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) error {
-	revID, err := s.getActiveRevIDTx(tx)
+	var reqPartID string
+	_ = tx.QueryRow(`SELECT COALESCE(PART_ID, '') FROM TP_APPROVAL_REQUEST WHERE REQUEST_ID = ?`, reqID).Scan(&reqPartID)
+	_, _, revID, err := s.resolvePartRevIDTx(tx, reqPartID)
 	if err != nil {
 		return err
 	}

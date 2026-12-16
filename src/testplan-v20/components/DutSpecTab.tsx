@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Layout, LayoutContent, LayoutFooter, LayoutHeader, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -18,6 +18,8 @@ import { Switch } from '@astryxdesign/core/Switch';
 import { Popover } from '@astryxdesign/core/Popover';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Banner } from '@astryxdesign/core/Banner';
 import { Divider } from '@astryxdesign/core/Divider';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import {
@@ -49,6 +51,10 @@ import {
   FileSpreadsheet,
   Undo2,
   Lock,
+  Workflow,
+  Package,
+  GitBranch,
+  GitCompare,
 } from 'lucide-react';
 import { buildLockMap, lockMapKey } from '../changeSetEngine';
 import { computeMultiRowSelection } from '../rowSelection';
@@ -69,13 +75,36 @@ import {
   nextUid,
   splitList,
 } from '../engine';
-import type { ApprovalLock, BuildPlanResult, TpDut, TpSpec, TpState } from '../types';
+import type {
+  ApprovalLock,
+  BuildPlanResult,
+  PartCompareResponse,
+  PartMasterRecord,
+  ProcessRecord,
+  TpDut,
+  TpSpec,
+  TpState,
+} from '../types';
 
 export interface DutSpecTabProps {
   state: TpState;
   plan: BuildPlanResult;
   excelModeGlobal: boolean;
   locks?: ApprovalLock[];
+  processes?: ProcessRecord[];
+  parts?: PartMasterRecord[];
+  selectedPartId?: string;
+  onSelectPartId?: (partId: string) => void | Promise<void>;
+  onCreatePartMaster?: (payload: {
+    process_id: string;
+    part_code: string;
+    source_part_id: string;
+    memo?: string;
+  }) => Promise<void>;
+  onCreateProcess?: (payload: {
+    process_id: string;
+    process_desc?: string;
+  }) => Promise<void>;
   onOpenApprovalRequest?: (requestId: number) => void;
   onUpdateDuts: (updater: (prev: TpDut[]) => TpDut[]) => void;
   onUpdateSpecs: (updater: (prev: TpSpec[]) => TpSpec[]) => void;
@@ -96,6 +125,12 @@ export function DutSpecTab({
   plan,
   excelModeGlobal,
   locks,
+  processes = [],
+  parts = [],
+  selectedPartId = 'N2_LOGIC::__BASE__',
+  onSelectPartId,
+  onCreatePartMaster,
+  onCreateProcess,
   onOpenApprovalRequest,
   onUpdateDuts,
   onUpdateSpecs,
@@ -144,6 +179,181 @@ export function DutSpecTab({
   const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
   const [importPasteText, setImportPasteText] = useState('');
   const [undoDutsSnapshot, setUndoDutsSnapshot] = useState<TpDut[] | null>(null);
+
+  // Process ID -> 기본 / Part Master 실제 DB 연동 상태 + 복제/생성/비교 모달
+  const selectedPart = useMemo(
+    () => parts.find((p) => p.part_id === selectedPartId) ?? parts[0],
+    [parts, selectedPartId]
+  );
+  const selectedProcessId = selectedPart?.process_id ?? processes[0]?.process_id ?? 'N2_LOGIC';
+
+  const partsOfSelectedProcess = useMemo(
+    () => parts.filter((p) => p.process_id === selectedProcessId),
+    [parts, selectedProcessId]
+  );
+
+  // 외부 마스터 DB(PROCESS_ID, PART_MASTER 컬럼 보유 테이블) DISTINCT 조회 샘플 (사내 백엔드 연동 시 API 교체)
+  const EXTERNAL_MASTER_ROWS = useMemo(
+    () => [
+      { process_id: 'N2_LOGIC', part_code: '__BASE__', part_label: '기본 (표준)', desc: '2nm Logic 표준 공정' },
+      { process_id: 'N2_LOGIC', part_code: 'PART_A_LP', part_label: 'PART_A_LP', desc: '2nm Logic 저전력 모바일 파생' },
+      { process_id: 'N2_LOGIC', part_code: 'PART_B_HP', part_label: 'PART_B_HP', desc: '2nm Logic 고성능 HPC 파생' },
+      { process_id: 'N2_LOGIC', part_code: 'PART_C_ULP', part_label: 'PART_C_ULP', desc: '2nm Logic 초저전력 파생' },
+      { process_id: 'N3E_MOBILE', part_code: '__BASE__', part_label: '기본 (표준)', desc: '3nm Mobile 저전력 공정' },
+      { process_id: 'N3E_MOBILE', part_code: 'PART_M1_AP', part_label: 'PART_M1_AP', desc: '3nm Mobile AP 제품군' },
+      { process_id: 'N3E_MOBILE', part_code: 'PART_M2_MODEM', part_label: 'PART_M2_MODEM', desc: '3nm Mobile Modem 제품군' },
+      { process_id: 'SF4X_AUTO', part_code: '__BASE__', part_label: '기본 (표준)', desc: '4nm Automotive 고신뢰성 공정' },
+      { process_id: 'SF4X_AUTO', part_code: 'PART_AU_MCU', part_label: 'PART_AU_MCU', desc: '4nm 전장용 MCU 제품군' },
+      { process_id: 'N2P_HPC', part_code: '__BASE__', part_label: '기본 (표준)', desc: '2nm Plus 고성능 공정 (신규 공법)' },
+      { process_id: 'N2P_HPC', part_code: 'PART_H1_GPU', part_label: 'PART_H1_GPU', desc: '2nm Plus AI/GPU 제품군' },
+      { process_id: 'SF2Z_BSPDN', part_code: '__BASE__', part_label: '기본 (표준)', desc: '2nm BSPDN 공정 (신규 공법)' },
+      { process_id: 'SF2Z_BSPDN', part_code: 'PART_Z1_SOC', part_label: 'PART_Z1_SOC', desc: '2nm BSPDN 플래그십 SoC' },
+    ],
+    []
+  );
+
+  // 공법+대상 추가 (외부 DB DISTINCT 선택) Dialog 상태
+  const [addMasterOpen, setAddMasterOpen] = useState(false);
+  const [extSearch, setExtSearch] = useState('');
+  const [extProcFilter, setExtProcFilter] = useState('ALL');
+  const [extOnlyUnregistered, setExtOnlyUnregistered] = useState(true);
+  const [extSelectedKey, setExtSelectedKey] = useState('');
+  const [extCloneSourceId, setExtCloneSourceId] = useState('');
+  const [addingMaster, setAddingMaster] = useState(false);
+  const [addMasterErr, setAddMasterErr] = useState('');
+
+  // 기본과 비교 Dialog 상태
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareResult, setCompareResult] = useState<PartCompareResponse | null>(null);
+  const [compareErr, setCompareErr] = useState('');
+
+  const registeredPartIds = useMemo(
+    () => new Set(parts.map((p) => p.part_id)),
+    [parts]
+  );
+
+  const extDistinctProcs = useMemo(() => {
+    const set = new Set(EXTERNAL_MASTER_ROWS.map((r) => r.process_id));
+    return [
+      { value: 'ALL', label: '전체 공법' },
+      ...Array.from(set).map((pid) => ({ value: pid, label: pid })),
+    ];
+  }, [EXTERNAL_MASTER_ROWS]);
+
+  const extFilteredRows = useMemo(() => {
+    const q = extSearch.trim().toLowerCase();
+    return EXTERNAL_MASTER_ROWS.map((r) => {
+      const partId = `${r.process_id}::${r.part_code}`;
+      const isRegistered = registeredPartIds.has(partId);
+      return {
+        id: partId,
+        ...r,
+        isRegistered,
+      };
+    }).filter((r) => {
+      if (extProcFilter !== 'ALL' && r.process_id !== extProcFilter) return false;
+      if (extOnlyUnregistered && r.isRegistered) return false;
+      if (q) {
+        const hay = `${r.process_id} ${r.part_label} ${r.part_code} ${r.desc}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [EXTERNAL_MASTER_ROWS, extOnlyUnregistered, extProcFilter, extSearch, registeredPartIds]);
+
+  const extSelectedRow = useMemo(
+    () => extFilteredRows.find((r) => r.id === extSelectedKey) ?? null,
+    [extFilteredRows, extSelectedKey]
+  );
+
+  const cloneSourceOptions = useMemo(() => {
+    const list = parts.map((p) => ({
+      value: p.part_id,
+      label: `${p.process_id} / ${p.part_label} (${p.dut_count} DUT)`,
+    }));
+    return list;
+  }, [parts]);
+
+  const handleSelectProcess = (procId: string) => {
+    const basePart =
+      parts.find((p) => p.process_id === procId && p.is_base) ??
+      parts.find((p) => p.process_id === procId);
+    if (basePart) {
+      setFilterModule('ALL');
+      setFilterType('ALL');
+      void onSelectPartId?.(basePart.part_id);
+    }
+  };
+
+  const handleSelectPart = (partId: string) => {
+    setFilterModule('ALL');
+    setFilterType('ALL');
+    void onSelectPartId?.(partId);
+  };
+
+  const handleOpenAddMaster = () => {
+    setExtSearch('');
+    setExtProcFilter('ALL');
+    setExtOnlyUnregistered(true);
+    setExtSelectedKey('');
+    const basePart = partsOfSelectedProcess.find((p) => p.is_base) ?? selectedPart ?? parts[0];
+    setExtCloneSourceId(basePart?.part_id ?? selectedPartId);
+    setAddMasterErr('');
+    setAddMasterOpen(true);
+  };
+
+  const handleConfirmAddMaster = async () => {
+    if (!extSelectedRow) return;
+    setAddingMaster(true);
+    setAddMasterErr('');
+    try {
+      const procExists = processes.some((p) => p.process_id === extSelectedRow.process_id);
+      if (!procExists && onCreateProcess) {
+        await onCreateProcess({
+          process_id: extSelectedRow.process_id,
+          process_desc: extSelectedRow.desc,
+        });
+      }
+      if (extSelectedRow.part_code !== '__BASE__' && onCreatePartMaster) {
+        await onCreatePartMaster({
+          process_id: extSelectedRow.process_id,
+          part_code: extSelectedRow.part_code,
+          source_part_id: extCloneSourceId || `${extSelectedRow.process_id}::__BASE__`,
+          memo: extSelectedRow.desc,
+        });
+      }
+      setAddMasterOpen(false);
+    } catch (e) {
+      setAddMasterErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAddingMaster(false);
+    }
+  };
+
+  const handleOpenCompareWithBase = async () => {
+    if (!selectedPart || selectedPart.is_base) return;
+    const basePart = partsOfSelectedProcess.find((p) => p.is_base);
+    if (!basePart) return;
+    setCompareOpen(true);
+    setCompareLoading(true);
+    setCompareErr('');
+    setCompareResult(null);
+    try {
+      const qs = new URLSearchParams({
+        base_part_id: basePart.part_id,
+        target_part_id: selectedPart.part_id,
+      });
+      const res = await fetch(`/api/testplan/parts/compare?${qs.toString()}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      setCompareResult(data as PartCompareResponse);
+    } catch (e) {
+      setCompareErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCompareLoading(false);
+    }
+  };
 
   const lockedModules = useMemo(
     () =>
@@ -1572,10 +1782,84 @@ export function DutSpecTab({
     </HStack>
   ) : null;
 
+  const processOptions = useMemo(
+    () =>
+      processes.map((p) => ({
+        value: p.process_id,
+        label: p.process_desc ? `${p.process_id} · ${p.process_desc}` : p.process_id,
+      })),
+    [processes]
+  );
+
+  const partOptions = useMemo(
+    () =>
+      partsOfSelectedProcess.map((p) => ({
+        value: p.part_id,
+        label: p.is_base
+          ? `${p.part_label} (${p.dut_count} DUT)`
+          : `${p.part_label} (${p.dut_count} DUT)`,
+      })),
+    [partsOfSelectedProcess]
+  );
+
   return (
     <>
       <Layout
         defaultHasDividers
+        header={
+          <LayoutHeader padding={2}>
+            {/* Process ID > 기본 / Part Master 상단 컨텍스트 바 */}
+            <HStack hAlign="start" vAlign="center" gap={1.5} wrap="wrap">
+              <Workflow size={14} />
+              <Text type="supporting" weight="semibold" color="secondary">
+                공정
+              </Text>
+              <Selector
+                label="공정 (Process ID)"
+                isLabelHidden
+                size="sm"
+                width={230}
+                hasSearch
+                value={selectedProcessId}
+                options={processOptions}
+                onChange={handleSelectProcess}
+              />
+              <Text type="supporting" color="secondary">
+                /
+              </Text>
+              {selectedPart?.is_base ? <Package size={14} /> : <GitBranch size={14} />}
+              <Text type="supporting" weight="semibold" color="secondary">
+                대상
+              </Text>
+              <Selector
+                label="대상 (기본 / Part Master)"
+                isLabelHidden
+                size="sm"
+                width={240}
+                hasSearch
+                value={selectedPart?.part_id ?? ''}
+                options={partOptions}
+                onChange={handleSelectPart}
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Plus size={13} />}
+                label="공법+대상 추가"
+                onClick={handleOpenAddMaster}
+              />
+              {selectedPart && !selectedPart.is_base && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<GitCompare size={13} />}
+                  label="기본과 비교"
+                  onClick={() => void handleOpenCompareWithBase()}
+                />
+              )}
+            </HStack>
+          </LayoutHeader>
+        }
         start={
           isLeftPanelOpen ? (
             <LayoutPanel width={224} padding={3}>
@@ -1586,183 +1870,183 @@ export function DutSpecTab({
               >
                 <VStack gap={3}>
                   {/* 검증 요약 카드 (Astryx ProgressBar + 상태 배지) */}
-                  <Card variant="muted" padding={3}>
-                    <VStack gap={1.5}>
-                      <HStack hAlign="between" vAlign="center">
-                        <Text type="supporting" weight="semibold">
-                          테스트플랜 검증
-                        </Text>
-                        <Badge
-                          variant={plan.errCount > 0 ? 'red' : 'green'}
-                          label={
-                            plan.errCount > 0
-                              ? `오류 ${plan.errCount}`
-                              : '모두 정상'
-                          }
-                        />
-                      </HStack>
-                      <ProgressBar
-                        label="검증 통과율"
-                        isLabelHidden
-                        value={passPct}
-                        max={100}
-                        variant={plan.errCount > 0 ? 'warning' : 'success'}
-                      />
-                      <HStack hAlign="between" vAlign="center">
-                        <Text type="supporting" color="secondary">
-                          정상 {plan.okCount} / {plan.rows.length}행
-                        </Text>
-                        <Text type="supporting" weight="semibold">
-                          {passPct}%
-                        </Text>
-                      </HStack>
-                    </VStack>
-                  </Card>
-
-                  {/* 빠른 보기 (List + ListItem) */}
-                  <VStack gap={1}>
-                    <HStack hAlign="between" vAlign="center">
-                      <Text type="supporting" weight="semibold" color="secondary">
-                        빠른 보기
-                      </Text>
-                      {hasActiveFilter && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          label="초기화"
-                          onClick={clearAllFilters}
-                        />
-                      )}
-                    </HStack>
-                    <List density="compact">
-                      <ListItem
-                        label="전체 DUT"
-                        startContent={<Layers size={14} />}
-                        endContent={
-                          <Badge
-                            variant={
-                              filterModule === 'ALL' &&
-                              filterType === 'ALL' &&
-                              !onlyErrors
-                                ? 'blue'
-                                : 'neutral'
-                            }
-                            label={`${state.duts.length}`}
+                      <Card variant="muted" padding={3}>
+                        <VStack gap={1.5}>
+                          <HStack hAlign="between" vAlign="center">
+                            <Text type="supporting" weight="semibold">
+                              테스트플랜 검증
+                            </Text>
+                            <Badge
+                              variant={plan.errCount > 0 ? 'red' : 'green'}
+                              label={
+                                plan.errCount > 0
+                                  ? `오류 ${plan.errCount}`
+                                  : '모두 정상'
+                              }
+                            />
+                          </HStack>
+                          <ProgressBar
+                            label="검증 통과율"
+                            isLabelHidden
+                            value={passPct}
+                            max={100}
+                            variant={plan.errCount > 0 ? 'warning' : 'success'}
                           />
-                        }
-                        isSelected={
-                          filterModule === 'ALL' &&
-                          filterType === 'ALL' &&
-                          !onlyErrors
-                        }
-                        onClick={() => {
-                          setFilterModule('ALL');
-                          setFilterType('ALL');
-                          setOnlyErrors(false);
-                        }}
-                      />
-                      <ListItem
-                        label="오류 DUT만"
-                        startContent={<AlertCircle size={14} />}
-                        endContent={
-                          <Badge
-                            variant={errorDutCount > 0 ? 'red' : 'green'}
-                            label={`${errorDutCount}`}
-                          />
-                        }
-                        isSelected={onlyErrors}
-                        onClick={() => setOnlyErrors((v) => !v)}
-                      />
-                    </List>
-                  </VStack>
+                          <HStack hAlign="between" vAlign="center">
+                            <Text type="supporting" color="secondary">
+                              정상 {plan.okCount} / {plan.rows.length}행
+                            </Text>
+                            <Text type="supporting" weight="semibold">
+                              {passPct}%
+                            </Text>
+                          </HStack>
+                        </VStack>
+                      </Card>
 
-                  <Divider />
-
-                  {/* Module별 필터 */}
-                  <VStack gap={1}>
-                    <HStack hAlign="between" vAlign="center">
-                      <Text type="supporting" weight="semibold" color="secondary">
-                        Module
-                      </Text>
-                      <Text type="supporting" color="secondary">
-                        {moduleCounts.length}
-                      </Text>
-                    </HStack>
-                    <List density="compact">
-                      {moduleCounts.map(([mod, cnt]) => {
-                        const isModLocked = lockMap.has(
-                          lockMapKey('module', mod)
-                        );
-                        return (
+                      {/* 빠른 보기 (List + ListItem) */}
+                      <VStack gap={1}>
+                        <HStack hAlign="between" vAlign="center">
+                          <Text type="supporting" weight="semibold" color="secondary">
+                            빠른 보기
+                          </Text>
+                          {hasActiveFilter && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              label="초기화"
+                              onClick={clearAllFilters}
+                            />
+                          )}
+                        </HStack>
+                        <List density="compact">
                           <ListItem
-                            key={mod}
-                            label={mod}
-                            startContent={<Folder size={13} />}
-                            endContent={
-                              <HStack gap={1} vAlign="center">
-                                {isModLocked && (
-                                  <Badge variant="orange" label="결재중" />
-                                )}
-                                <Badge
-                                  variant={
-                                    filterModule === mod ? 'blue' : 'neutral'
-                                  }
-                                  label={`${cnt}`}
-                                />
-                              </HStack>
-                            }
-                            isSelected={filterModule === mod}
-                            onClick={() =>
-                              setFilterModule((cur) =>
-                                cur === mod ? 'ALL' : mod
-                              )
-                            }
-                          />
-                        );
-                      })}
-                    </List>
-                  </VStack>
-
-                  <Divider />
-
-                  {/* Type별 필터 */}
-                  <VStack gap={1}>
-                    <HStack hAlign="between" vAlign="center">
-                      <Text type="supporting" weight="semibold" color="secondary">
-                        Type
-                      </Text>
-                      <Text type="supporting" color="secondary">
-                        {typeCounts.length}
-                      </Text>
-                    </HStack>
-                    <List density="compact">
-                      {typeCounts.map(([tp, cnt]) => {
-                        const hasErr = typeErrorSet.has(tp);
-                        return (
-                          <ListItem
-                            key={tp}
-                            label={tp}
+                            label="전체 DUT"
+                            startContent={<Layers size={14} />}
                             endContent={
                               <Badge
                                 variant={
-                                  filterType === tp
+                                  filterModule === 'ALL' &&
+                                  filterType === 'ALL' &&
+                                  !onlyErrors
                                     ? 'blue'
-                                    : hasErr
-                                    ? 'red'
                                     : 'neutral'
                                 }
-                                label={`${cnt}`}
+                                label={`${state.duts.length}`}
                               />
                             }
-                            isSelected={filterType === tp}
-                            onClick={() =>
-                              setFilterType((cur) => (cur === tp ? 'ALL' : tp))
+                            isSelected={
+                              filterModule === 'ALL' &&
+                              filterType === 'ALL' &&
+                              !onlyErrors
                             }
+                            onClick={() => {
+                              setFilterModule('ALL');
+                              setFilterType('ALL');
+                              setOnlyErrors(false);
+                            }}
                           />
-                        );
-                      })}
-                    </List>
-                  </VStack>
+                          <ListItem
+                            label="오류 DUT만"
+                            startContent={<AlertCircle size={14} />}
+                            endContent={
+                              <Badge
+                                variant={errorDutCount > 0 ? 'red' : 'green'}
+                                label={`${errorDutCount}`}
+                              />
+                            }
+                            isSelected={onlyErrors}
+                            onClick={() => setOnlyErrors((v) => !v)}
+                          />
+                        </List>
+                      </VStack>
+
+                      <Divider />
+
+                      {/* Module별 필터 */}
+                      <VStack gap={1}>
+                        <HStack hAlign="between" vAlign="center">
+                          <Text type="supporting" weight="semibold" color="secondary">
+                            Module
+                          </Text>
+                          <Text type="supporting" color="secondary">
+                            {moduleCounts.length}
+                          </Text>
+                        </HStack>
+                        <List density="compact">
+                          {moduleCounts.map(([mod, cnt]) => {
+                            const isModLocked = lockMap.has(
+                              lockMapKey('module', mod)
+                            );
+                            return (
+                              <ListItem
+                                key={mod}
+                                label={mod}
+                                startContent={<Folder size={13} />}
+                                endContent={
+                                  <HStack gap={1} vAlign="center">
+                                    {isModLocked && (
+                                      <Badge variant="orange" label="결재중" />
+                                    )}
+                                    <Badge
+                                      variant={
+                                        filterModule === mod ? 'blue' : 'neutral'
+                                      }
+                                      label={`${cnt}`}
+                                    />
+                                  </HStack>
+                                }
+                                isSelected={filterModule === mod}
+                                onClick={() =>
+                                  setFilterModule((cur) =>
+                                    cur === mod ? 'ALL' : mod
+                                  )
+                                }
+                              />
+                            );
+                          })}
+                        </List>
+                      </VStack>
+
+                      <Divider />
+
+                      {/* Type별 필터 */}
+                      <VStack gap={1}>
+                        <HStack hAlign="between" vAlign="center">
+                          <Text type="supporting" weight="semibold" color="secondary">
+                            Type
+                          </Text>
+                          <Text type="supporting" color="secondary">
+                            {typeCounts.length}
+                          </Text>
+                        </HStack>
+                        <List density="compact">
+                          {typeCounts.map(([tp, cnt]) => {
+                            const hasErr = typeErrorSet.has(tp);
+                            return (
+                              <ListItem
+                                key={tp}
+                                label={tp}
+                                endContent={
+                                  <Badge
+                                    variant={
+                                      filterType === tp
+                                        ? 'blue'
+                                        : hasErr
+                                        ? 'red'
+                                        : 'neutral'
+                                    }
+                                    label={`${cnt}`}
+                                  />
+                                }
+                                isSelected={filterType === tp}
+                                onClick={() =>
+                                  setFilterType((cur) => (cur === tp ? 'ALL' : tp))
+                                }
+                              />
+                            );
+                          })}
+                        </List>
+                      </VStack>
                 </VStack>
               </ScrollableArea>
             </LayoutPanel>
@@ -2057,6 +2341,318 @@ export function DutSpecTab({
         initialPasteText={importPasteText}
         onApplyDut={handleApplyDutImport}
       />
+
+      {/* 공법+대상 추가 Dialog (별도 마스터 DB의 PROCESS_ID / PART_MASTER DISTINCT 조회·선택 와꾸) */}
+      <Dialog
+        isOpen={addMasterOpen}
+        onOpenChange={setAddMasterOpen}
+        width={620}
+        purpose="info"
+      >
+        <Layout
+          defaultHasDividers
+          header={
+            <DialogHeader
+              title="공법 + 대상 추가"
+              onOpenChange={setAddMasterOpen}
+            />
+          }
+          content={
+            <LayoutContent>
+              <VStack gap={2}>
+                {addMasterErr && (
+                  <Banner status="error" collapsible={false} title={addMasterErr} />
+                )}
+
+                {/* 조회 필터 바 */}
+                <HStack gap={1.5} vAlign="center" wrap="wrap">
+                  <Selector
+                    label="공법 필터"
+                    isLabelHidden
+                    size="sm"
+                    width={190}
+                    hasSearch
+                    value={extProcFilter}
+                    options={extDistinctProcs}
+                    onChange={setExtProcFilter}
+                  />
+                  <StackItem size="fill">
+                    <TextInput
+                      label="PROCESS_ID / PART_MASTER 검색"
+                      isLabelHidden
+                      size="sm"
+                      placeholder="PROCESS_ID, PART_MASTER 검색..."
+                      value={extSearch}
+                      onChange={setExtSearch}
+                    />
+                  </StackItem>
+                  <Switch
+                    label="미등록만"
+                    size="sm"
+                    value={extOnlyUnregistered}
+                    onChange={setExtOnlyUnregistered}
+                  />
+                </HStack>
+
+                {/* DISTINCT 목록 테이블 */}
+                <Card padding={0} variant="default" height={280} width="100%">
+                  <Table
+                    idKey="id"
+                    data={extFilteredRows}
+                    columns={[
+                      {
+                        key: 'select',
+                        header: '선택',
+                        width: pixel(88),
+                        align: 'center',
+                        renderCell: (row) => (
+                          <Button
+                            size="sm"
+                            variant={extSelectedKey === row.id ? 'primary' : 'ghost'}
+                            isDisabled={row.isRegistered}
+                            label={extSelectedKey === row.id ? '선택됨' : '선택'}
+                            onClick={() => setExtSelectedKey(row.id)}
+                          />
+                        ),
+                      },
+                      {
+                        key: 'process_id',
+                        header: 'PROCESS_ID',
+                        width: proportional(1.2, { minWidth: 130 }),
+                        renderCell: (row) => (
+                          <Text type="code" weight="semibold">
+                            {row.process_id}
+                          </Text>
+                        ),
+                      },
+                      {
+                        key: 'part_label',
+                        header: 'PART_MASTER',
+                        width: proportional(1.4, { minWidth: 140 }),
+                        renderCell: (row) => (
+                          <Text type="code">{row.part_label}</Text>
+                        ),
+                      },
+                      {
+                        key: 'status',
+                        header: '상태',
+                        width: pixel(76),
+                        align: 'center',
+                        renderCell: (row) => (
+                          <Badge
+                            variant={row.isRegistered ? 'neutral' : 'green'}
+                            label={row.isRegistered ? '등록됨' : '미등록'}
+                          />
+                        ),
+                      },
+                    ]}
+                    density="compact"
+                    dividers="rows"
+                    textOverflow="truncate"
+                  />
+                </Card>
+
+                {/* 선택된 항목의 독립 복제 원본 선택 */}
+                {extSelectedRow && extSelectedRow.part_code !== '__BASE__' && (
+                  <Card variant="muted" padding={3}>
+                    <VStack gap={1.5}>
+                      <Text type="supporting" weight="semibold">
+                        선택 대상: {extSelectedRow.process_id} / {extSelectedRow.part_label}
+                      </Text>
+                      <Selector
+                        label="독립 복제 원본 Test Plan"
+                        size="sm"
+                        hasSearch
+                        value={extCloneSourceId}
+                        options={cloneSourceOptions}
+                        onChange={setExtCloneSourceId}
+                      />
+                    </VStack>
+                  </Card>
+                )}
+              </VStack>
+            </LayoutContent>
+          }
+          footer={
+            <LayoutFooter>
+              <HStack hAlign="end" gap={1.5}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label="취소"
+                  onClick={() => setAddMasterOpen(false)}
+                />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Plus size={13} />}
+                  label={
+                    addingMaster
+                      ? '등록 중...'
+                      : extSelectedRow
+                      ? `${extSelectedRow.process_id} / ${extSelectedRow.part_label} 등록`
+                      : '선택 항목 등록'
+                  }
+                  isDisabled={addingMaster || !extSelectedRow}
+                  onClick={() => void handleConfirmAddMaster()}
+                />
+              </HStack>
+            </LayoutFooter>
+          }
+        />
+      </Dialog>
+
+      {/* 기본 vs Part Master 비교 Dialog */}
+      <Dialog
+        isOpen={compareOpen}
+        onOpenChange={setCompareOpen}
+        width={820}
+        purpose="info"
+      >
+        <Layout
+          defaultHasDividers
+          header={
+            <DialogHeader
+              title={`기본 (표준) ↔ ${selectedPart?.part_label ?? ''} 비교`}
+              onOpenChange={setCompareOpen}
+            />
+          }
+          content={
+            <LayoutContent>
+              <VStack gap={2}>
+                {compareErr && (
+                  <Banner status="error" collapsible={false} title={compareErr} />
+                )}
+                {compareLoading && (
+                  <Text type="supporting" color="secondary">
+                    비교 데이터를 불러오는 중...
+                  </Text>
+                )}
+                {compareResult && (
+                  <>
+                    <HStack gap={1.5} vAlign="center" wrap="wrap">
+                      <Badge
+                        variant="neutral"
+                        label={`기본 ${compareResult.base_dut_count} DUT`}
+                      />
+                      <Badge
+                        variant="blue"
+                        label={`${selectedPart?.part_label ?? ''} ${compareResult.target_dut_count} DUT`}
+                      />
+                      <Badge
+                        variant="green"
+                        label={`추가 ${compareResult.added_count}`}
+                      />
+                      <Badge
+                        variant="blue"
+                        label={`수정 ${compareResult.modified_count}`}
+                      />
+                      <Badge
+                        variant="red"
+                        label={`삭제 ${compareResult.deleted_count}`}
+                      />
+                    </HStack>
+                    {compareResult.entries.length === 0 ? (
+                      <Card variant="muted" padding={3}>
+                        <Text type="supporting" color="secondary">
+                          기본 (표준)과 완전히 동일한 Test Plan입니다.
+                        </Text>
+                      </Card>
+                    ) : (
+                      <Card padding={0} variant="default" height={340} width="100%">
+                        <Table
+                          idKey="id"
+                          data={compareResult.entries.map((e, i) => ({
+                            id: `cmp-${i}`,
+                            ...e,
+                          }))}
+                          columns={[
+                            {
+                              key: 'action',
+                              header: '구분',
+                              width: pixel(70),
+                              align: 'center',
+                              renderCell: (r) => (
+                                <Badge
+                                  variant={
+                                    r.action === 'add'
+                                      ? 'green'
+                                      : r.action === 'delete'
+                                      ? 'red'
+                                      : 'blue'
+                                  }
+                                  label={
+                                    r.action === 'add'
+                                      ? '추가'
+                                      : r.action === 'delete'
+                                      ? '삭제'
+                                      : '수정'
+                                  }
+                                />
+                              ),
+                            },
+                            {
+                              key: 'module',
+                              header: '모듈 / DUT',
+                              width: proportional(1.4, { minWidth: 140 }),
+                              renderCell: (r) => (
+                                <Text type="code">{`${r.module}.${r.dut}`}</Text>
+                              ),
+                            },
+                            {
+                              key: 'field',
+                              header: '필드',
+                              width: pixel(96),
+                              renderCell: (r) => (
+                                <Text type="supporting">{r.field}</Text>
+                              ),
+                            },
+                            {
+                              key: 'before_val',
+                              header: '기본 (표준)',
+                              width: proportional(1.5, { minWidth: 140 }),
+                              renderCell: (r) => (
+                                <Text type="supporting" color="secondary">
+                                  {r.before_val || '-'}
+                                </Text>
+                              ),
+                            },
+                            {
+                              key: 'after_val',
+                              header: selectedPart?.part_label ?? '대상',
+                              width: proportional(1.5, { minWidth: 140 }),
+                              renderCell: (r) => (
+                                <Text type="supporting">
+                                  {r.after_val || '-'}
+                                </Text>
+                              ),
+                            },
+                          ]}
+                          density="compact"
+                          dividers="rows"
+                          textOverflow="truncate"
+                        />
+                      </Card>
+                    )}
+                  </>
+                )}
+              </VStack>
+            </LayoutContent>
+          }
+          footer={
+            <LayoutFooter>
+              <HStack hAlign="end">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label="닫기"
+                  onClick={() => setCompareOpen(false)}
+                />
+              </HStack>
+            </LayoutFooter>
+          }
+        />
+      </Dialog>
     </>
   );
 }
