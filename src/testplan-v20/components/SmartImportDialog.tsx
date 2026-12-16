@@ -46,6 +46,7 @@ export interface SmartImportDialogProps {
   onOpenChange: (open: boolean) => void;
   state: TpState;
   target: ImportTarget;
+  lockedModules?: Set<string>;
   initialSource?: 'paste' | 'file';
   initialPasteText?: string;
   onApplyDut?: (
@@ -76,6 +77,7 @@ export function SmartImportDialog({
   onOpenChange,
   state,
   target,
+  lockedModules,
   initialSource = 'paste',
   initialPasteText = '',
   onApplyDut,
@@ -107,7 +109,11 @@ export function SmartImportDialog({
   }, [initialPasteText, initialSource, isOpen]);
 
   const targetTitle = useMemo(() => {
-    if (target.kind === 'dut') return `${target.typeName} DUT 가져오기`;
+    if (target.kind === 'dut') {
+      return target.typeName === 'ALL'
+        ? 'Test Plan 모듈 데이터 가져오기 (전체 Type)'
+        : `${target.typeName} Test Plan 가져오기`;
+    }
     if (target.kind === 'type') return 'Type Test 기준정보 가져오기';
     if (target.kind === 'category') return 'Category Test 기준정보 가져오기';
     return 'Algorithm Test 기준정보 가져오기';
@@ -129,6 +135,7 @@ export function SmartImportDialog({
         kind: 'dut' as const,
         result: validateDutImport(state, target.typeName, rawRows, mode, {
           autoFillSpecDefaults,
+          lockedModules,
         }),
       };
     }
@@ -136,7 +143,7 @@ export function SmartImportDialog({
       kind: 'master' as const,
       result: validateMasterImport(state, target.kind, rawRows, mode),
     };
-  }, [autoFillSpecDefaults, mode, rawRows, state, target]);
+  }, [autoFillSpecDefaults, lockedModules, mode, rawRows, state, target]);
 
   const summary = validation.result;
   const applicableCount = skipErrorRows

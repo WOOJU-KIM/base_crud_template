@@ -277,6 +277,19 @@ export function getImportColumns(
   target: ImportTarget
 ): ImportColumnSpec[] {
   if (target.kind === 'dut') {
+    if (target.typeName === 'ALL') {
+      return [
+        { key: 'module', label: 'module', required: true, aliases: ['모듈'], role: 'base' },
+        { key: 'dut', label: 'dut', required: true, aliases: ['dut 이름', 'dut_name'], role: 'base' },
+        { key: 'group', label: 'group', aliases: ['그룹', 'grp'], role: 'base' },
+        { key: 'type', label: 'type', required: true, aliases: ['타입', 'type_code'], role: 'base' },
+        { key: 'subtype', label: 'subtype', aliases: ['서브타입'], role: 'base' },
+        { key: 'pins_unified', label: '핀 번호', aliases: ['핀 번호 배정', 'pins', 'pin'], role: 'pin' },
+        { key: 'items', label: 'category', aliases: ['categories', 'items', '측정항목'], role: 'category' },
+        { key: 'specs_unified', label: '스펙 값', aliases: ['스펙', 'specs', 'spec'], role: 'spec' },
+      ];
+    }
+
     const typeDef = state.types.find((t) => t.type === target.typeName);
     const { slots, requiredCount } = getPinSlots(state, target.typeName);
     const dummyDut: TpDut = {
@@ -392,15 +405,18 @@ function detectHeaderMapping(
 }
 
 /**
- * Type별 DUT 행 사전 검증
+ * Type별 또는 전체 모듈(typeName === 'ALL') DUT 행 사전 검증
+ * - ALL 모드: 각 행의 type 컬럼을 읽어 행별로 Type/Subtype/Pin/Category/Spec 인터락 검증
+ * - lockedModules: 결재중(잠금) 모듈에 속한 행은 즉시 오류로 차단
  */
 export function validateDutImport(
   state: TpState,
   typeName: string,
   rawRows: string[][],
   mode: ImportMode,
-  options: { autoFillSpecDefaults?: boolean } = {}
+  options: { autoFillSpecDefaults?: boolean; lockedModules?: Set<string> } = {}
 ): ImportValidationResult<TpDut> {
+  const isAllMode = typeName === 'ALL';
   const columns = getImportColumns(state, { kind: 'dut', typeName });
   if (rawRows.length === 0) {
     return {
@@ -418,12 +434,16 @@ export function validateDutImport(
   const { isHeader, colIndexByKey } = detectHeaderMapping(rawRows[0], columns);
   const dataRows = isHeader ? rawRows.slice(1) : rawRows;
 
-  // 엑셀 보기 통합 컬럼(핀 번호 / 스펙 값) 자동 감지
-  let pinsUnifiedIdx: number | undefined;
-  let specsUnifiedIdx: number | undefined;
+  // 엑셀 보기 통합 컬럼(핀 번호 / 스펙 값) 및 ALL 모드용 전체 헤더 맵 자동 감지
+  let pinsUnifiedIdx: number | undefined = colIndexByKey['pins_unified'];
+  let specsUnifiedIdx: number | undefined = colIndexByKey['specs_unified'];
+  const rawHeaderIndex = new Map<string, number>();
   if (isHeader) {
     rawRows[0].forEach((rawCell, ci) => {
       const norm = normalizeHeaderToken(rawCell);
+      if (norm && !rawHeaderIndex.has(norm)) {
+        rawHeaderIndex.set(norm, ci);
+      }
       if (
         pinsUnifiedIdx === undefined &&
         (norm === '핀 번호' || norm === '핀 번호 배정' || norm === 'pins' || norm === 'pin')
@@ -438,12 +458,6 @@ export function validateDutImport(
       }
     });
   }
-
-  const typeDef = state.types.find((t) => t.type === typeName);
-  const { slots, requiredCount } = getPinSlots(state, typeName);
-  const allowedSubtypes = new Set(getSubtypeOptions(state, typeName));
-  const polOpts = getPolarityOptions(state, typeName);
-  const allowedCats = new Set(getItemsOfType(state, typeName).map((it) => it.item.trim()));
 
   const existingByKey = new Map<string, TpDut>();
   for (const d of state.duts) {
@@ -466,23 +480,48 @@ export function validateDutImport(
     const moduleName = get('module');
     const dutName = get('dut');
     const groupName = get('group') || 'DEFAULT';
+    const rowType = isAllMode ? get('type') : typeName;
     const subtype = get('subtype') || 'DEFAULT';
 
     if (!moduleName) errors.push('module 미입력');
+    if (moduleName && options.lockedModules?.has(moduleName)) {
+      errors.push(`결재중 모듈 잠금 (${moduleName}) — 업로드 불가`);
+    }
     if (!dutName) errors.push('DUT 이름 미입력');
     else if (/[\s/]/.test(dutName)) errors.push('DUT 이름에 공백/슬래시 불가');
 
-    if (!typeDef) {
-      errors.push(`존재하지 않는 Type: ${typeName}`);
+    const typeDef = rowType ? state.types.find((t) => t.type === rowType) : undefined;
+    if (!rowType) {
+      errors.push('type 미입력');
+    } else if (!typeDef) {
+      errors.push(`존재하지 않는 Type: ${rowType}`);
     }
-    if (subtype && !allowedSubtypes.has(subtype)) {
+
+    const { slots, requiredCount } = typeDef
+      ? getPinSlots(state, rowType)
+      : { slots: [] as string[], requiredCount: 0 };
+    const allowedSubtypes = typeDef
+      ? new Set(getSubtypeOptions(state, rowType))
+      : new Set<string>(['DEFAULT']);
+    const polOpts = typeDef ? getPolarityOptions(state, rowType) : [];
+    const allowedCats = typeDef
+      ? new Set(getItemsOfType(state, rowType).map((it) => it.item.trim()))
+      : new Set<string>();
+
+    if (typeDef && subtype && !allowedSubtypes.has(subtype)) {
       errors.push(`허용되지 않는 subtype: ${subtype}`);
     }
 
     const rawPinsArr =
       pinsUnifiedIdx !== undefined
         ? parseUnifiedPinsCell(cells[pinsUnifiedIdx] ?? '', slots)
-        : slots.map((slotName) => cleanExcelPlaceholder(get(`pin:${slotName}`)));
+        : slots.map((slotName) => {
+            if (!isAllMode) {
+              return cleanExcelPlaceholder(get(`pin:${slotName}`));
+            }
+            const ci = rawHeaderIndex.get(normalizeHeaderToken(slotName));
+            return ci !== undefined ? cleanExcelPlaceholder(cells[ci] ?? '') : '';
+          });
 
     const pins = slots.map((slotName, pIdx) => {
       const val = rawPinsArr[pIdx] ?? '';
@@ -499,11 +538,11 @@ export function validateDutImport(
     if (!itemsCsv && typeDef?.categories) {
       itemsCsv = typeDef.categories;
       warnings.push('category 비어있어 기본값 자동 적용');
-    } else if (itemsCsv) {
+    } else if (itemsCsv && typeDef) {
       const parsedCats = splitList(itemsCsv);
       const invalidCats = parsedCats.filter((c) => !allowedCats.has(c));
       if (invalidCats.length > 0) {
-        errors.push(`이 Type에 없는 category: ${invalidCats.join(', ')}`);
+        errors.push(`이 Type(${rowType})에 없는 category: ${invalidCats.join(', ')}`);
       }
       itemsCsv = parsedCats.join(',');
     }
@@ -513,13 +552,34 @@ export function validateDutImport(
         ? parseUnifiedSpecsCell(cells[specsUnifiedIdx] ?? '')
         : {};
     if (specsUnifiedIdx === undefined) {
-      columns
-        .filter((c) => c.role === 'spec')
-        .forEach((c) => {
-          const specName = c.key.slice('spec:'.length);
-          const v = cleanExcelPlaceholder(get(c.key));
-          if (v) specValues[specName] = v;
+      if (!isAllMode) {
+        columns
+          .filter((c) => c.role === 'spec')
+          .forEach((c) => {
+            const specName = c.key.slice('spec:'.length);
+            const v = cleanExcelPlaceholder(get(c.key));
+            if (v) specValues[specName] = v;
+          });
+      } else if (typeDef) {
+        const tmpFields = getSpecFieldsForDut(state, {
+          id: '__tmp__',
+          module: moduleName,
+          dut: dutName,
+          group: groupName,
+          type: rowType,
+          subtype,
+          pins,
+          items: itemsCsv || typeDef.categories,
+          specValues: {},
         });
+        for (const f of tmpFields) {
+          const ci = rawHeaderIndex.get(normalizeHeaderToken(f.name));
+          if (ci !== undefined) {
+            const v = cleanExcelPlaceholder(cells[ci] ?? '');
+            if (v) specValues[f.name] = v;
+          }
+        }
+      }
     }
 
     const draftDut: TpDut = {
@@ -527,11 +587,12 @@ export function validateDutImport(
       module: moduleName,
       dut: dutName,
       group: groupName,
-      type: typeName,
+      type: rowType,
       subtype,
       pins,
       items: itemsCsv,
       specValues,
+      rev_no: 0,
     };
 
     const rawPol = (specValues.polarity ?? '').trim();
@@ -590,6 +651,7 @@ export function validateDutImport(
         errors.push(`기존 DUT와 중복 (${moduleName}.${dutName}.${groupName}) — 덮어쓰기 모드 사용`);
       } else if (mode === 'upsert') {
         draftDut.id = existing.id;
+        draftDut.rev_no = existing.rev_no ?? 1;
         action = 'update';
       }
     }
@@ -599,6 +661,7 @@ export function validateDutImport(
       module: moduleName,
       dut: dutName,
       group: groupName,
+      type: rowType,
       subtype,
       pins: slots.map((s, i) => `${s}=${pins[i] || '-'}`).join(', ') || '-',
       specs:
@@ -697,6 +760,7 @@ export function validateMasterImport(
         polarity: existing?.polarity || (hasPol ? 'N/P' : ''),
         specs: specsNorm,
         memo: existing?.memo || '',
+        rev_no: existing && mode === 'upsert' ? existing.rev_no ?? 1 : 0,
       };
       if (!rec.pin_order) warnings.push('pin_order 미정');
       if (errors.length > 0) action = 'error';
@@ -761,6 +825,7 @@ export function validateMasterImport(
         output_map: normalizeMultiLineKv(cleanExcelPlaceholder(get('output_map'))),
         memo: existing?.memo || '',
         signedParams: existing?.signedParams ?? [],
+        rev_no: existing && mode === 'upsert' ? existing.rev_no ?? 1 : 0,
       };
       if (errors.length > 0) action = 'error';
 
@@ -805,6 +870,7 @@ export function validateMasterImport(
         params: normalizeAlgParamsCell(get('params')),
         outputs: splitList(cleanExcelPlaceholder(get('outputs'))).join(', '),
         memo: existing?.memo || '',
+        rev_no: existing && mode === 'upsert' ? existing.rev_no ?? 1 : 0,
       };
       if (!rec.outputs) warnings.push('출력 키 비어있음');
       if (errors.length > 0) action = 'error';
@@ -860,6 +926,21 @@ export function mergeDutImport(
   const skipped = result.rows.length - usable.length;
 
   if (mode === 'replace') {
+    if (typeName === 'ALL') {
+      // 전체 모듈 모드 replace: 업로드에 포함된 모듈들만 범위 교체 (다른 모듈/잠긴 모듈 보호)
+      const touchedModules = new Set(
+        usable.map((r) => (r.record.module ?? '').trim()).filter(Boolean)
+      );
+      const others = prev.filter(
+        (d) => !touchedModules.has((d.module ?? '').trim())
+      );
+      return {
+        next: [...others, ...usable.map((r) => r.record)],
+        added: usable.length,
+        updated: 0,
+        skipped,
+      };
+    }
     const others = prev.filter((d) => d.type !== typeName);
     return {
       next: [...others, ...usable.map((r) => r.record)],
@@ -940,6 +1021,74 @@ export function buildTemplateWorkbook(
   const sampleRows: string[][] = [];
 
   if (target.kind === 'dut') {
+    if (target.typeName === 'ALL') {
+      // 기준정보(state.types)에 등록된 모든 Type을 각 1행씩 유효 샘플로 생성
+      for (let tIdx = 0; tIdx < state.types.length; tIdx++) {
+        const td = state.types[tIdx];
+        const existingSample = state.duts.find((d) => d.type === td.type);
+        const { slots } = getPinSlots(state, td.type);
+        const allowedSubs = getSubtypeOptions(state, td.type);
+        const polOpts = getPolarityOptions(state, td.type);
+
+        const samplePins = slots.map((_, pIdx) =>
+          existingSample?.pins[pIdx] ? existingSample.pins[pIdx] : String(pIdx + 1)
+        );
+        const sampleSubtype =
+          existingSample?.subtype && allowedSubs.includes(existingSample.subtype)
+            ? existingSample.subtype
+            : allowedSubs[0] ?? 'DEFAULT';
+        const sampleItems = existingSample?.items || td.categories || '';
+
+        const draft: TpDut = {
+          id: `__tpl_${tIdx}`,
+          module: 'TEG_M02',
+          dut: existingSample ? `${existingSample.dut}_NEW` : `${td.type}_01`,
+          group: existingSample?.group || 'NOM',
+          type: td.type,
+          subtype: sampleSubtype,
+          pins: samplePins,
+          items: sampleItems,
+          specValues: { ...(existingSample?.specValues ?? {}) },
+        };
+        if (polOpts.length > 0 && !draft.specValues.polarity) {
+          draft.specValues.polarity = polOpts[0];
+        }
+        draft.specValues = fillMissingSpecDefaults(state, draft);
+
+        // 기본값이 비어있는 필수 스펙이 남아 있으면 안전한 샘플 값 보강
+        for (const f of getSpecFieldsForDut(state, draft)) {
+          if (f.req && !(draft.specValues[f.name] ?? '').trim()) {
+            draft.specValues[f.name] =
+              f.name === 'polarity' && polOpts.length > 0 ? polOpts[0] : '1';
+          }
+        }
+
+        const pinsStr = slots
+          .map((sn, i) => (draft.pins[i] ? `${sn}=${draft.pins[i]}` : ''))
+          .filter(Boolean)
+          .join(', ');
+        const specsStr = Object.entries(draft.specValues)
+          .filter(([, v]) => (v ?? '').trim() !== '')
+          .map(([k, v]) => `${k}=${v}`)
+          .join(', ');
+
+        sampleRows.push([
+          draft.module,
+          draft.dut,
+          draft.group,
+          draft.type,
+          draft.subtype,
+          pinsStr,
+          draft.items,
+          specsStr,
+        ]);
+      }
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'TestPlan_Modules');
+      return { wb, fileName: 'TestPlan_전체모듈_템플릿.xlsx' };
+    }
+
     const samples = state.duts.filter((d) => d.type === target.typeName).slice(0, 2);
     const { slots } = getPinSlots(state, target.typeName);
     for (const d of samples) {

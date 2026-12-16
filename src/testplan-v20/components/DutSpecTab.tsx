@@ -145,9 +145,19 @@ export function DutSpecTab({
   const [importPasteText, setImportPasteText] = useState('');
   const [undoDutsSnapshot, setUndoDutsSnapshot] = useState<TpDut[] | null>(null);
 
-  // Type이 선택된 상태에서 입력창 외 영역에 Ctrl+V 시 스마트 가져오기 모달 자동 오픈
+  const lockedModules = useMemo(
+    () =>
+      new Set(
+        (locks ?? [])
+          .filter((lk) => lk.entity_type === 'module')
+          .map((lk) => lk.entity_key)
+      ),
+    [locks]
+  );
+
+  // 입력창 외 영역에 Ctrl+V 시 스마트 가져오기 모달 자동 오픈 (Type 미선택 전체 모듈 포함)
   useEffect(() => {
-    if (filterType === 'ALL' || importOpen) return;
+    if (importOpen) return;
     const onPaste = (e: ClipboardEvent) => {
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName?.toUpperCase() ?? '';
@@ -170,12 +180,11 @@ export function DutSpecTab({
     mode: ImportMode,
     skipErrorRows: boolean
   ) => {
-    if (filterType === 'ALL') return;
     setUndoDutsSnapshot(state.duts);
     const merged = mergeDutImport(state.duts, filterType, result, mode, skipErrorRows);
     onUpdateDuts(() => merged.next);
     toast({
-      body: `[${filterType}] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
+      body: `[${filterType === 'ALL' ? '전체 모듈' : filterType}] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
         merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
       }`,
     });
@@ -307,6 +316,7 @@ export function DutSpecTab({
       pins: Array.from({ length: slotCount }, () => ''),
       items: defaultCats,
       specValues: {},
+      rev_no: 0,
     };
     newDut.specValues = fillMissingSpecDefaults(state, newDut);
     onUpdateDuts((prev) => {
@@ -346,6 +356,7 @@ export function DutSpecTab({
       dut: `${t.dut}_COPY`,
       pins: [...t.pins],
       specValues: { ...t.specValues },
+      rev_no: 0,
     }));
     const anchorId = list[list.length - 1].id;
     onUpdateDuts((prev) => {
@@ -614,6 +625,11 @@ export function DutSpecTab({
                 tooltip={`'${item.module}' 모듈 결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
                 onClick={() => onOpenApprovalRequest?.(lk.request_id)}
               />
+            );
+          }
+          if (item.rev_no === 0) {
+            return (
+              <Badge variant="green" label="신규" aria-label="신규추가" />
             );
           }
           return (
@@ -915,7 +931,8 @@ export function DutSpecTab({
               <Popover
                 width={280}
                 padding={3}
-                placement="below"
+                placement="start"
+                alignment="start"
                 label={`${item.dut || '새 DUT'} 스펙 값 편집`}
                 content={
                   <VStack gap={2}>
@@ -1050,7 +1067,8 @@ export function DutSpecTab({
               <Popover
                 width={260}
                 padding={3}
-                placement="below"
+                placement="start"
+                alignment="start"
                 label={`${item.dut || '새 DUT'} Category 토글`}
                 content={
                   <VStack gap={1.5}>
@@ -1362,58 +1380,56 @@ export function DutSpecTab({
             <Badge variant="blue" label={`#${selIdx + 1} 선택됨`} />
           ) : null;
         })()}
-        {filterType === 'ALL' ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Upload size={13} />}
-            label="가져오기 (Type 선택)"
-            isDisabled
-            tooltip="좌측 패널에서 Type을 선택하면 해당 Type 전용 엑셀 업로드·붙여넣기가 활성화됩니다"
-          />
-        ) : (
-          <DropdownMenu
-            button={{
-              size: 'sm',
-              variant: 'secondary',
+        <DropdownMenu
+          button={{
+            size: 'sm',
+            variant: 'secondary',
+            icon: <Upload size={13} />,
+            label: filterType === 'ALL' ? '가져오기' : `${filterType} 가져오기`,
+          }}
+          items={[
+            {
+              id: 'paste-dut',
+              label:
+                filterType === 'ALL'
+                  ? '모듈 데이터 붙여넣기 (Ctrl+V)'
+                  : `${filterType} 엑셀 붙여넣기 (Ctrl+V)`,
+              icon: <ClipboardPaste size={13} />,
+              onClick: () => {
+                setImportSource('paste');
+                setImportPasteText('');
+                setImportOpen(true);
+              },
+            },
+            {
+              id: 'upload-dut',
+              label:
+                filterType === 'ALL'
+                  ? '모듈 데이터 엑셀/CSV 업로드 (.xlsx · .csv)'
+                  : `${filterType} 엑셀/CSV 업로드 (.xlsx · .csv)`,
               icon: <Upload size={13} />,
-              label: `${filterType} 가져오기`,
-            }}
-            items={[
-              {
-                id: 'paste-dut',
-                label: `${filterType} 엑셀 붙여넣기 (Ctrl+V)`,
-                icon: <ClipboardPaste size={13} />,
-                onClick: () => {
-                  setImportSource('paste');
-                  setImportPasteText('');
-                  setImportOpen(true);
-                },
+              onClick: () => {
+                setImportSource('file');
+                setImportPasteText('');
+                setImportOpen(true);
               },
-              {
-                id: 'upload-dut',
-                label: `${filterType} 엑셀/CSV 업로드 (.xlsx · .csv)`,
-                icon: <Upload size={13} />,
-                onClick: () => {
-                  setImportSource('file');
-                  setImportPasteText('');
-                  setImportOpen(true);
-                },
-              },
-              { type: 'divider' },
-              {
-                id: 'download-dut-tpl',
-                label: `${filterType} 전용 양식 다운로드 (.xlsx)`,
-                icon: <FileSpreadsheet size={13} />,
-                onClick: () =>
-                  downloadImportTemplate(state, {
-                    kind: 'dut',
-                    typeName: filterType,
-                  }),
-              },
-            ]}
-          />
-        )}
+            },
+            { type: 'divider' },
+            {
+              id: 'download-dut-tpl',
+              label:
+                filterType === 'ALL'
+                  ? '전체 모듈 양식 다운로드 (.xlsx)'
+                  : `${filterType} 전용 양식 다운로드 (.xlsx)`,
+              icon: <FileSpreadsheet size={13} />,
+              onClick: () =>
+                downloadImportTemplate(state, {
+                  kind: 'dut',
+                  typeName: filterType,
+                }),
+            },
+          ]}
+        />
         {undoDutsSnapshot && (
           <Button
             size="sm"
@@ -1969,18 +1985,17 @@ export function DutSpecTab({
           />
         </Drawer>
       )}
-      {/* Type 전용 스마트 가져오기 모달 (붙여넣기 / .xlsx 업로드 / 사전 검증) */}
-      {filterType !== 'ALL' && (
-        <SmartImportDialog
-          isOpen={importOpen}
-          onOpenChange={setImportOpen}
-          state={state}
-          target={{ kind: 'dut', typeName: filterType }}
-          initialSource={importSource}
-          initialPasteText={importPasteText}
-          onApplyDut={handleApplyDutImport}
-        />
-      )}
+      {/* 스마트 가져오기 모달 (전체 모듈 또는 Type 전용 — 붙여넣기 / .xlsx 업로드 / 사전 검증 + 모듈 잠금 인터락) */}
+      <SmartImportDialog
+        isOpen={importOpen}
+        onOpenChange={setImportOpen}
+        state={state}
+        target={{ kind: 'dut', typeName: filterType }}
+        lockedModules={lockedModules}
+        initialSource={importSource}
+        initialPasteText={importPasteText}
+        onApplyDut={handleApplyDutImport}
+      />
     </>
   );
 }

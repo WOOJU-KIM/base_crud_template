@@ -2024,12 +2024,47 @@ th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
   font-weight: 600;
 }
 
+/* 신규 추가(미결재 New) 행: 연한 그린 배경 + 상하 그린 보더 + 좌측 3px 그린 강조 바 (결재 승인 시 v1 확정) */
+.astryx-table-scroll-wrapper tr:has([aria-label="신규추가"]) > td {
+  background-color: color-mix(
+    in srgb,
+    var(--color-success, #0d8626) 10%,
+    var(--color-background-surface, #ffffff)
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-success, #0d8626) 24%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--color-success, #0d8626) 24%, transparent) !important;
+}
+
+.astryx-table-scroll-wrapper tr:has([aria-label="신규추가"]) > td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--color-success, #0d8626),
+    inset 0 1px 0 color-mix(in srgb, var(--color-success, #0d8626) 24%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--color-success, #0d8626) 24%, transparent) !important;
+}
+
+.astryx-table-scroll-wrapper tr:has([aria-label="신규추가"]):has(td:first-child button[aria-pressed="true"]) > td {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-accent, #0064e0) 35%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--color-accent, #0064e0) 35%, transparent) !important;
+}
+
+.astryx-table-scroll-wrapper tr:has([aria-label="신규추가"]):has(td:first-child button[aria-pressed="true"]) > td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--color-accent, #0064e0),
+    inset 0 1px 0 color-mix(in srgb, var(--color-accent, #0064e0) 35%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--color-accent, #0064e0) 35%, transparent) !important;
+}
+
 .astryx-table-scroll-wrapper td button {
   max-width: 100%;
   min-width: 0;
 }
 
 .astryx-table-scroll-wrapper td:not(:first-child) button {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   padding-inline: 6px;
   transition:
     background-color 0.14s ease,

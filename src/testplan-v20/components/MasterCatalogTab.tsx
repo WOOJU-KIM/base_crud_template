@@ -8,6 +8,8 @@ import { Card } from '@astryxdesign/core/Card';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Token } from '@astryxdesign/core/Token';
 import { Button } from '@astryxdesign/core/Button';
@@ -36,6 +38,7 @@ import {
   Trash2,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightOpen,
   Layers,
   Tag,
   Cpu,
@@ -156,6 +159,7 @@ function ListEditPopover({
   placeholder = '항목 입력',
   onChange,
 }: ListEditPopoverProps) {
+  const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<string[]>(() => splitTokens(value));
 
   useEffect(() => {
@@ -183,11 +187,26 @@ function ListEditPopover({
     );
   };
 
+  if (!open) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={normalizedDisplay || emptyText}
+        onClick={() => setOpen(true)}
+      />
+    );
+  }
+
   return (
     <Popover
+      isOpen={open}
+      onOpenChange={setOpen}
       width={290}
       padding={3}
-      placement="below"
+      placement="start"
+      alignment="start"
       label={`${title} 편집`}
       content={
         <VStack gap={2}>
@@ -282,6 +301,7 @@ function AlgParamsEditPopover({
   value,
   onChange,
 }: AlgParamsEditPopoverProps) {
+  const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<AlgParamEntry[]>(() =>
     parseAlgParams(value)
   );
@@ -399,11 +419,26 @@ function AlgParamsEditPopover({
     );
   };
 
+  if (!open) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+        onClick={() => setOpen(true)}
+      />
+    );
+  }
+
   return (
     <Popover
+      isOpen={open}
+      onOpenChange={setOpen}
       width={380}
       padding={3}
-      placement="below"
+      placement="start"
+      alignment="start"
       label={`${title} 파라미터 편집`}
       content={
         <VStack gap={2}>
@@ -452,6 +487,7 @@ function CategoryPinMapPopover({
   hasAlg,
   onChange,
 }: CategoryPinMapPopoverProps) {
+  const [open, setOpen] = useState(false);
   const entries = useMemo(() => kvLines(pinMap), [pinMap]);
   const mappedCount = entries.filter(([, v]) => v.trim().length > 0).length;
   const usedKeys = useMemo(() => new Set(entries.map(([k]) => k)), [entries]);
@@ -473,11 +509,26 @@ function CategoryPinMapPopover({
     ? '(알고리즘 선택)'
     : previewText || '-';
 
+  if (!open) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+        onClick={() => setOpen(true)}
+      />
+    );
+  }
+
   return (
     <Popover
+      isOpen={open}
+      onOpenChange={setOpen}
       width={300}
       padding={3}
-      placement="below"
+      placement="start"
+      alignment="start"
       label={`${title} 핀 맵핑 편집`}
       content={
         <VStack gap={2}>
@@ -579,6 +630,7 @@ function CategoryParamsPopover({
   onChangeParams,
   onChangeSigned,
 }: CategoryParamsPopoverProps) {
+  const [open, setOpen] = useState(false);
   const domainLabel = domain === 'device' ? '소자 파라미터' : '테스트 파라미터';
   const kvMap = useMemo(() => {
     const m: Record<string, string> = {};
@@ -641,11 +693,26 @@ function CategoryParamsPopover({
     ? '-'
     : previewText || '(미입력)';
 
+  if (!open) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+        onClick={() => setOpen(true)}
+      />
+    );
+  }
+
   return (
     <Popover
+      isOpen={open}
+      onOpenChange={setOpen}
       width={330}
       padding={3}
-      placement="below"
+      placement="start"
+      alignment="start"
       label={`${title} ${domainLabel} 편집`}
       content={
         <VStack gap={2}>
@@ -729,6 +796,7 @@ function CategoryOutputMapPopover({
   hasAlg,
   onChange,
 }: CategoryOutputMapPopoverProps) {
+  const [open, setOpen] = useState(false);
   const grouped = useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const [src, code] of kvLines(outputMap)) {
@@ -774,11 +842,26 @@ function CategoryOutputMapPopover({
     ? '(알고리즘 선택)'
     : previewText || '-';
 
+  if (!open) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+        onClick={() => setOpen(true)}
+      />
+    );
+  }
+
   return (
     <Popover
+      isOpen={open}
+      onOpenChange={setOpen}
       width={320}
       padding={3}
-      placement="below"
+      placement="start"
+      alignment="start"
       label={`${title} output 맵핑 편집`}
       content={
         <VStack gap={2}>
@@ -847,6 +930,7 @@ export function MasterCatalogTab({
 
   const [activeSection, setActiveSection] = useState<MasterSectionId>('type');
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilterType, setCatFilterType] = useState('ALL');
   const [catFilterAlg, setCatFilterAlg] = useState('ALL');
@@ -1032,6 +1116,7 @@ export function MasterCatalogTab({
       polarity: '',
       specs: '',
       memo: '',
+      rev_no: 0,
     };
     onUpdateTypes((prev) => insertRow(prev, selTypeId, rec, position));
     setSelTypeId(rec.id);
@@ -1045,7 +1130,7 @@ export function MasterCatalogTab({
   const handleCopyType = (position: 'below' | 'bottom') => {
     const t = state.types.find((x) => x.id === selTypeId) ?? state.types[0];
     if (!t) return;
-    const copy: TpType = { ...t, id: nextUid('type'), type: `${t.type}_COPY` };
+    const copy: TpType = { ...t, id: nextUid('type'), type: `${t.type}_COPY`, rev_no: 0 };
     onUpdateTypes((prev) => insertRow(prev, selTypeId, copy, position));
     setSelTypeId(copy.id);
     toast({
@@ -1098,6 +1183,7 @@ export function MasterCatalogTab({
       pin_map: '',
       output_map: '',
       memo: '',
+      rev_no: 0,
     };
     onUpdateItems((prev) => insertRow(prev, selItemId, rec, position));
     setSelItemId(rec.id);
@@ -1111,7 +1197,7 @@ export function MasterCatalogTab({
   const handleCopyItem = (position: 'below' | 'bottom') => {
     const it = state.items.find((x) => x.id === selItemId) ?? state.items[0];
     if (!it) return;
-    const copy: TpItem = { ...it, id: nextUid('item'), item: `${it.item}_COPY` };
+    const copy: TpItem = { ...it, id: nextUid('item'), item: `${it.item}_COPY`, rev_no: 0 };
     onUpdateItems((prev) => insertRow(prev, selItemId, copy, position));
     setSelItemId(copy.id);
     toast({
@@ -1160,6 +1246,7 @@ export function MasterCatalogTab({
       params: '',
       outputs: '',
       memo: '',
+      rev_no: 0,
     };
     onUpdateAlgs((prev) => insertRow(prev, selAlgId, rec, position));
     setSelAlgId(rec.id);
@@ -1177,6 +1264,7 @@ export function MasterCatalogTab({
       ...a,
       id: nextUid('alg'),
       algorithm: `${a.algorithm}_copy`,
+      rev_no: 0,
     };
     onUpdateAlgs((prev) => insertRow(prev, selAlgId, copy, position));
     setSelAlgId(copy.id);
@@ -1352,6 +1440,11 @@ export function MasterCatalogTab({
                 tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
                 onClick={() => onOpenApprovalRequest?.(lk.request_id)}
               />
+            );
+          }
+          if (item.rev_no === 0) {
+            return (
+              <Badge variant="green" label="신규" aria-label="신규추가" />
             );
           }
           return (
@@ -1647,6 +1740,11 @@ export function MasterCatalogTab({
                 tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
                 onClick={() => onOpenApprovalRequest?.(lk.request_id)}
               />
+            );
+          }
+          if (item.rev_no === 0) {
+            return (
+              <Badge variant="green" label="신규" aria-label="신규추가" />
             );
           }
           return (
@@ -2056,6 +2154,11 @@ export function MasterCatalogTab({
               />
             );
           }
+          if (item.rev_no === 0) {
+            return (
+              <Badge variant="green" label="신규" aria-label="신규추가" />
+            );
+          }
           return (
             <Text type="supporting" color="secondary">
               {`v${item.rev_no ?? 1}`}
@@ -2414,34 +2517,6 @@ export function MasterCatalogTab({
               />
             );
           })()}
-          {(() => {
-            const activeSet =
-              activeSection === 'type'
-                ? selTypeIds
-                : activeSection === 'category'
-                ? selItemIds
-                : selAlgIds;
-            if (activeSet.size > 1) {
-              return (
-                <Badge variant="blue" label={`${activeSet.size}행 선택됨`} />
-              );
-            }
-            const idx =
-              activeSection === 'type'
-                ? state.types.findIndex((t) =>
-                    activeSet.size === 1 ? activeSet.has(t.id) : t.id === selTypeId
-                  )
-                : activeSection === 'category'
-                ? state.items.findIndex((i) =>
-                    activeSet.size === 1 ? activeSet.has(i.id) : i.id === selItemId
-                  )
-                : state.algs.findIndex((a) =>
-                    activeSet.size === 1 ? activeSet.has(a.id) : a.id === selAlgId
-                  );
-            return idx >= 0 ? (
-              <Badge variant="blue" label={`#${idx + 1} 선택됨`} />
-            ) : null;
-          })()}
           <DropdownMenu
             button={{
               size: 'sm',
@@ -2512,16 +2587,25 @@ export function MasterCatalogTab({
           )}
         </HStack>
 
-        <SegmentedControl
-          label="Test 기준정보 테이블 편집 모드"
-          size="sm"
-          value={currentMode}
-          onChange={(v) => handleModeChange(v as TableViewMode)}
-        >
-          <SegmentedControlItem value="click-edit" label="클릭 편집" />
-          <SegmentedControlItem value="inline-form" label="전체 폼" />
-          <SegmentedControlItem value="excel" label="엑셀 보기" />
-        </SegmentedControl>
+        <HStack gap={1.5} vAlign="center">
+          <SegmentedControl
+            label="Test 기준정보 테이블 편집 모드"
+            size="sm"
+            value={currentMode}
+            onChange={(v) => handleModeChange(v as TableViewMode)}
+          >
+            <SegmentedControlItem value="click-edit" label="클릭 편집" />
+            <SegmentedControlItem value="inline-form" label="전체 폼" />
+            <SegmentedControlItem value="excel" label="엑셀 보기" />
+          </SegmentedControl>
+          <Button
+            size="sm"
+            variant={isInspectorOpen ? 'primary' : 'secondary'}
+            icon={<PanelRightOpen size={13} />}
+            label="상세 인스펙터"
+            onClick={() => setIsInspectorOpen((v) => !v)}
+          />
+        </HStack>
       </HStack>
 
       {/* 활성 필터 칩 바 */}
@@ -2866,6 +2950,320 @@ export function MasterCatalogTab({
       initialPasteText={importPasteText}
       onApplyMaster={handleApplyMasterImport}
     />
+    {/* 우측 기준정보 상세 인스펙터 Drawer (Type / Category / Algorithm) */}
+    {(() => {
+      const selT =
+        state.types.find((t) => t.id === selTypeId) ?? state.types[0];
+      const selI =
+        state.items.find((i) => i.id === selItemId) ?? state.items[0];
+      const selA =
+        state.algs.find((a) => a.id === selAlgId) ?? state.algs[0];
+
+      const activeLock =
+        activeSection === 'type' && selT
+          ? lockMap.get(lockMapKey('type', selT.type))
+          : activeSection === 'category' && selI
+          ? lockMap.get(lockMapKey('category', selI.item))
+          : activeSection === 'algorithm' && selA
+          ? lockMap.get(lockMapKey('algorithm', selA.algorithm))
+          : undefined;
+
+      const safePatchType = (patch: Partial<TpType>) => {
+        if (!selT) return;
+        const lk = lockMap.get(lockMapKey('type', selT.type));
+        if (lk) {
+          toast({
+            body: `'${selT.type}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
+          });
+          return;
+        }
+        onUpdateTypes((p) =>
+          p.map((x) => (x.id === selT.id ? { ...x, ...patch } : x))
+        );
+      };
+
+      const safePatchItem = (patch: Partial<TpItem>) => {
+        if (!selI) return;
+        const lk = lockMap.get(lockMapKey('category', selI.item));
+        if (lk) {
+          toast({
+            body: `'${selI.item}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
+          });
+          return;
+        }
+        onUpdateItems((p) =>
+          p.map((x) => (x.id === selI.id ? { ...x, ...patch } : x))
+        );
+      };
+
+      const safePatchAlg = (patch: Partial<TpAlg>) => {
+        if (!selA) return;
+        const lk = lockMap.get(lockMapKey('algorithm', selA.algorithm));
+        if (lk) {
+          toast({
+            body: `'${selA.algorithm}'은(는) 결재중(#${lk.request_id} · ${lk.locked_by})이어서 수정할 수 없습니다.`,
+          });
+          return;
+        }
+        onUpdateAlgs((p) =>
+          p.map((x) => (x.id === selA.id ? { ...x, ...patch } : x))
+        );
+      };
+
+      const drawerTitle =
+        activeSection === 'type'
+          ? `${selT?.type || '(새 Type)'} 상세 인스펙터`
+          : activeSection === 'category'
+          ? `${selI?.item || '(새 Category)'} 상세 인스펙터`
+          : `${selA?.algorithm || '(새 Algorithm)'} 상세 인스펙터`;
+
+      const drawerSubtitle =
+        activeSection === 'type'
+          ? `Type · v${selT?.rev_no ?? 1}`
+          : activeSection === 'category'
+          ? `Category · ${selI?.algorithm || '알고리즘 미지정'} · v${selI?.rev_no ?? 1}`
+          : `Algorithm · 사용 Category ${algUsageMap.get(selA?.algorithm ?? '') ?? 0}개 · v${selA?.rev_no ?? 1}`;
+
+      return (
+        <Drawer
+          isOpen={isInspectorOpen}
+          onOpenChange={setIsInspectorOpen}
+          label={drawerTitle}
+          side="end"
+          width={480}
+          hasScrim={false}
+        >
+          <Layout
+            defaultHasDividers
+            header={
+              <DrawerHeader
+                title={drawerTitle}
+                subtitle={drawerSubtitle}
+                onOpenChange={setIsInspectorOpen}
+              />
+            }
+            content={
+              <LayoutContent>
+                <VStack gap={3}>
+                  {activeLock && (
+                    <Banner
+                      status="warning"
+                      collapsible={false}
+                      title={`결재중 잠금 (#${activeLock.request_id} · ${activeLock.locked_by})`}
+                      endContent={
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          label="결재함 보기"
+                          onClick={() => {
+                            setIsInspectorOpen(false);
+                            onOpenApprovalRequest?.(activeLock.request_id);
+                          }}
+                        />
+                      }
+                    />
+                  )}
+
+                  {activeSection === 'type' && selT && (
+                    <VStack gap={2}>
+                      <HStack gap={1.5} vAlign="center" wrap="wrap">
+                        <Badge
+                          variant="blue"
+                          label={`연결 DUT ${
+                            state.duts.filter((d) => d.type === selT.type).length
+                          }건`}
+                        />
+                        <Badge
+                          variant="neutral"
+                          label={`Category ${splitList(selT.categories).length}개`}
+                        />
+                      </HStack>
+                      <HStack gap={2}>
+                        <StackItem size="fill">
+                          <TextInput
+                            label="Type 코드"
+                            size="sm"
+                            value={selT.type}
+                            onChange={(v) => safePatchType({ type: v })}
+                          />
+                        </StackItem>
+                        <TextInput
+                          label="Subtype"
+                          size="sm"
+                          width={160}
+                          value={selT.subtypes}
+                          onChange={(v) => safePatchType({ subtypes: v })}
+                        />
+                      </HStack>
+                      <TextInput
+                        label="Polarity 규칙"
+                        size="sm"
+                        value={selT.polarity}
+                        onChange={(v) => safePatchType({ polarity: v })}
+                      />
+                      <TextInput
+                        label="필수 핀 (pin_order)"
+                        size="sm"
+                        value={selT.pin_order}
+                        onChange={(v) => safePatchType({ pin_order: v })}
+                      />
+                      <TextInput
+                        label="옵션 핀 (optional_pins)"
+                        size="sm"
+                        value={selT.optional_pins}
+                        onChange={(v) => safePatchType({ optional_pins: v })}
+                      />
+                      <TextArea
+                        label="연결 Categories"
+                        rows={3}
+                        value={selT.categories}
+                        onChange={(v) => safePatchType({ categories: v })}
+                      />
+                      <TextArea
+                        label="스펙 목록 (specs)"
+                        rows={3}
+                        value={selT.specs}
+                        onChange={(v) => safePatchType({ specs: v })}
+                      />
+                      <TextArea
+                        label="메모"
+                        rows={2}
+                        value={selT.memo}
+                        onChange={(v) => safePatchType({ memo: v })}
+                      />
+                    </VStack>
+                  )}
+
+                  {activeSection === 'category' && selI && (
+                    <VStack gap={2}>
+                      <HStack gap={1} vAlign="center" wrap="wrap">
+                        {state.types
+                          .filter((t) =>
+                            splitList(t.categories).includes(selI.item)
+                          )
+                          .map((t) => (
+                            <Badge
+                              key={t.id}
+                              variant="blue"
+                              label={`Type: ${t.type}`}
+                            />
+                          ))}
+                      </HStack>
+                      <HStack gap={2} vAlign="end">
+                        <StackItem size="fill">
+                          <TextInput
+                            label="Category 코드"
+                            size="sm"
+                            value={selI.item}
+                            onChange={(v) => safePatchItem({ item: v })}
+                          />
+                        </StackItem>
+                        <Selector
+                          label="Algorithm"
+                          size="sm"
+                          width={240}
+                          value={selI.algorithm}
+                          options={algOptions}
+                          onChange={(v) => safePatchItem({ algorithm: v })}
+                        />
+                      </HStack>
+                      <TextInput
+                        label="사용 핀 (use_pins)"
+                        size="sm"
+                        value={selI.use_pins}
+                        onChange={(v) => safePatchItem({ use_pins: v })}
+                      />
+                      <TextInput
+                        label="필수 스펙 (required_specs)"
+                        size="sm"
+                        value={selI.required_specs}
+                        onChange={(v) => safePatchItem({ required_specs: v })}
+                      />
+                      <TextInput
+                        label="선택 스펙 (optional_specs)"
+                        size="sm"
+                        value={selI.optional_specs}
+                        onChange={(v) => safePatchItem({ optional_specs: v })}
+                      />
+                      <TextArea
+                        label="핀 맵핑 (pin_map)"
+                        rows={3}
+                        value={selI.pin_map}
+                        onChange={(v) => safePatchItem({ pin_map: v })}
+                      />
+                      <TextArea
+                        label="파라미터 수식 (params)"
+                        rows={5}
+                        value={selI.params}
+                        onChange={(v) => safePatchItem({ params: v })}
+                      />
+                      <TextArea
+                        label="출력 맵핑 (output_map)"
+                        rows={3}
+                        value={selI.output_map}
+                        onChange={(v) => safePatchItem({ output_map: v })}
+                      />
+                      <TextArea
+                        label="메모"
+                        rows={2}
+                        value={selI.memo}
+                        onChange={(v) => safePatchItem({ memo: v })}
+                      />
+                    </VStack>
+                  )}
+
+                  {activeSection === 'algorithm' && selA && (
+                    <VStack gap={2}>
+                      <HStack gap={1} vAlign="center" wrap="wrap">
+                        {state.items
+                          .filter((it) => it.algorithm === selA.algorithm)
+                          .map((it) => (
+                            <Badge
+                              key={it.id}
+                              variant="blue"
+                              label={it.item}
+                            />
+                          ))}
+                      </HStack>
+                      <TextInput
+                        label="Algorithm ID"
+                        size="sm"
+                        value={selA.algorithm}
+                        onChange={(v) => safePatchAlg({ algorithm: v })}
+                      />
+                      <TextArea
+                        label="지원 핀 (pins)"
+                        rows={2}
+                        value={selA.pins}
+                        onChange={(v) => safePatchAlg({ pins: v })}
+                      />
+                      <TextArea
+                        label="파라미터 정의 (params)"
+                        rows={6}
+                        value={selA.params}
+                        onChange={(v) => safePatchAlg({ params: v })}
+                      />
+                      <TextArea
+                        label="출력 키 (outputs)"
+                        rows={3}
+                        value={selA.outputs}
+                        onChange={(v) => safePatchAlg({ outputs: v })}
+                      />
+                      <TextArea
+                        label="메모"
+                        rows={2}
+                        value={selA.memo}
+                        onChange={(v) => safePatchAlg({ memo: v })}
+                      />
+                    </VStack>
+                  )}
+                </VStack>
+              </LayoutContent>
+            }
+          />
+        </Drawer>
+      );
+    })()}
     </>
   );
 }
