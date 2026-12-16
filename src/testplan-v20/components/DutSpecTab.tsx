@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -38,7 +38,6 @@ import {
   Copy,
   Trash2,
   Sparkles,
-  Search,
   PanelRightOpen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -46,7 +45,18 @@ import {
   AlertCircle,
   Folder,
   RotateCcw,
+  Upload,
+  ClipboardPaste,
+  FileSpreadsheet,
+  Undo2,
 } from 'lucide-react';
+import {
+  downloadImportTemplate,
+  mergeDutImport,
+  type ImportMode,
+  type ImportValidationResult,
+} from '../importEngine';
+import { SmartImportDialog } from './SmartImportDialog';
 import {
   fillMissingSpecDefaults,
   getItemsOfType,
@@ -99,6 +109,46 @@ export function DutSpecTab({
   const [onlyErrors, setOnlyErrors] = useState(false);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
+  const [importPasteText, setImportPasteText] = useState('');
+  const [undoDutsSnapshot, setUndoDutsSnapshot] = useState<TpDut[] | null>(null);
+
+  // Type이 선택된 상태에서 입력창 외 영역에 Ctrl+V 시 스마트 가져오기 모달 자동 오픈
+  useEffect(() => {
+    if (filterType === 'ALL' || importOpen) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName?.toUpperCase() ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) {
+        return;
+      }
+      const txt = e.clipboardData?.getData('text/plain') ?? '';
+      if (!txt.trim()) return;
+      e.preventDefault();
+      setImportSource('paste');
+      setImportPasteText(txt);
+      setImportOpen(true);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [filterType, importOpen]);
+
+  const handleApplyDutImport = (
+    result: ImportValidationResult<TpDut>,
+    mode: ImportMode,
+    skipErrorRows: boolean
+  ) => {
+    if (filterType === 'ALL') return;
+    setUndoDutsSnapshot(state.duts);
+    const merged = mergeDutImport(state.duts, filterType, result, mode, skipErrorRows);
+    onUpdateDuts(() => merged.next);
+    toast({
+      body: `[${filterType}] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
+        merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+      }`,
+    });
+  };
 
   const effectiveMode: DutViewMode = excelModeGlobal ? 'excel' : viewMode;
   const isExcelD = effectiveMode === 'excel';
@@ -346,6 +396,7 @@ export function DutSpecTab({
           <Button
             size="sm"
             variant="ghost"
+            width="100%"
             label={item[field] || '(비어있음)'}
             onClick={() => {
               setSelectedDutId(item.id);
@@ -430,6 +481,7 @@ export function DutSpecTab({
               <Button
                 size="sm"
                 variant="ghost"
+                width="100%"
                 label={item.type}
                 onClick={() => {
                   setSelectedDutId(item.id);
@@ -485,6 +537,7 @@ export function DutSpecTab({
               <Button
                 size="sm"
                 variant="ghost"
+                width="100%"
                 label={item.subtype || 'DEFAULT'}
                 onClick={() => {
                   setSelectedDutId(item.id);
@@ -567,7 +620,12 @@ export function DutSpecTab({
                   </VStack>
                 }
               >
-                <Button size="sm" variant="ghost" width="100%" label={summary} />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  width="100%"
+                  label={summary}
+                />
               </Popover>
             );
           }
@@ -694,7 +752,12 @@ export function DutSpecTab({
                   </VStack>
                 }
               >
-                <Button size="sm" variant="ghost" width="100%" label={summary} />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  width="100%"
+                  label={summary}
+                />
               </Popover>
             );
           }
@@ -967,7 +1030,6 @@ export function DutSpecTab({
           isLabelHidden
           size="sm"
           width={210}
-          startContent={<Search size={13} />}
           placeholder="DUT · Module · 항목 검색"
           value={searchQuery}
           onChange={setSearchQuery}
@@ -1015,6 +1077,71 @@ export function DutSpecTab({
           label="삭제"
           onClick={handleDeleteDut}
         />
+        {filterType === 'ALL' ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Upload size={13} />}
+            label="가져오기 (Type 선택)"
+            isDisabled
+            tooltip="좌측 패널에서 Type을 선택하면 해당 Type 전용 엑셀 업로드·붙여넣기가 활성화됩니다"
+          />
+        ) : (
+          <DropdownMenu
+            button={{
+              size: 'sm',
+              variant: 'secondary',
+              icon: <Upload size={13} />,
+              label: `${filterType} 가져오기`,
+            }}
+            items={[
+              {
+                id: 'paste-dut',
+                label: `${filterType} 엑셀 붙여넣기 (Ctrl+V)`,
+                icon: <ClipboardPaste size={13} />,
+                onClick: () => {
+                  setImportSource('paste');
+                  setImportPasteText('');
+                  setImportOpen(true);
+                },
+              },
+              {
+                id: 'upload-dut',
+                label: `${filterType} 엑셀/CSV 업로드 (.xlsx · .csv)`,
+                icon: <Upload size={13} />,
+                onClick: () => {
+                  setImportSource('file');
+                  setImportPasteText('');
+                  setImportOpen(true);
+                },
+              },
+              { type: 'divider' },
+              {
+                id: 'download-dut-tpl',
+                label: `${filterType} 전용 양식 다운로드 (.xlsx)`,
+                icon: <FileSpreadsheet size={13} />,
+                onClick: () =>
+                  downloadImportTemplate(state, {
+                    kind: 'dut',
+                    typeName: filterType,
+                  }),
+              },
+            ]}
+          />
+        )}
+        {undoDutsSnapshot && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Undo2 size={13} />}
+            label="가져오기 되돌리기"
+            onClick={() => {
+              onUpdateDuts(() => undoDutsSnapshot);
+              setUndoDutsSnapshot(null);
+              toast({ body: '이전 DUT 목록으로 되돌렸습니다.' });
+            }}
+          />
+        )}
       </HStack>
 
       <HStack gap={1.5} vAlign="center" wrap="wrap">
@@ -1257,6 +1384,7 @@ export function DutSpecTab({
                             label={tp}
                             startContent={
                               <StatusDot
+                                label={hasErr ? '오류 있음' : '정상'}
                                 variant={hasErr ? 'error' : 'accent'}
                               />
                             }
@@ -1526,7 +1654,7 @@ export function DutSpecTab({
                             <VStack gap={0.5}>
                               <HStack hAlign="between" vAlign="center">
                                 <Text type="code" weight="semibold">
-                                  {row.measCode}
+                                  {row.meas_code}
                                 </Text>
                                 <Badge
                                   variant={
@@ -1538,7 +1666,7 @@ export function DutSpecTab({
                                 />
                               </HStack>
                               <Text type="supporting" color="secondary">
-                                {row.sdkAlgorithm}
+                                {row.sdk_algorithm}
                               </Text>
                             </VStack>
                           </Card>
@@ -1551,6 +1679,18 @@ export function DutSpecTab({
             }
           />
         </Drawer>
+      )}
+      {/* Type 전용 스마트 가져오기 모달 (붙여넣기 / .xlsx 업로드 / 사전 검증) */}
+      {filterType !== 'ALL' && (
+        <SmartImportDialog
+          isOpen={importOpen}
+          onOpenChange={setImportOpen}
+          state={state}
+          target={{ kind: 'dut', typeName: filterType }}
+          initialSource={importSource}
+          initialPasteText={importPasteText}
+          onApplyDut={handleApplyDutImport}
+        />
       )}
     </>
   );

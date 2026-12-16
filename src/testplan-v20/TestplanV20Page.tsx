@@ -33,10 +33,7 @@ import {
 } from './engine';
 import type { TpState } from './types';
 import { DutSpecTab } from './components/DutSpecTab';
-import {
-  MasterCatalogTab,
-  type MasterLayoutVariant,
-} from './components/MasterCatalogTab';
+import { MasterCatalogTab } from './components/MasterCatalogTab';
 import { FinalPlanTab } from './components/FinalPlanTab';
 
 export type TestplanSection = 'master' | 'dut-spec';
@@ -45,7 +42,6 @@ type DbStatus = 'loading' | 'connected' | 'saving' | 'offline';
 
 export interface TestplanV20PageProps {
   section?: TestplanSection;
-  masterLayoutVariant?: MasterLayoutVariant;
   onSelectSection?: (section: TestplanSection) => void;
 }
 
@@ -56,7 +52,6 @@ export interface TestplanV20PageProps {
  */
 export function TestplanV20Page({
   section = 'dut-spec',
-  masterLayoutVariant = 'left-panel',
   onSelectSection,
 }: TestplanV20PageProps) {
   const toast = useToast();
@@ -234,7 +229,7 @@ export function TestplanV20Page({
                 {section === 'master' ? '기준정보' : '모듈·DUT·스펙 정보'}
               </Heading>
               <HStack gap={1} vAlign="center">
-                <StatusDot variant={dbStatusTone} />
+                <StatusDot label={dbStatusText} variant={dbStatusTone} />
                 <Text type="supporting" color="secondary">
                   {dbStatusText}
                 </Text>
@@ -350,8 +345,7 @@ export function TestplanV20Page({
           <VStack
             gap={2}
             padding={
-              (section === 'dut-spec' && dutSubPane === 'p1') ||
-              (section === 'master' && masterLayoutVariant === 'left-panel')
+              section === 'master' || (section === 'dut-spec' && dutSubPane === 'p1')
                 ? 0
                 : 3
             }
@@ -365,7 +359,6 @@ export function TestplanV20Page({
                 <MasterCatalogTab
                   state={state}
                   excelModeGlobal={excelAll}
-                  layoutVariant={masterLayoutVariant}
                   onUpdateTypes={(updater) =>
                     setState((prev) => ({
                       ...prev,

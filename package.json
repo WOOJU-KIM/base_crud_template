@@ -16,7 +16,8 @@
     "highs": "^1.16.0",
     "lucide-react": "^1.16.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.16",

@@ -25,8 +25,7 @@ export type ActivePageTab =
   | 'wafer-full-sim'
   | 'wafer-l2-sim'
   | 'design-master'
-  | 'testplan-master-panel'
-  | 'testplan-master-tabs'
+  | 'testplan-master'
   | 'testplan-dut-spec';
 
 export type NavMenuGroupId =
@@ -144,24 +143,12 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     icon: <Compass size={15} />,
   },
   {
-    id: 'testplan-master-panel',
+    id: 'testplan-master',
     group: 'testplan',
     label: '기준정보',
     shortLabel: '기준정보',
     description: 'Type · Category · Algorithm 관리',
     icon: <Database size={15} />,
-    children: [
-      {
-        id: 'testplan-master-panel',
-        label: '① 좌측 패널형',
-        description: 'A/B/C 전환 · 연관 필터 패널',
-      },
-      {
-        id: 'testplan-master-tabs',
-        label: '② 상단 탭 와이드형',
-        description: '좌측 패널 없음 · 100% 풀와이드',
-      },
-    ],
   },
   {
     id: 'testplan-dut-spec',

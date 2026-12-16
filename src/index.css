@@ -1928,20 +1928,45 @@ th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
   white-space: nowrap;
 }
 
-/* 테이블 셀 내부 버튼(핀·스펙·category 등)이 컬럼 폭을 밀어내지 않고 깔끔하게 말줄임(...) 처리되도록 제한 */
+/* 테이블 셀 내부 버튼(편집 가능 셀): 텍스트 좌측 말줄임(...) + 엑셀/에어테이블식 깔끔한 Hover 포커스 링 */
+.astryx-table-scroll-wrapper td {
+  vertical-align: middle;
+}
+
 .astryx-table-scroll-wrapper td button {
   max-width: 100%;
   min-width: 0;
 }
 
 .astryx-table-scroll-wrapper td:not(:first-child) button {
-  justify-content: flex-start;
+  padding-inline: 6px;
+  transition:
+    background-color 0.14s ease,
+    box-shadow 0.14s ease;
 }
 
-.astryx-table-scroll-wrapper td button > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.astryx-table-scroll-wrapper td:not(:first-child) button:hover,
+.astryx-table-scroll-wrapper td:not(:first-child) button:focus-visible {
+  background-color: color-mix(
+    in srgb,
+    var(--color-data-categorical-blue) 7%,
+    var(--color-background-surface)
+  );
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--color-data-categorical-blue) 45%, transparent);
+  cursor: pointer;
+}
+
+/* Astryx Button 구조: <button> > <span (contentWrapper flex)> > <span (label)> */
+.astryx-table-scroll-wrapper td:not(:first-child) button > span {
+  justify-content: flex-start;
+  align-items: center;
+  overflow: visible;
+}
+
+.astryx-table-scroll-wrapper td:not(:first-child) button > span > span {
+  line-height: 1.45;
+  text-align: left;
 }
 
 /* 사이드바 소메뉴 (3단 계층: 대메뉴 > 중메뉴 > 소메뉴) */

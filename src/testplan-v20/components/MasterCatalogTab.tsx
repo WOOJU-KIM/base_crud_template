@@ -16,6 +16,7 @@ import { TextArea } from '@astryxdesign/core/TextArea';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Popover } from '@astryxdesign/core/Popover';
+import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Divider } from '@astryxdesign/core/Divider';
 import {
   SegmentedControl,
@@ -33,24 +34,32 @@ import {
   Plus,
   Copy,
   Trash2,
-  Search,
   PanelLeftClose,
   PanelLeftOpen,
   Layers,
   Tag,
   Cpu,
   RotateCcw,
+  Upload,
+  ClipboardPaste,
+  FileSpreadsheet,
+  Undo2,
 } from 'lucide-react';
 import { getItemsOfType, kvLines, nextUid, splitList } from '../engine';
+import {
+  downloadImportTemplate,
+  mergeMasterImport,
+  type ImportMode,
+  type ImportValidationResult,
+} from '../importEngine';
+import { SmartImportDialog } from './SmartImportDialog';
 import type { TpAlg, TpItem, TpState, TpType } from '../types';
 
-export type MasterLayoutVariant = 'left-panel' | 'top-tabs';
 type MasterSectionId = 'type' | 'category' | 'algorithm';
 
 export interface MasterCatalogTabProps {
   state: TpState;
   excelModeGlobal: boolean;
-  layoutVariant?: MasterLayoutVariant;
   onUpdateTypes: (updater: (prev: TpType[]) => TpType[]) => void;
   onUpdateItems: (updater: (prev: TpItem[]) => TpItem[]) => void;
   onUpdateAlgs: (updater: (prev: TpAlg[]) => TpAlg[]) => void;
@@ -289,8 +298,11 @@ function AlgParamsEditPopover({
   const testCount = drafts.filter((p) => p.domain === 'test' && p.name.trim()).length;
   const totalCount = devCount + testCount;
 
-  const triggerLabel =
-    totalCount === 0 ? '-' : `소자 ${devCount}개, 테스트 ${testCount}개`;
+  const previewNames = drafts
+    .map((p) => p.name.trim())
+    .filter(Boolean)
+    .join(', ');
+  const triggerLabel = totalCount === 0 ? '-' : previewNames;
 
   const renderGroup = (domain: 'device' | 'test', label: string) => {
     const groupIndices = drafts
@@ -410,7 +422,12 @@ function AlgParamsEditPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+      />
     </Popover>
   );
 }
@@ -442,11 +459,14 @@ function CategoryPinMapPopover({
     onChange(next.map(([k, v]) => `${k}=${v}`).join('\n'));
   };
 
+  const previewText = entries
+    .filter(([, v]) => v.trim().length > 0)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
+
   const triggerLabel = !hasAlg
     ? '(알고리즘 선택)'
-    : mappedCount > 0
-    ? `${mappedCount}개 매핑`
-    : '-';
+    : previewText || '-';
 
   return (
     <Popover
@@ -523,7 +543,12 @@ function CategoryPinMapPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+      />
     </Popover>
   );
 }
@@ -600,11 +625,16 @@ function CategoryParamsPopover({
     onChangeSigned(Array.from(set));
   };
 
+  const previewText = targetFields
+    .filter((f) => (kvMap[f.name] ?? '').trim().length > 0)
+    .map((f) => `${f.name}=${kvMap[f.name]}`)
+    .join(', ');
+
   const triggerLabel = !hasAlg
     ? '(알고리즘 선택)'
     : targetFields.length === 0
     ? '-'
-    : `${filledCount}/${targetFields.length}개`;
+    : previewText || '(미입력)';
 
   return (
     <Popover
@@ -669,7 +699,12 @@ function CategoryParamsPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+      />
     </Popover>
   );
 }
@@ -725,11 +760,14 @@ function CategoryOutputMapPopover({
     onChange(lines.join('\n'));
   };
 
+  const previewText = allKeys
+    .filter((k) => (grouped[k]?.length ?? 0) > 0)
+    .map((k) => `${k}=${grouped[k].join(',')}`)
+    .join(', ');
+
   const triggerLabel = !hasAlg
     ? '(알고리즘 선택)'
-    : mappedCount > 0
-    ? `${mappedCount}개 매핑`
-    : '-';
+    : previewText || '-';
 
   return (
     <Popover
@@ -777,18 +815,22 @@ function CategoryOutputMapPopover({
         </VStack>
       }
     >
-      <Button size="sm" variant="ghost" width="100%" label={triggerLabel} />
+      <Button
+        size="sm"
+        variant="ghost"
+        width="100%"
+        label={triggerLabel}
+      />
     </Popover>
   );
 }
 
 /**
- * ② 기준정보 (Pure Meta Astryx — 좌측 패널형 / 상단 탭 와이드형 2종 비교)
+ * ② 기준정보 (Pure Meta Astryx — 좌측 패널형 + 풀높이 가로스크롤 0 테이블)
  */
 export function MasterCatalogTab({
   state,
   excelModeGlobal,
-  layoutVariant = 'left-panel',
   onUpdateTypes,
   onUpdateItems,
   onUpdateAlgs,
@@ -802,6 +844,84 @@ export function MasterCatalogTab({
   const [catFilterType, setCatFilterType] = useState('ALL');
   const [catFilterAlg, setCatFilterAlg] = useState('ALL');
   const [algUsedFilter, setAlgUsedFilter] = useState<'ALL' | 'USED' | 'UNUSED'>('ALL');
+  const [importOpen, setImportOpen] = useState(false);
+  const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
+  const [importPasteText, setImportPasteText] = useState('');
+  const [undoMaster, setUndoMaster] = useState<{
+    section: MasterSectionId;
+    types?: TpType[];
+    items?: TpItem[];
+    algs?: TpAlg[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (importOpen) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName?.toUpperCase() ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) {
+        return;
+      }
+      const txt = e.clipboardData?.getData('text/plain') ?? '';
+      if (!txt.trim()) return;
+      e.preventDefault();
+      setImportSource('paste');
+      setImportPasteText(txt);
+      setImportOpen(true);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [importOpen]);
+
+  const handleApplyMasterImport = (
+    result: ImportValidationResult<TpType | TpItem | TpAlg>,
+    mode: ImportMode,
+    skipErrorRows: boolean
+  ) => {
+    if (activeSection === 'type') {
+      setUndoMaster({ section: 'type', types: state.types });
+      const merged = mergeMasterImport(
+        state.types,
+        result as ImportValidationResult<TpType>,
+        mode,
+        skipErrorRows
+      );
+      onUpdateTypes(() => merged.next);
+      toast({
+        body: `[Type] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
+          merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+        }`,
+      });
+    } else if (activeSection === 'category') {
+      setUndoMaster({ section: 'category', items: state.items });
+      const merged = mergeMasterImport(
+        state.items,
+        result as ImportValidationResult<TpItem>,
+        mode,
+        skipErrorRows
+      );
+      onUpdateItems(() => merged.next);
+      toast({
+        body: `[Category] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
+          merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+        }`,
+      });
+    } else {
+      setUndoMaster({ section: 'algorithm', algs: state.algs });
+      const merged = mergeMasterImport(
+        state.algs,
+        result as ImportValidationResult<TpAlg>,
+        mode,
+        skipErrorRows
+      );
+      onUpdateAlgs(() => merged.next);
+      toast({
+        body: `[Algorithm] 가져오기 완료 — 추가 ${merged.added}건, 덮어쓰기 ${merged.updated}건${
+          merged.skipped > 0 ? `, 오류 제외 ${merged.skipped}건` : ''
+        }`,
+      });
+    }
+  };
 
   const [selTypeId, setSelTypeId] = useState<string>(state.types[0]?.id ?? '');
   const [selItemId, setSelItemId] = useState<string>(state.items[0]?.id ?? '');
@@ -1214,7 +1334,7 @@ export function MasterCatalogTab({
       {
         key: 'catCount',
         header: 'category 수',
-        width: pixel(isClickEditT ? 88 : 108),
+        width: pixel(116),
         align: 'center',
         renderCell: (item) => {
           const cnt = getItemsOfType(state, item.type).length;
@@ -1730,7 +1850,7 @@ export function MasterCatalogTab({
       {
         key: 'usedCatCount',
         header: '사용 category 수',
-        width: pixel(isClickEditA ? 108 : 130),
+        width: pixel(140),
         align: 'center',
         renderCell: (item) => {
           const key = item.algorithm.trim();
@@ -1831,7 +1951,7 @@ export function MasterCatalogTab({
   const mainContent = (
     <VStack
       gap={2}
-      padding={layoutVariant === 'left-panel' ? 3 : 0}
+      padding={3}
       height="100%"
       minHeight={0}
       width="100%"
@@ -1839,52 +1959,26 @@ export function MasterCatalogTab({
       {/* 상단 1줄 툴바 */}
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <HStack gap={1.5} vAlign="center" wrap="wrap">
-          {layoutVariant === 'left-panel' ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={
-                isLeftPanelOpen ? (
-                  <PanelLeftClose size={14} />
-                ) : (
-                  <PanelLeftOpen size={14} />
-                )
-              }
-              label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
-              isIconOnly
-              onClick={() => setIsLeftPanelOpen((v) => !v)}
-            />
-          ) : (
-            <SegmentedControl
-              label="기준정보 섹션 전환"
-              size="sm"
-              value={activeSection}
-              onChange={(v) => {
-                setActiveSection(v as MasterSectionId);
-                clearFilters();
-              }}
-            >
-              <SegmentedControlItem
-                value="type"
-                label={`A. Type (${state.types.length})`}
-              />
-              <SegmentedControlItem
-                value="category"
-                label={`B. Category (${state.items.length})`}
-              />
-              <SegmentedControlItem
-                value="algorithm"
-                label={`C. Algorithm (${state.algs.length})`}
-              />
-            </SegmentedControl>
-          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={
+              isLeftPanelOpen ? (
+                <PanelLeftClose size={14} />
+              ) : (
+                <PanelLeftOpen size={14} />
+              )
+            }
+            label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
+            isIconOnly
+            onClick={() => setIsLeftPanelOpen((v) => !v)}
+          />
 
           <TextInput
             label="기준정보 검색"
             isLabelHidden
             size="sm"
             width={200}
-            startContent={<Search size={13} />}
             placeholder={
               activeSection === 'type'
                 ? 'Type · 핀 · 스펙 검색'
@@ -1917,6 +2011,74 @@ export function MasterCatalogTab({
             label="삭제"
             onClick={handleDeleteCurrent}
           />
+          <DropdownMenu
+            button={{
+              size: 'sm',
+              variant: 'secondary',
+              icon: <Upload size={13} />,
+              label:
+                activeSection === 'type'
+                  ? 'Type 가져오기'
+                  : activeSection === 'category'
+                  ? 'Category 가져오기'
+                  : 'Algorithm 가져오기',
+            }}
+            items={[
+              {
+                id: 'paste-master',
+                label: '엑셀 붙여넣기 (Ctrl+V)',
+                icon: <ClipboardPaste size={13} />,
+                onClick: () => {
+                  setImportSource('paste');
+                  setImportPasteText('');
+                  setImportOpen(true);
+                },
+              },
+              {
+                id: 'upload-master',
+                label: '엑셀/CSV 파일 업로드 (.xlsx · .csv)',
+                icon: <Upload size={13} />,
+                onClick: () => {
+                  setImportSource('file');
+                  setImportPasteText('');
+                  setImportOpen(true);
+                },
+              },
+              { type: 'divider' },
+              {
+                id: 'download-master-tpl',
+                label: '전용 양식 다운로드 (.xlsx)',
+                icon: <FileSpreadsheet size={13} />,
+                onClick: () =>
+                  downloadImportTemplate(state, { kind: activeSection }),
+              },
+            ]}
+          />
+          {undoMaster && undoMaster.section === activeSection && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Undo2 size={13} />}
+              label="되돌리기"
+              onClick={() => {
+                if (undoMaster.section === 'type' && undoMaster.types) {
+                  onUpdateTypes(() => undoMaster.types!);
+                } else if (
+                  undoMaster.section === 'category' &&
+                  undoMaster.items
+                ) {
+                  onUpdateItems(() => undoMaster.items!);
+                } else if (
+                  undoMaster.section === 'algorithm' &&
+                  undoMaster.algs
+                ) {
+                  onUpdateAlgs(() => undoMaster.algs!);
+                }
+                setUndoMaster(null);
+                toast({ body: '이전 기준정보로 되돌렸습니다.' });
+              }}
+            />
+          )}
         </HStack>
 
         <SegmentedControl
@@ -2001,7 +2163,7 @@ export function MasterCatalogTab({
       )}
       {activeSection === 'algorithm' && (
         <Text type="supporting" color="secondary">
-          파라미터는 이름과 변수 타입만 정의합니다. 소자 또는 테스트 그룹은 B. Category의 두 열에 대응합니다.
+          파라미터는 이름과 변수 타입만 정의합니다. 소자 또는 테스트 그룹은 Category의 두 열에 대응합니다.
         </Text>
       )}
 
@@ -2052,13 +2214,9 @@ export function MasterCatalogTab({
     </VStack>
   );
 
-  // Variant 2: 상단 탭 와이드형 (좌측 패널 없이 100% 풀와이드)
-  if (layoutVariant === 'top-tabs') {
-    return mainContent;
-  }
-
-  // Variant 1: 좌측 패널형 (A/B/C 전환 + 섹션별 연관 필터)
+  // 좌측 패널형 (A/B/C 전환 + 섹션별 연관 필터)
   return (
+    <>
     <Layout
       defaultHasDividers
       start={
@@ -2077,7 +2235,7 @@ export function MasterCatalogTab({
                   </Text>
                   <List density="compact">
                     <ListItem
-                      label="A. Type"
+                      label="Type"
                       startContent={<Layers size={14} />}
                       endContent={
                         <Badge
@@ -2092,7 +2250,7 @@ export function MasterCatalogTab({
                       }}
                     />
                     <ListItem
-                      label="B. Category"
+                      label="Category"
                       startContent={<Tag size={14} />}
                       endContent={
                         <Badge
@@ -2109,7 +2267,7 @@ export function MasterCatalogTab({
                       }}
                     />
                     <ListItem
-                      label="C. Algorithm"
+                      label="Algorithm"
                       startContent={<Cpu size={14} />}
                       endContent={
                         <Badge
@@ -2147,7 +2305,7 @@ export function MasterCatalogTab({
                       />
                       <ListItem
                         label="핀 정의됨"
-                        startContent={<StatusDot variant="success" />}
+                        startContent={<StatusDot label="핀 정의됨" variant="success" />}
                         endContent={
                           <Badge variant="green" label={`${typeDefinedPinCount}`} />
                         }
@@ -2156,7 +2314,7 @@ export function MasterCatalogTab({
                       />
                       <ListItem
                         label="핀 미정"
-                        startContent={<StatusDot variant="warning" />}
+                        startContent={<StatusDot label="핀 미정" variant="warning" />}
                         endContent={
                           <Badge
                             variant="neutral"
@@ -2198,7 +2356,7 @@ export function MasterCatalogTab({
                             <ListItem
                               key={t.id}
                               label={t.type}
-                              startContent={<StatusDot variant="accent" />}
+                              startContent={<StatusDot label={t.type} variant="accent" />}
                               endContent={
                                 <Badge
                                   variant={
@@ -2287,7 +2445,7 @@ export function MasterCatalogTab({
                       />
                       <ListItem
                         label="Category에서 사용 중"
-                        startContent={<StatusDot variant="success" />}
+                        startContent={<StatusDot label="사용 중" variant="success" />}
                         endContent={
                           <Badge variant="blue" label={`${algUsedCount}`} />
                         }
@@ -2296,7 +2454,7 @@ export function MasterCatalogTab({
                       />
                       <ListItem
                         label="미사용"
-                        startContent={<StatusDot variant="neutral" />}
+                        startContent={<StatusDot label="미사용" variant="neutral" />}
                         endContent={
                           <Badge
                             variant="neutral"
@@ -2316,5 +2474,15 @@ export function MasterCatalogTab({
       }
       content={<LayoutContent padding={0}>{mainContent}</LayoutContent>}
     />
+    <SmartImportDialog
+      isOpen={importOpen}
+      onOpenChange={setImportOpen}
+      state={state}
+      target={{ kind: activeSection }}
+      initialSource={importSource}
+      initialPasteText={importPasteText}
+      onApplyMaster={handleApplyMasterImport}
+    />
+    </>
   );
 }

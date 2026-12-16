@@ -255,16 +255,9 @@ export function App() {
                 section={
                   activeTab === 'testplan-dut-spec' ? 'dut-spec' : 'master'
                 }
-                masterLayoutVariant={
-                  activeTab === 'testplan-master-tabs'
-                    ? 'top-tabs'
-                    : 'left-panel'
-                }
                 onSelectSection={(sec) =>
                   setActiveTab(
-                    sec === 'master'
-                      ? 'testplan-master-panel'
-                      : 'testplan-dut-spec'
+                    sec === 'master' ? 'testplan-master' : 'testplan-dut-spec'
                   )
                 }
               />
