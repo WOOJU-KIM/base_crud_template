@@ -98,7 +98,6 @@ export function SmartImportDialog({
   const [fileError, setFileError] = useState<string>('');
 
   const [mode, setMode] = useState<ImportMode>('upsert');
-  const [categoryParamLayout, setCategoryParamLayout] = useState<'split' | 'unified'>('split');
   const [algPasteName, setAlgPasteName] = useState<string>('');
   const [uploadedAlgFiles, setUploadedAlgFiles] = useState<AlgFileEntry[]>([]);
   const [autoFillSpecDefaults, setAutoFillSpecDefaults] = useState<boolean>(true);
@@ -106,13 +105,6 @@ export function SmartImportDialog({
   const [previewFilter, setPreviewFilter] = useState<'all' | 'errors'>('all');
 
   const isAlgFileMode = target.kind === 'algorithm';
-
-  const effectiveTarget: ImportTarget = useMemo(() => {
-    if (target.kind === 'category') {
-      return { kind: 'category', unifiedParams: categoryParamLayout === 'unified' };
-    }
-    return target;
-  }, [categoryParamLayout, target]);
 
   useEffect(() => {
     if (isOpen) {
@@ -140,8 +132,8 @@ export function SmartImportDialog({
   }, [target]);
 
   const expectedColumns = useMemo(
-    () => getImportColumns(state, effectiveTarget),
-    [effectiveTarget, state]
+    () => getImportColumns(state, target),
+    [state, target]
   );
 
   const rawRows = useMemo(() => {
@@ -150,10 +142,10 @@ export function SmartImportDialog({
   }, [pasteText, sourceTab, uploadedRows]);
 
   const validation = useMemo(() => {
-    if (effectiveTarget.kind === 'dut') {
+    if (target.kind === 'dut') {
       return {
         kind: 'dut' as const,
-        result: validateDutImport(state, effectiveTarget.typeName, rawRows, mode, {
+        result: validateDutImport(state, target.typeName, rawRows, mode, {
           autoFillSpecDefaults,
           lockedModules,
         }),
@@ -173,18 +165,13 @@ export function SmartImportDialog({
     }
     return {
       kind: 'master' as const,
-      result: validateMasterImport(state, effectiveTarget.kind, rawRows, mode, {
+      result: validateMasterImport(state, target.kind, rawRows, mode, {
         lockedKeys,
-        unifiedParams:
-          effectiveTarget.kind === 'category'
-            ? effectiveTarget.unifiedParams
-            : undefined,
       }),
     };
   }, [
     algPasteName,
     autoFillSpecDefaults,
-    effectiveTarget,
     isAlgFileMode,
     lockedKeys,
     lockedModules,
@@ -193,6 +180,7 @@ export function SmartImportDialog({
     rawRows,
     sourceTab,
     state,
+    target,
     uploadedAlgFiles,
   ]);
 
@@ -394,34 +382,6 @@ export function SmartImportDialog({
         content={
           <LayoutContent>
             <VStack gap={3}>
-              {/* Category 전용: 파라미터 양식 선택을 최상단에 배치 (위→아래 흐름) */}
-              {target.kind === 'category' && (
-                <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-                  <HStack gap={2} vAlign="center" wrap="wrap">
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      파라미터 양식
-                    </Text>
-                    <SegmentedControl
-                      label="Category 파라미터 양식 선택"
-                      size="sm"
-                      value={categoryParamLayout}
-                      onChange={(v) =>
-                        setCategoryParamLayout(v as 'split' | 'unified')
-                      }
-                    >
-                      <SegmentedControlItem
-                        value="split"
-                        label="소자 / 테스트 분리 (9열)"
-                      />
-                      <SegmentedControlItem
-                        value="unified"
-                        label="인풋 파라미터 통합 (8열)"
-                      />
-                    </SegmentedControl>
-                  </HStack>
-                </HStack>
-              )}
-
               {/* 상단: 입력 방식 + 양식 다운로드 + 반영 모드 */}
               <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
                 <HStack gap={1.5} vAlign="center">
@@ -453,14 +413,8 @@ export function SmartImportDialog({
                       size="sm"
                       variant="secondary"
                       icon={<FileSpreadsheet size={13} />}
-                      label={
-                        target.kind === 'category'
-                          ? categoryParamLayout === 'unified'
-                            ? '인풋 통합 양식 다운로드 (.xlsx)'
-                            : '소자/테스트 분리 양식 다운로드 (.xlsx)'
-                          : '전용 양식 다운로드 (.xlsx)'
-                      }
-                      onClick={() => downloadImportTemplate(state, effectiveTarget)}
+                      label="전용 양식 다운로드 (.xlsx)"
+                      onClick={() => downloadImportTemplate(state, target)}
                     />
                   )}
                 </HStack>

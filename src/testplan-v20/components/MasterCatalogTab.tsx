@@ -332,105 +332,13 @@ function AlgParamsEditPopover({
     onChange(serializeAlgParams(next));
   };
 
-  const devCount = drafts.filter((p) => p.domain === 'device' && p.name.trim()).length;
-  const testCount = drafts.filter((p) => p.domain === 'test' && p.name.trim()).length;
-  const totalCount = devCount + testCount;
+  const totalCount = drafts.filter((p) => p.name.trim()).length;
 
   const previewNames = drafts
     .map((p) => p.name.trim())
     .filter(Boolean)
     .join(', ');
   const triggerLabel = totalCount === 0 ? '-' : previewNames;
-
-  const renderGroup = (domain: 'device' | 'test', label: string) => {
-    const groupIndices = drafts
-      .map((p, idx) => ({ p, idx }))
-      .filter((x) => x.p.domain === domain);
-
-    return (
-      <VStack gap={1.5}>
-        <HStack hAlign="between" vAlign="center">
-          <Badge
-            variant={domain === 'device' ? 'teal' : 'blue'}
-            label={`${label} (${groupIndices.length})`}
-          />
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Plus size={12} />}
-            label={`${label} 추가`}
-            onClick={() =>
-              setDrafts((prev) => [
-                ...prev,
-                { name: '', type: 'REAL', domain, signed: false },
-              ])
-            }
-          />
-        </HStack>
-        {groupIndices.length === 0 ? (
-          <Text type="supporting" color="secondary">
-            등록된 {label} 파라미터 없음
-          </Text>
-        ) : (
-          <VStack gap={1}>
-            {groupIndices.map(({ p, idx }) => {
-              const typeOpts = (
-                PARAM_TYPES.includes(p.type as (typeof PARAM_TYPES)[number])
-                  ? [...PARAM_TYPES]
-                  : [...PARAM_TYPES, p.type]
-              ).map((t) => ({ value: t, label: t }));
-              return (
-                <HStack key={idx} gap={1} vAlign="center">
-                  <StackItem size="fill">
-                    <TextInput
-                      label={`${label} 파라미터 이름`}
-                      isLabelHidden
-                      size="sm"
-                      placeholder="파라미터명"
-                      hasAutoFocus={p.name === ''}
-                      value={p.name}
-                      onChange={(v) =>
-                        commit(
-                          drafts.map((item, i) =>
-                            i === idx ? { ...item, name: v } : item
-                          )
-                        )
-                      }
-                    />
-                  </StackItem>
-                  <Selector
-                    label="타입"
-                    isLabelHidden
-                    size="sm"
-                    width={120}
-                    value={p.type}
-                    options={typeOpts}
-                    onChange={(v) =>
-                      commit(
-                        drafts.map((item, i) =>
-                          i === idx ? { ...item, type: v } : item
-                        )
-                      )
-                    }
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Trash2 size={13} />}
-                    label={`${p.name || '파라미터'} 삭제`}
-                    isIconOnly
-                    onClick={() =>
-                      commit(drafts.filter((_, i) => i !== idx))
-                    }
-                  />
-                </HStack>
-              );
-            })}
-          </VStack>
-        )}
-      </VStack>
-    );
-  };
 
   if (!open) {
     return (
@@ -465,19 +373,92 @@ function AlgParamsEditPopover({
             <Text type="supporting" weight="semibold">
               {title} · 파라미터
             </Text>
-            <Badge variant="neutral" label={`총 ${totalCount}개`} />
+            <Badge variant="neutral" label={`${totalCount}개`} />
           </HStack>
-          <ScrollableArea
-            label={`${title} 파라미터 목록`}
-            axis="block"
-            height={drafts.length > 6 ? 340 : undefined}
-          >
-            <VStack gap={2}>
-              {renderGroup('device', '소자')}
-              <Divider />
-              {renderGroup('test', '테스트')}
-            </VStack>
-          </ScrollableArea>
+          {drafts.length === 0 ? (
+            <Text type="supporting" color="secondary">
+              등록된 파라미터가 없습니다.
+            </Text>
+          ) : (
+            <ScrollableArea
+              label={`${title} 파라미터 목록`}
+              axis="block"
+              height={drafts.length > 7 ? 320 : undefined}
+            >
+              <VStack gap={1}>
+                {drafts.map((p, idx) => {
+                  const typeOpts = (
+                    PARAM_TYPES.includes(p.type as (typeof PARAM_TYPES)[number])
+                      ? [...PARAM_TYPES]
+                      : [...PARAM_TYPES, p.type]
+                  ).map((t) => ({ value: t, label: t }));
+                  return (
+                    <HStack key={idx} gap={1} vAlign="center">
+                      <Text type="supporting" color="secondary">
+                        {idx + 1}
+                      </Text>
+                      <StackItem size="fill">
+                        <TextInput
+                          label={`파라미터 ${idx + 1} 이름`}
+                          isLabelHidden
+                          size="sm"
+                          placeholder="파라미터명"
+                          hasAutoFocus={p.name === ''}
+                          value={p.name}
+                          onChange={(v) =>
+                            commit(
+                              drafts.map((item, i) =>
+                                i === idx ? { ...item, name: v } : item
+                              )
+                            )
+                          }
+                        />
+                      </StackItem>
+                      <Selector
+                        label="타입"
+                        isLabelHidden
+                        size="sm"
+                        width={120}
+                        value={p.type}
+                        options={typeOpts}
+                        onChange={(v) =>
+                          commit(
+                            drafts.map((item, i) =>
+                              i === idx ? { ...item, type: v } : item
+                            )
+                          )
+                        }
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<Trash2 size={13} />}
+                        label={`${p.name || '파라미터'} 삭제`}
+                        isIconOnly
+                        onClick={() =>
+                          commit(drafts.filter((_, i) => i !== idx))
+                        }
+                      />
+                    </HStack>
+                  );
+                })}
+              </VStack>
+            </ScrollableArea>
+          )}
+          <HStack hAlign="start" vAlign="center">
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Plus size={12} />}
+              label="행 추가"
+              onClick={() =>
+                setDrafts((prev) => [
+                  ...prev,
+                  { name: '', type: 'REAL', domain: 'test', signed: false },
+                ])
+              }
+            />
+          </HStack>
         </VStack>
       }
     >
@@ -638,7 +619,6 @@ function CategoryPinMapPopover({
 
 interface CategoryParamsPopoverProps {
   title: string;
-  domain: 'device' | 'test';
   paramsText: string;
   signedParams: string[];
   algParams: AlgParamEntry[];
@@ -650,7 +630,6 @@ interface CategoryParamsPopoverProps {
 
 function CategoryParamsPopover({
   title,
-  domain,
   paramsText,
   signedParams,
   algParams,
@@ -660,7 +639,7 @@ function CategoryParamsPopover({
   onBlocked,
 }: CategoryParamsPopoverProps) {
   const [open, setOpen] = useState(false);
-  const domainLabel = domain === 'device' ? '소자 파라미터' : '테스트 파라미터';
+  const domainLabel = '파라미터';
   const kvMap = useMemo(() => {
     const m: Record<string, string> = {};
     for (const [k, v] of kvLines(paramsText)) m[k] = v;
@@ -673,18 +652,14 @@ function CategoryParamsPopover({
   );
 
   const targetFields = useMemo(() => {
-    const base = algParams.filter((p) => p.domain === domain);
-    if (domain === 'test') {
-      const extras: AlgParamEntry[] = [];
-      for (const [k] of kvLines(paramsText)) {
-        if (!definedNames.has(k)) {
-          extras.push({ name: k, type: 'STRING', domain: 'test', signed: false });
-        }
+    const extras: AlgParamEntry[] = [];
+    for (const [k] of kvLines(paramsText)) {
+      if (!definedNames.has(k)) {
+        extras.push({ name: k, type: 'STRING', domain: 'test', signed: false });
       }
-      return [...base, ...extras];
     }
-    return base;
-  }, [algParams, definedNames, domain, paramsText]);
+    return [...algParams, ...extras];
+  }, [algParams, definedNames, paramsText]);
 
   const filledCount = targetFields.filter(
     (f) => (kvMap[f.name] ?? '').trim().length > 0
@@ -756,7 +731,7 @@ function CategoryParamsPopover({
               {title} · {domainLabel}
             </Text>
             <Badge
-              variant={domain === 'device' ? 'teal' : 'blue'}
+              variant="blue"
               label={`${filledCount}/${targetFields.length}`}
             />
           </HStack>
@@ -789,7 +764,7 @@ function CategoryParamsPopover({
                           onChange={(v) => updateKeyValue(f.name, v)}
                         />
                       </StackItem>
-                      {domain === 'device' && (
+                      {(isSigned || /REAL|INT/i.test(f.type)) && (
                         <Switch
                           size="sm"
                           label="±"
@@ -2099,18 +2074,14 @@ export function MasterCatalogTab({
         },
       },
       {
-        key: 'params_dev',
-        header: '소자 파라미터',
-        width: isClickEditI ? proportional(0.85, { minWidth: 68 }) : pixel(220),
+        key: 'params',
+        header: '파라미터',
+        width: isClickEditI ? proportional(1.5, { minWidth: 110 }) : pixel(280),
         renderCell: (item) => {
           const alg = algByKey.get(item.algorithm.trim());
           const algPars = parseAlgParams(alg?.params ?? '');
           if (isExcelI) {
-            const devNames = new Set(
-              algPars.filter((p) => p.domain === 'device').map((p) => p.name)
-            );
             const txt = kvLines(item.params)
-              .filter(([k]) => devNames.has(k))
               .map(([k, v]) => `${k}=${v}`)
               .join('; ');
             return <Text type="code">{txt || '-'}</Text>;
@@ -2120,7 +2091,6 @@ export function MasterCatalogTab({
             return (
               <CategoryParamsPopover
                 title={item.item || 'Category'}
-                domain="device"
                 paramsText={item.params}
                 signedParams={item.signedParams ?? []}
                 algParams={algPars}
@@ -2133,53 +2103,13 @@ export function MasterCatalogTab({
           }
           return (
             <TextArea
-              label="소자 파라미터"
+              label="파라미터"
               isLabelHidden
               rows={3}
               isDisabled={Boolean(blocked)}
               value={item.params}
               onChange={(v) => patchItem(item.id, { params: v })}
             />
-          );
-        },
-      },
-      {
-        key: 'params_test',
-        header: '테스트 파라미터',
-        width: isClickEditI ? proportional(0.85, { minWidth: 68 }) : pixel(220),
-        renderCell: (item) => {
-          const alg = algByKey.get(item.algorithm.trim());
-          const algPars = parseAlgParams(alg?.params ?? '');
-          if (isExcelI) {
-            const devNames = new Set(
-              algPars.filter((p) => p.domain === 'device').map((p) => p.name)
-            );
-            const txt = kvLines(item.params)
-              .filter(([k]) => !devNames.has(k))
-              .map(([k, v]) => `${k}=${v}`)
-              .join('; ');
-            return <Text type="code">{txt || '-'}</Text>;
-          }
-          const blocked = getItemBlocked(item.item);
-          if (isClickEditI) {
-            return (
-              <CategoryParamsPopover
-                title={item.item || 'Category'}
-                domain="test"
-                paramsText={item.params}
-                signedParams={item.signedParams ?? []}
-                algParams={algPars}
-                hasAlg={Boolean(alg)}
-                onBlocked={blocked}
-                onChangeParams={(v) => patchItem(item.id, { params: v })}
-                onChangeSigned={(sg) => patchItem(item.id, { signedParams: sg })}
-              />
-            );
-          }
-          return (
-            <Text type="supporting" color="secondary">
-              (좌측 params 통합 편집)
-            </Text>
           );
         },
       },
@@ -2738,27 +2668,10 @@ export function MasterCatalogTab({
                     { type: 'divider' as const },
                     {
                       id: 'download-master-tpl',
-                      label:
-                        activeSection === 'category'
-                          ? '전용 양식 다운로드 (소자/테스트 분리 .xlsx)'
-                          : '전용 양식 다운로드 (.xlsx)',
+                      label: '전용 양식 다운로드 (.xlsx)',
                       icon: <FileSpreadsheet size={13} />,
                       onClick: () =>
                         downloadImportTemplate(state, { kind: activeSection }),
-                    },
-                  ]
-                : []),
-              ...(activeSection === 'category'
-                ? [
-                    {
-                      id: 'download-category-unified-tpl',
-                      label: '전용 양식 다운로드 (인풋 파라미터 통합 .xlsx)',
-                      icon: <FileSpreadsheet size={13} />,
-                      onClick: () =>
-                        downloadImportTemplate(state, {
-                          kind: 'category',
-                          unifiedParams: true,
-                        }),
                     },
                   ]
                 : []),

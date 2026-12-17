@@ -17,7 +17,7 @@ export type ImportMode = 'append' | 'upsert' | 'replace';
 export type ImportTarget =
   | { kind: 'dut'; typeName: string }
   | { kind: 'type' }
-  | { kind: 'category'; unifiedParams?: boolean }
+  | { kind: 'category' }
   | { kind: 'algorithm' };
 
 export interface ImportColumnSpec {
@@ -372,22 +372,6 @@ export function getImportColumns(
   }
 
   if (target.kind === 'category') {
-    if (target.unifiedParams) {
-      return [
-        { key: 'item', label: 'category', required: true, aliases: ['item', 'category_code'] },
-        { key: 'use_pins', label: '사용 핀', aliases: ['use_pins'] },
-        { key: 'required_specs', label: 'required_specs', aliases: ['필수스펙'] },
-        { key: 'optional_specs', label: 'optional_specs', aliases: ['선택스펙'] },
-        { key: 'algorithm', label: 'algorithm', aliases: ['알고리즘'] },
-        { key: 'pin_map', label: '핀 맵핑', aliases: ['pin_map'] },
-        {
-          key: 'params_input',
-          label: '인풋 파라미터',
-          aliases: ['params_input', 'input_params', 'input_param', '인풋파라미터', '파라미터', 'params'],
-        },
-        { key: 'output_map', label: 'output 맵핑', aliases: ['output_map'] },
-      ];
-    }
     return [
       { key: 'item', label: 'category', required: true, aliases: ['item', 'category_code'] },
       { key: 'use_pins', label: '사용 핀', aliases: ['use_pins'] },
@@ -395,8 +379,11 @@ export function getImportColumns(
       { key: 'optional_specs', label: 'optional_specs', aliases: ['선택스펙'] },
       { key: 'algorithm', label: 'algorithm', aliases: ['알고리즘'] },
       { key: 'pin_map', label: '핀 맵핑', aliases: ['pin_map'] },
-      { key: 'params_dev', label: '소자 파라미터', aliases: ['params_dev', '소자파라미터', '테스트소자파라미터'] },
-      { key: 'params_test', label: '테스트 파라미터', aliases: ['params_test', '테스트파라미터'] },
+      {
+        key: 'params_input',
+        label: '파라미터',
+        aliases: ['params', 'params_input', 'input_params', 'input_param', '인풋파라미터', '소자파라미터', '테스트소자파라미터'],
+      },
       { key: 'output_map', label: 'output 맵핑', aliases: ['output_map'] },
     ];
   }
@@ -747,14 +734,9 @@ export function validateMasterImport(
   kind: 'type' | 'category' | 'algorithm',
   rawRows: string[][],
   mode: ImportMode,
-  options: { lockedKeys?: Set<string>; unifiedParams?: boolean } = {}
+  options: { lockedKeys?: Set<string> } = {}
 ): ImportValidationResult<TpType | TpItem | TpAlg> {
-  const columns = getImportColumns(
-    state,
-    kind === 'category'
-      ? { kind: 'category', unifiedParams: options.unifiedParams }
-      : { kind }
-  );
+  const columns = getImportColumns(state, { kind });
   if (rawRows.length === 0) {
     return {
       columns,
@@ -930,7 +912,7 @@ export function validateMasterImport(
           algorithm: rec.algorithm || '-',
           params:
             mergedParamPairs.size > 0
-              ? `소자 ${devCnt} · 테스트 ${testCnt}`
+              ? `${mergedParamPairs.size}개`
               : '-',
           required_specs: rec.required_specs || '-',
         },
@@ -1487,27 +1469,6 @@ export function buildTemplateWorkbook(
   }
 
   if (target.kind === 'category') {
-    const algByKey = new Map(state.algs.map((a) => [a.algorithm.trim(), a]));
-    const getDevParamNames = (algParamsText: string): Set<string> => {
-      const devSet = new Set<string>();
-      let domain: 'device' | 'test' = 'test';
-      for (const rawLine of (algParamsText ?? '').split(/\r?\n/)) {
-        const line = rawLine.trim();
-        if (!line) continue;
-        if (line === '[소자]' || line.toLowerCase() === '[device]') {
-          domain = 'device';
-          continue;
-        }
-        if (line === '[테스트]' || line.toLowerCase() === '[test]') {
-          domain = 'test';
-          continue;
-        }
-        const name = line.split(':')[0]?.trim();
-        if (name && domain === 'device') devSet.add(name);
-      }
-      return devSet;
-    };
-
     const preferredCodes = ['IOFF', 'VT', 'IDSAT', 'RS2T', 'STAIRVBD'];
     const picked: TpItem[] = [];
     for (const code of preferredCodes) {
@@ -1521,43 +1482,7 @@ export function buildTemplateWorkbook(
       }
     }
 
-    if (target.unifiedParams) {
-      const unifiedHeaders = cols.map((c) => c.label);
-      for (const it of picked) {
-        sampleRows.push([
-          `${it.item}_NEW`,
-          it.use_pins,
-          it.required_specs,
-          it.optional_specs,
-          it.algorithm,
-          it.pin_map,
-          it.params,
-          it.output_map,
-        ]);
-      }
-      const ws = XLSX.utils.aoa_to_sheet([unifiedHeaders, ...sampleRows]);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Category');
-      return { wb, fileName: 'testplan_master_Category_unified_template.xlsx' };
-    }
-
-    // 기존 소자/테스트 2열 분리 양식 (params_input 제외)
-    const splitHeaders = cols
-      .filter((c) => c.key !== 'params_input')
-      .map((c) => c.label);
     for (const it of picked) {
-      const alg = algByKey.get(it.algorithm.trim());
-      const devNames = getDevParamNames(alg?.params ?? '');
-      const pairs = kvLines(it.params);
-      const devStr = pairs
-        .filter(([k]) => devNames.has(k))
-        .map(([k, v]) => `${k}=${v}`)
-        .join('\n');
-      const testStr = pairs
-        .filter(([k]) => !devNames.has(k))
-        .map(([k, v]) => `${k}=${v}`)
-        .join('\n');
-
       sampleRows.push([
         `${it.item}_NEW`,
         it.use_pins,
@@ -1565,12 +1490,11 @@ export function buildTemplateWorkbook(
         it.optional_specs,
         it.algorithm,
         it.pin_map,
-        devStr,
-        testStr,
+        it.params,
         it.output_map,
       ]);
     }
-    const ws = XLSX.utils.aoa_to_sheet([splitHeaders, ...sampleRows]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Category');
     return { wb, fileName: 'testplan_master_Category_template.xlsx' };
