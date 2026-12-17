@@ -438,14 +438,22 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const exprFnCache = new Map<string, (...args: number[]) => unknown>();
+
 function evalExpr(expr: string, vars: Record<string, number>): number {
   if (!/^[\w\s.+\-*/()]*$/.test(expr)) {
     throw new Error('식 오류');
   }
   const names = Object.keys(vars);
   const vals = names.map((k) => vars[k]);
-  // eslint-disable-next-line no-new-func
-  const fn = new Function(...names, `return (${expr});`);
+  const cacheKey = `${names.join(',')}|${expr}`;
+  let fn = exprFnCache.get(cacheKey);
+  if (!fn) {
+    // eslint-disable-next-line no-new-func
+    fn = new Function(...names, `return (${expr});`) as (...args: number[]) => unknown;
+    if (exprFnCache.size > 4096) exprFnCache.clear();
+    exprFnCache.set(cacheKey, fn);
+  }
   const res = fn(...vals);
   if (typeof res !== 'number' || !Number.isFinite(res)) {
     throw new Error('식 오류');
@@ -476,6 +484,72 @@ export function buildTestplan(state: TpState): BuildPlanResult {
   const dutInfoMap: Record<string, DutValidationInfo> = {};
   const seenDutKeys = new Set<string>();
 
+  // Pre-index master data once per buildTestplan call (avoids O(N*M) scans for 2,000+ DUTs)
+  interface TypeMeta {
+    td: TpType | null;
+    slots: string[];
+    requiredCount: number;
+    polOpts: string[];
+    typeItems: TpItem[];
+    pinOrderList: string[];
+    typeSpecsList: string[];
+  }
+  const typeCache = new Map<string, TypeMeta>();
+  const getTypeMeta = (typeName: string): TypeMeta => {
+    const existing = typeCache.get(typeName);
+    if (existing) return existing;
+    const td = findTypeDef(state, typeName);
+    const { slots, requiredCount } = getPinSlots(state, typeName);
+    const polOpts = getPolarityOptions(state, typeName);
+    const typeItems = getItemsOfType(state, typeName);
+    const created: TypeMeta = {
+      td,
+      slots,
+      requiredCount,
+      polOpts,
+      typeItems,
+      pinOrderList: td ? splitList(td.pin_order) : [],
+      typeSpecsList: td ? splitList(td.specs) : [],
+    };
+    typeCache.set(typeName, created);
+    return created;
+  };
+
+  const algByName = new Map<string, TpAlg>();
+  for (const a of state.algs) {
+    const k = a.algorithm.trim();
+    if (k && !algByName.has(k)) algByName.set(k, a);
+  }
+
+  const itemMetaCache = new Map<
+    string,
+    {
+      alg: TpAlg | null;
+      sdkAlg: string;
+      usePins: string[] | null;
+      pmap: Record<string, string>;
+      plist: Array<[string, string]>;
+      cpMap: Map<string, ParsedAlgParam>;
+      outputPairs: Array<[string, string]>;
+      reqSpecs: string[];
+    }
+  >();
+  for (const it of state.items) {
+    const alg = algByName.get(it.algorithm.trim()) ?? null;
+    const cpMap = new Map<string, ParsedAlgParam>();
+    parseAlgParams(alg, it).forEach((p) => cpMap.set(p.name, p));
+    itemMetaCache.set(it.id, {
+      alg,
+      sdkAlg: alg ? alg.algorithm.split(' / ')[0].trim() : '',
+      usePins: it.use_pins.trim() ? splitList(it.use_pins) : null,
+      pmap: parseMapReversed(it.pin_map),
+      plist: kvLines(it.params),
+      cpMap,
+      outputPairs: kvLines(it.output_map),
+      reqSpecs: splitList(it.required_specs),
+    });
+  }
+
   state.duts.forEach((d) => {
     const errs: string[] = [];
     const warns: string[] = [];
@@ -483,6 +557,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
     const dutName = d.dut.trim();
     const groupName = d.group.trim() || 'DEFAULT';
     const typeName = d.type.trim();
+    const sub = d.subtype.trim() || 'DEFAULT';
 
     if (!moduleName) errs.push('module 없음');
     if (!dutName) errs.push('DUT 이름 없음');
@@ -490,15 +565,21 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       errs.push('이름에 금지 문자(~, `, 줄바꿈)');
     }
 
-    const dk = `${moduleName}\0${dutName}\0${groupName}`;
+    const dk = `${moduleName}\0${dutName}\0${groupName}\0${typeName}\0${sub}`;
     if (dutName) {
-      if (seenDutKeys.has(dk)) errs.push('같은 module·DUT·group 중복');
+      if (seenDutKeys.has(dk)) errs.push('같은 module·DUT·group·type·subtype 중복');
       seenDutKeys.add(dk);
     }
 
-    const td = findTypeDef(state, typeName);
-    const { slots, requiredCount } = getPinSlots(state, typeName);
+    const tmeta = getTypeMeta(typeName);
+    const { td, slots, requiredCount, polOpts, typeItems, pinOrderList, typeSpecsList } = tmeta;
     const pol = String(d.specValues.polarity ?? '').trim();
+
+    const want = splitList(d.items);
+    const wantSet = new Set(want);
+    const selectedItems = td
+      ? typeItems.filter((it) => wantSet.has(it.item.trim()))
+      : [];
 
     if (!typeName) {
       errs.push('type 미정');
@@ -513,33 +594,36 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       }
 
       const usedPins = new Set<string>();
-      slots.forEach((_, i) => {
-        (d.pins[i] ?? '')
-          .trim()
-          .split('_')
-          .forEach((p) => {
-            if (!p) return;
-            if (usedPins.has(p) && !errs.includes('핀 번호 중복')) {
-              errs.push('핀 번호 중복');
-            }
-            usedPins.add(p);
-          });
-      });
+      for (let i = 0; i < slots.length; i++) {
+        const rawP = (d.pins[i] ?? '').trim();
+        if (!rawP) continue;
+        const parts = rawP.split('_');
+        for (const p of parts) {
+          if (!p) continue;
+          if (usedPins.has(p) && !errs.includes('핀 번호 중복')) {
+            errs.push('핀 번호 중복');
+          }
+          usedPins.add(p);
+        }
+      }
 
-      const po = getPolarityOptions(state, typeName);
-      if (po.length > 0 && !po.includes(pol)) {
+      if (polOpts.length > 0 && !polOpts.includes(pol)) {
         errs.push('polarity 선택 필요');
       }
 
-      const fields = getSpecFieldsForDut(state, d);
-      const missingSpecs = fields
-        .filter(
-          (f) =>
-            f.req &&
-            f.name !== 'polarity' &&
-            String(d.specValues[f.name] ?? '').trim() === ''
-        )
-        .map((f) => f.name);
+      const reqSet = new Set<string>();
+      for (const it of selectedItems) {
+        const im = itemMetaCache.get(it.id);
+        if (im) {
+          for (const rk of im.reqSpecs) reqSet.add(rk);
+        }
+      }
+      const missingSpecs: string[] = [];
+      for (const k of typeSpecsList) {
+        if (reqSet.has(k) && k !== 'polarity' && String(d.specValues[k] ?? '').trim() === '') {
+          missingSpecs.push(k);
+        }
+      }
       if (missingSpecs.length > 0) {
         errs.push(`스펙 미입력: ${missingSpecs.join(', ')}`);
       }
@@ -580,23 +664,15 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       }
     });
 
-    const sub = d.subtype.trim() || 'DEFAULT';
-    const want = splitList(d.items);
-    const typeItems = getItemsOfType(state, typeName);
-    const selectedItems = typeItems.filter((it) =>
-      want.includes(it.item.trim())
-    );
-
     selectedItems.forEach((it) => {
       const re = [...errs];
       const rw = [...warns];
       const rn: string[] = [];
       const measCode = it.item.trim();
+      const im = itemMetaCache.get(it.id);
 
-      const ipins = it.use_pins.trim()
-        ? splitList(it.use_pins)
-        : splitList(td.pin_order);
-      const pmap = parseMapReversed(it.pin_map);
+      const ipins = im?.usePins ?? pinOrderList;
+      const pmap = im?.pmap ?? {};
       const rv: Record<string, string | number> = {};
       const owners: Record<string, string> = {};
 
@@ -621,10 +697,8 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         rv[algPinKey] = val.replace(/_/g, ' ');
       });
 
-      const alg =
-        state.algs.find((a) => a.algorithm.trim() === it.algorithm.trim()) ??
-        null;
-      const plist = kvLines(it.params);
+      const alg = im?.alg ?? null;
+      const plist = im?.plist ?? [];
       if (plist.length === 0) {
         Object.entries(d.specValues).forEach(([k, v]) => {
           if (k === 'polarity' || !String(v).trim()) return;
@@ -638,8 +712,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         }
         rn.push('기본 스펙 직접 전달');
       } else {
-        const cpMap = new Map<string, ParsedAlgParam>();
-        parseAlgParams(alg, it).forEach((p) => cpMap.set(p.name, p));
+        const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
 
         plist.forEach(([name, defExpr]) => {
           const cp = cpMap.get(name);
@@ -669,7 +742,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         });
       }
 
-      const outputs: PlanOutput[] = kvLines(it.output_map).map(
+      const outputs: PlanOutput[] = (im?.outputPairs ?? []).map(
         ([sourceKey, code]) => ({
           code,
           name: makeOutputName(dutName, code, groupName),
@@ -681,7 +754,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       if (outputs.length === 0) re.push('output 맵핑 없음');
       if (!alg) re.push('algorithm 없음');
 
-      const sdkAlg = alg ? alg.algorithm.split(' / ')[0].trim() : '';
+      const sdkAlg = im?.sdkAlg ?? '';
 
       rows.push({
         id: `plan-${d.id}-${measCode}`,

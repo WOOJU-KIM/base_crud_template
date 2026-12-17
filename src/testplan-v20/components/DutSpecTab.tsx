@@ -16,6 +16,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Popover } from '@astryxdesign/core/Popover';
+import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -30,6 +31,8 @@ import {
   Table,
   pixel,
   proportional,
+  paginateData,
+  useTablePagination,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
@@ -717,6 +720,27 @@ export function DutSpecTab({
     return Array.from(m.entries());
   }, [state.duts]);
 
+  const dutErrorDetailsMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const [dutId, info] of Object.entries(plan.dutInfoMap)) {
+      if (info.errs.length > 0) {
+        map.set(dutId, [...info.errs]);
+      }
+    }
+    for (const r of plan.rows) {
+      if (r.errs.length === 0) continue;
+      const list = map.get(r.dutId) ?? [];
+      for (const e of r.errs) {
+        const labeled = r.meas_code ? `[${r.meas_code}] ${e}` : e;
+        if (!list.includes(e) && !list.includes(labeled)) {
+          list.push(labeled);
+        }
+      }
+      map.set(r.dutId, list);
+    }
+    return map;
+  }, [plan.dutInfoMap, plan.rows]);
+
   const errorDutCount = useMemo(
     () =>
       state.duts.filter((d) => {
@@ -763,7 +787,39 @@ export function DutSpecTab({
     setFilterType('ALL');
     setOnlyErrors(false);
     setSearchQuery('');
+    setDutPage(1);
   };
+
+  // 대용량(2,000+행) 렌더링 프리즈 방지: 클라이언트 페이지네이션
+  const [dutPage, setDutPage] = useState(1);
+  const [dutPageSize, setDutPageSize] = useState(50);
+
+  useEffect(() => {
+    setDutPage(1);
+  }, [filterModule, filterType, onlyErrors, searchQuery, selectedPartId]);
+
+  const dutTotalPages = Math.max(1, Math.ceil(dutRows.length / dutPageSize));
+  const safeDutPage = Math.min(dutPage, dutTotalPages);
+  const pagedDutRows = useMemo(
+    () => paginateData(dutRows, safeDutPage, dutPageSize),
+    [dutRows, safeDutPage, dutPageSize]
+  );
+
+  const dutPaginationPlugin = useTablePagination<DutRow>({
+    page: safeDutPage,
+    onPageChange: setDutPage,
+    totalItems: dutRows.length,
+    pageSize: dutPageSize,
+    onPageSizeChange: (nextSize) => {
+      setDutPageSize(nextSize);
+      setDutPage(1);
+    },
+    pageSizeOptions: [50, 100, 200],
+    size: 'sm',
+    position: 'below',
+    align: 'center',
+    label: 'Test Plan 페이지 이동',
+  });
 
   const specRows: SpecRow[] = useMemo(
     () => state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 })),
@@ -1448,11 +1504,33 @@ export function DutSpecTab({
           if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
             return <Badge variant="green" label="OK" />;
           }
+          const details = dutErrorDetailsMap.get(item.id) ?? info.errs;
+          const label = info.errs[0] || `오류 ${info.errorRowCount}건`;
           return (
-            <Badge
-              variant="red"
-              label={info.errs[0] || `오류 ${info.errorRowCount}건`}
-            />
+            <Tooltip
+              placement="start"
+              delay={100}
+              content={
+                <VStack gap={0.5}>
+                  {details.length > 0 ? (
+                    details.slice(0, 8).map((msg, idx) => (
+                      <Text key={idx} type="supporting">
+                        • {msg}
+                      </Text>
+                    ))
+                  ) : (
+                    <Text type="supporting">상세 오류 내역 없음</Text>
+                  )}
+                  {details.length > 8 && (
+                    <Text type="supporting" color="secondary">
+                      외 {details.length - 8}건
+                    </Text>
+                  )}
+                </VStack>
+              }
+            >
+              <Badge variant="red" label={label} />
+            </Tooltip>
           );
         },
       },
@@ -1460,6 +1538,7 @@ export function DutSpecTab({
   }, [
     activeCell,
     catsColWidth,
+    dutErrorDetailsMap,
     inlinePinW,
     inlineSpecW,
     isClickEdit,
@@ -2098,15 +2177,18 @@ export function DutSpecTab({
                 <Card padding={0} variant="default" height="100%" width="100%">
                   <Table
                     idKey="id"
-                    data={dutRows}
+                    data={pagedDutRows}
                     columns={dutColumns}
                     density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
                     dividers={isExcelD ? 'grid' : 'rows'}
                     textOverflow="truncate"
                     plugins={
                       isClickEdit
-                        ? undefined
-                        : { stickyColumns: dutStickyPlugin }
+                        ? { pagination: dutPaginationPlugin }
+                        : {
+                            stickyColumns: dutStickyPlugin,
+                            pagination: dutPaginationPlugin,
+                          }
                     }
                   />
                 </Card>
@@ -2341,18 +2423,43 @@ export function DutSpecTab({
                                 <Text type="code" weight="semibold">
                                   {row.meas_code}
                                 </Text>
-                                <Badge
-                                  variant={
-                                    row.errs.length > 0 ? 'red' : 'green'
-                                  }
-                                  label={
-                                    row.errs.length > 0 ? '오류' : 'OK'
-                                  }
-                                />
+                                {row.errs.length > 0 ? (
+                                  <Tooltip
+                                    placement="start"
+                                    delay={100}
+                                    content={
+                                      <VStack gap={0.5}>
+                                        {row.errs.map((err, i) => (
+                                          <Text key={i} type="supporting">
+                                            • {err}
+                                          </Text>
+                                        ))}
+                                      </VStack>
+                                    }
+                                  >
+                                    <Badge
+                                      variant="red"
+                                      label={`오류 ${row.errs.length}건`}
+                                    />
+                                  </Tooltip>
+                                ) : (
+                                  <Badge variant="green" label="OK" />
+                                )}
                               </HStack>
                               <Text type="supporting" color="secondary">
-                                {row.sdk_algorithm}
+                                {row.sdk_algorithm || '(알고리즘 미지정)'}
                               </Text>
+                              {row.errs.length > 0 && (
+                                <VStack gap={0.5} hAlign="start">
+                                  {row.errs.map((err, i) => (
+                                    <Badge
+                                      key={i}
+                                      variant="red"
+                                      label={err}
+                                    />
+                                  ))}
+                                </VStack>
+                              )}
                             </VStack>
                           </Card>
                         ))}

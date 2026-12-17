@@ -468,6 +468,38 @@ export function validateDutImport(
   const seenInBatch = new Set<string>();
   const validated: ValidatedImportRow<TpDut>[] = [];
 
+  // Type별 메타데이터 캐싱 (2,000+행 업로드 시 반복 조회 방지)
+  const typeMetaCache = new Map<
+    string,
+    {
+      typeDef: TpType | undefined;
+      slots: string[];
+      requiredCount: number;
+      allowedSubtypes: Set<string>;
+      polOpts: string[];
+      allowedCats: Set<string>;
+    }
+  >();
+  const getTypeMeta = (rt: string) => {
+    let cached = typeMetaCache.get(rt);
+    if (!cached) {
+      const td = rt ? state.types.find((t) => t.type === rt) : undefined;
+      const pinInfo = td ? getPinSlots(state, rt) : { slots: [] as string[], requiredCount: 0 };
+      cached = {
+        typeDef: td,
+        slots: pinInfo.slots,
+        requiredCount: pinInfo.requiredCount,
+        allowedSubtypes: td ? new Set(getSubtypeOptions(state, rt)) : new Set<string>(['DEFAULT']),
+        polOpts: td ? getPolarityOptions(state, rt) : [],
+        allowedCats: td
+          ? new Set(getItemsOfType(state, rt).map((it) => it.item.trim()))
+          : new Set<string>(),
+      };
+      typeMetaCache.set(rt, cached);
+    }
+    return cached;
+  };
+
   dataRows.forEach((cells, idx) => {
     const get = (key: string) => {
       const ci = colIndexByKey[key];
@@ -490,23 +522,13 @@ export function validateDutImport(
     if (!dutName) errors.push('DUT 이름 미입력');
     else if (/\s/.test(dutName)) errors.push('DUT 이름에 공백 불가');
 
-    const typeDef = rowType ? state.types.find((t) => t.type === rowType) : undefined;
+    const { typeDef, slots, requiredCount, allowedSubtypes, polOpts, allowedCats } =
+      getTypeMeta(rowType);
     if (!rowType) {
       errors.push('type 미입력');
     } else if (!typeDef) {
       errors.push(`존재하지 않는 Type: ${rowType}`);
     }
-
-    const { slots, requiredCount } = typeDef
-      ? getPinSlots(state, rowType)
-      : { slots: [] as string[], requiredCount: 0 };
-    const allowedSubtypes = typeDef
-      ? new Set(getSubtypeOptions(state, rowType))
-      : new Set<string>(['DEFAULT']);
-    const polOpts = typeDef ? getPolarityOptions(state, rowType) : [];
-    const allowedCats = typeDef
-      ? new Set(getItemsOfType(state, rowType).map((it) => it.item.trim()))
-      : new Set<string>();
 
     if (typeDef && subtype && !allowedSubtypes.has(subtype)) {
       errors.push(`허용되지 않는 subtype: ${subtype}`);

@@ -9,6 +9,8 @@ import { Switch } from '@astryxdesign/core/Switch';
 import {
   Table,
   pixel,
+  paginateData,
+  useTablePagination,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
@@ -37,6 +39,31 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
     () => plan.rows.map((r) => ({ ...r })),
     [plan.rows]
   );
+
+  const [planPage, setPlanPage] = useState(1);
+  const [planPageSize, setPlanPageSize] = useState(50);
+  const planTotalPages = Math.max(1, Math.ceil(rows.length / planPageSize));
+  const safePlanPage = Math.min(planPage, planTotalPages);
+  const pagedRows = useMemo(
+    () => paginateData(rows, safePlanPage, planPageSize),
+    [rows, safePlanPage, planPageSize]
+  );
+
+  const planPaginationPlugin = useTablePagination<PlanTableRow>({
+    page: safePlanPage,
+    onPageChange: setPlanPage,
+    totalItems: rows.length,
+    pageSize: planPageSize,
+    onPageSizeChange: (nextSize) => {
+      setPlanPageSize(nextSize);
+      setPlanPage(1);
+    },
+    pageSizeOptions: [50, 100, 200],
+    size: 'sm',
+    position: 'below',
+    align: 'center',
+    label: '최종 Test Plan 페이지 이동',
+  });
 
   const columns: TableColumn<PlanTableRow>[] = useMemo(
     () => [
@@ -208,12 +235,15 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
         <Card padding={0} variant="default" height="100%" width="100%">
           <Table
             idKey="id"
-            data={rows}
+            data={pagedRows}
             columns={columns}
             density={isExcelP ? 'compact' : 'balanced'}
             dividers={isExcelP ? 'grid' : 'rows'}
             textOverflow="truncate"
-            plugins={{ stickyColumns: planStickyPlugin }}
+            plugins={{
+              stickyColumns: planStickyPlugin,
+              pagination: planPaginationPlugin,
+            }}
           />
         </Card>
       </StackItem>
