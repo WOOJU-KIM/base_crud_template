@@ -2199,3 +2199,63 @@ th[data-astryx-table-pinned]:not(:has(+ th[data-astryx-table-pinned])) {
   background: var(--color-surface-secondary, rgba(128, 128, 128, 0.04));
   border: 1px solid var(--color-border-subtle, rgba(128, 128, 128, 0.14));
 }
+
+/* ============================================================================
+   안 1 + 안 2 조합: 테이블 편집 Popover 레이어 분리
+   (연한 쿨그레이 표면 + 순백 입력창 + 선명한 테두리·입체 그림자 + 상단 헤더 바 + 편집 셀 강조)
+   ============================================================================ */
+div[role="dialog"].astryx-popover {
+  background-color: color-mix(
+    in srgb,
+    var(--color-background-body, #f1f4f7) 68%,
+    var(--color-background-surface, #ffffff)
+  ) !important;
+  border: 1.5px solid color-mix(
+    in srgb,
+    var(--color-accent, #0064e0) 38%,
+    var(--color-border-emphasized, #ccd3db)
+  ) !important;
+  box-shadow:
+    0 20px 44px -8px rgba(10, 19, 23, 0.28),
+    0 6px 16px -4px rgba(10, 19, 23, 0.16),
+    0 0 0 1px color-mix(in srgb, var(--color-background-surface, #ffffff) 80%, transparent) inset !important;
+}
+
+/* 팝오버 내부 입력 필드는 순백 Surface로 대비 강화 */
+div[role="dialog"].astryx-popover input,
+div[role="dialog"].astryx-popover textarea,
+div[role="dialog"].astryx-popover select,
+div[role="dialog"].astryx-popover [role="combobox"] {
+  background-color: var(--color-background-surface, #ffffff) !important;
+}
+
+/* 안 2: 팝오버 상단 타이틀 줄(최상위 VStack의 1번째 자식)에 은은한 액센트 헤더 바 + 하단 구분선 */
+div[role="dialog"].astryx-popover > div > .astryx-stack[data-direction="vertical"]:first-child > :first-child {
+  margin: -12px -12px 4px -12px;
+  padding: 9px 12px;
+  border-top-left-radius: calc(var(--radius-container, 10px) - 2px);
+  border-top-right-radius: calc(var(--radius-container, 10px) - 2px);
+  background: color-mix(
+    in srgb,
+    var(--color-accent, #0064e0) 10%,
+    var(--color-background-surface, #ffffff)
+  );
+  border-bottom: 1px solid color-mix(
+    in srgb,
+    var(--color-accent, #0064e0) 22%,
+    var(--color-border, rgba(5, 54, 89, 0.1))
+  );
+}
+
+/* 현재 팝오버가 열려 편집 중인 테이블 셀(트리거 버튼) 파란 포커스 링 강조 */
+.astryx-table-scroll-wrapper td button[aria-expanded="true"],
+.astryx-table-scroll-wrapper td:has(button[aria-expanded="true"]) button[aria-expanded="true"] {
+  background-color: color-mix(
+    in srgb,
+    var(--color-accent, #0064e0) 14%,
+    var(--color-background-surface, #ffffff)
+  ) !important;
+  box-shadow: inset 0 0 0 1.5px var(--color-accent, #0064e0) !important;
+  color: var(--color-text-accent, #0064e0) !important;
+  font-weight: 600 !important;
+}
