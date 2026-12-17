@@ -442,7 +442,7 @@ const exprFnCache = new Map<string, (...args: number[]) => unknown>();
 
 function evalExpr(expr: string, vars: Record<string, number>): number {
   if (!/^[\w\s.+\-*/()]*$/.test(expr)) {
-    throw new Error('식 오류');
+    throw new Error(`허용되지 않는 수식 문자 포함`);
   }
   const names = Object.keys(vars);
   const vals = names.map((k) => vars[k]);
@@ -454,9 +454,22 @@ function evalExpr(expr: string, vars: Record<string, number>): number {
     if (exprFnCache.size > 4096) exprFnCache.clear();
     exprFnCache.set(cacheKey, fn);
   }
-  const res = fn(...vals);
+  let res: unknown;
+  try {
+    res = fn(...vals);
+  } catch (err) {
+    if (err instanceof ReferenceError) {
+      const m = err.message.match(/^(\w+)\s+is not defined/);
+      throw new Error(
+        m
+          ? `스펙 변수 '${m[1]}' 값 없음 또는 숫자 아님`
+          : `미정의 변수 참조 (${err.message})`
+      );
+    }
+    throw new Error(err instanceof Error ? err.message : '수식 실행 오류');
+  }
   if (typeof res !== 'number' || !Number.isFinite(res)) {
-    throw new Error('식 오류');
+    throw new Error(`결과가 유효한 숫자가 아님 (${String(res)})`);
   }
   return res;
 }
@@ -559,15 +572,17 @@ export function buildTestplan(state: TpState): BuildPlanResult {
     const typeName = d.type.trim();
     const sub = d.subtype.trim() || 'DEFAULT';
 
-    if (!moduleName) errs.push('module 없음');
-    if (!dutName) errs.push('DUT 이름 없음');
+    if (!moduleName) errs.push('[DUT] module 미입력');
+    if (!dutName) errs.push('[DUT] DUT 이름 미입력');
     if (/[~`\r\n]/.test(dutName + moduleName + groupName)) {
-      errs.push('이름에 금지 문자(~, `, 줄바꿈)');
+      errs.push('[DUT] 이름에 금지 문자(~, `, 줄바꿈) 포함');
     }
 
     const dk = `${moduleName}\0${dutName}\0${groupName}\0${typeName}\0${sub}`;
     if (dutName) {
-      if (seenDutKeys.has(dk)) errs.push('같은 module·DUT·group·type·subtype 중복');
+      if (seenDutKeys.has(dk)) {
+        errs.push(`[DUT] 중복 키 (${moduleName}.${dutName}.${groupName}.${typeName}.${sub})`);
+      }
       seenDutKeys.add(dk);
     }
 
@@ -582,50 +597,63 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       : [];
 
     if (!typeName) {
-      errs.push('type 미정');
+      errs.push('[Type] type 미지정');
     } else if (!td) {
-      errs.push(`type 미정의 (${typeName})`);
+      errs.push(`[Type:${typeName}] 기준정보(Type)에 등록되지 않음`);
     } else {
-      if (requiredCount === 0) warns.push('type의 pin_order 미정');
+      if (requiredCount === 0) warns.push(`[Type:${typeName}] pin_order 미정`);
       for (let i = 0; i < slots.length; i++) {
         const pv = (d.pins[i] ?? '').trim();
-        if (i < requiredCount && !pv) errs.push(`핀 미입력 (${slots[i]})`);
-        else if (pv && !validPin(pv)) errs.push(`핀 형식 오류 (${slots[i]}=${pv})`);
+        if (i < requiredCount && !pv) {
+          errs.push(`[DUT · Type:${typeName}] 필수 핀 미입력 (${slots[i]})`);
+        } else if (pv && !validPin(pv)) {
+          errs.push(`[DUT · Type:${typeName}] 핀 형식 오류 (${slots[i]}=${pv})`);
+        }
       }
 
-      const usedPins = new Set<string>();
+      const usedPinSlot = new Map<string, string>();
       for (let i = 0; i < slots.length; i++) {
         const rawP = (d.pins[i] ?? '').trim();
         if (!rawP) continue;
         const parts = rawP.split('_');
         for (const p of parts) {
           if (!p) continue;
-          if (usedPins.has(p) && !errs.includes('핀 번호 중복')) {
-            errs.push('핀 번호 중복');
+          const prevSlot = usedPinSlot.get(p);
+          if (prevSlot) {
+            const dupMsg = `[DUT] 핀 번호 중복 (${p}: ${prevSlot} ↔ ${slots[i]})`;
+            if (!errs.includes(dupMsg)) errs.push(dupMsg);
+          } else {
+            usedPinSlot.set(p, slots[i]);
           }
-          usedPins.add(p);
         }
       }
 
       if (polOpts.length > 0 && !polOpts.includes(pol)) {
-        errs.push('polarity 선택 필요');
+        errs.push(
+          `[DUT · Type:${typeName}] polarity 오류 (입력: '${pol || '미입력'}', 허용: ${polOpts.join('/')})`
+        );
       }
 
-      const reqSet = new Set<string>();
+      const reqBySpec = new Map<string, string[]>();
       for (const it of selectedItems) {
         const im = itemMetaCache.get(it.id);
         if (im) {
-          for (const rk of im.reqSpecs) reqSet.add(rk);
+          for (const rk of im.reqSpecs) {
+            const list = reqBySpec.get(rk) ?? [];
+            list.push(it.item.trim());
+            reqBySpec.set(rk, list);
+          }
         }
       }
       const missingSpecs: string[] = [];
       for (const k of typeSpecsList) {
-        if (reqSet.has(k) && k !== 'polarity' && String(d.specValues[k] ?? '').trim() === '') {
-          missingSpecs.push(k);
+        if (reqBySpec.has(k) && k !== 'polarity' && String(d.specValues[k] ?? '').trim() === '') {
+          const cats = reqBySpec.get(k) ?? [];
+          missingSpecs.push(`${k}(Category:${cats.slice(0, 2).join(',')})`);
         }
       }
       if (missingSpecs.length > 0) {
-        errs.push(`스펙 미입력: ${missingSpecs.join(', ')}`);
+        errs.push(`[DUT] 필수 스펙 미입력: ${missingSpecs.join(', ')}`);
       }
     }
 
@@ -679,18 +707,21 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       ipins.forEach((pinName) => {
         const algPinKey = pmap[pinName];
         if (!algPinKey) {
-          re.push(`핀 맵핑 없음: ${pinName}`);
+          re.push(`[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`);
           return;
         }
         const si = slots.indexOf(pinName);
         if (si < 0) {
-          re.push(`핀 이름 불일치: ${pinName}`);
+          re.push(
+            `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`
+          );
           return;
         }
         const val = (d.pins[si] ?? '').trim();
         if (!val) {
-          if (si >= requiredCount && !re.includes(`핀 미입력 (${pinName})`)) {
-            re.push(`핀 미입력 (${pinName})`);
+          const pinMsg = `[DUT · Category:${measCode}] 옵션 핀 미입력 (${pinName})`;
+          if (si >= requiredCount && !re.includes(pinMsg)) {
+            re.push(pinMsg);
           }
           return;
         }
@@ -698,6 +729,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       });
 
       const alg = im?.alg ?? null;
+      const algLabel = it.algorithm.trim() || '(미지정)';
       const plist = im?.plist ?? [];
       if (plist.length === 0) {
         Object.entries(d.specValues).forEach(([k, v]) => {
@@ -737,7 +769,9 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             owners[name] = cp ? cp.domain : 'test';
           } catch (e) {
             const msg = e instanceof Error ? e.message : '계산 오류';
-            re.push(`인자 계산 실패: ${name} (${msg})`);
+            re.push(
+              `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`
+            );
           }
         });
       }
@@ -751,8 +785,14 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         })
       );
 
-      if (outputs.length === 0) re.push('output 맵핑 없음');
-      if (!alg) re.push('algorithm 없음');
+      if (outputs.length === 0) {
+        re.push(`[Category:${measCode}] 출력 맵핑(output_map) 없음`);
+      }
+      if (!alg) {
+        re.push(
+          `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`
+        );
+      }
 
       const sdkAlg = im?.sdkAlg ?? '';
 

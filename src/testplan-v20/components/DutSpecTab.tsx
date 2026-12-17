@@ -731,7 +731,11 @@ export function DutSpecTab({
       if (r.errs.length === 0) continue;
       const list = map.get(r.dutId) ?? [];
       for (const e of r.errs) {
-        const labeled = r.meas_code ? `[${r.meas_code}] ${e}` : e;
+        const labeled = e.startsWith('[')
+          ? e
+          : r.meas_code
+          ? `[Category:${r.meas_code}] ${e}`
+          : e;
         if (!list.includes(e) && !list.includes(labeled)) {
           list.push(labeled);
         }
