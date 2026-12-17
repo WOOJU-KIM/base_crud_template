@@ -1514,15 +1514,17 @@ export function DutSpecTab({
                 <VStack gap={0.5}>
                   {details.length > 0 ? (
                     details.slice(0, 8).map((msg, idx) => (
-                      <Text key={idx} type="supporting">
+                      <Text key={idx} type="supporting" color="inherit">
                         • {msg}
                       </Text>
                     ))
                   ) : (
-                    <Text type="supporting">상세 오류 내역 없음</Text>
+                    <Text type="supporting" color="inherit">
+                      상세 오류 내역 없음
+                    </Text>
                   )}
                   {details.length > 8 && (
-                    <Text type="supporting" color="secondary">
+                    <Text type="supporting" color="inherit">
                       외 {details.length - 8}건
                     </Text>
                   )}
@@ -2430,7 +2432,7 @@ export function DutSpecTab({
                                     content={
                                       <VStack gap={0.5}>
                                         {row.errs.map((err, i) => (
-                                          <Text key={i} type="supporting">
+                                          <Text key={i} type="supporting" color="inherit">
                                             • {err}
                                           </Text>
                                         ))}
