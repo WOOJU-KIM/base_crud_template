@@ -104,8 +104,8 @@ async function run() {
     'TEG_M05\tBAD_POL_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF\tpolarity=Z, vdd=0.8, width=1.0, length=0.1, num=1',
     // Row 8: Invalid category for FET
     'TEG_M05\tBAD_CAT_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tBAD_CAT\tpolarity=N, vdd=0.8, width=1.0, length=0.1, num=1',
-    // Row 9: Non-numeric spec value (width=abc)
-    'TEG_M05\tBAD_NUM_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF\tpolarity=N, vdd=0.8, width=abc, length=0.1, num=1',
+    // Row 9: Multi-number & variable-name spec values are allowed (no numeric-only restriction)
+    'TEG_M05\tVAR_SPEC_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF\tpolarity=N, vdd="0.35 0.4", width=W_NOM, length=0.1, num=1',
     // Row 10 & Row 11: Valid row + Duplicate key row in same batch
     'TEG_M05\tVALID_OK_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF,VT\tpolarity=N, vdd=0.85, width=1.5, length=0.1, num=1, vd_lin=0.05, vd_sat=0.85, i_target=1e-7',
     'TEG_M05\tVALID_OK_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF,VT\tpolarity=N, vdd=0.85, width=1.5, length=0.1, num=1, vd_lin=0.05, vd_sat=0.85, i_target=1e-7',
@@ -117,8 +117,8 @@ async function run() {
   });
 
   assert.equal(matrixVal.rows.length, 11);
-  assert.equal(matrixVal.errorCount, 10, `Expected 10 error rows, got ${matrixVal.errorCount}`);
-  assert.equal(matrixVal.validCount, 1, `Expected 1 valid row, got ${matrixVal.validCount}`);
+  assert.equal(matrixVal.errorCount, 9, `Expected 9 error rows, got ${matrixVal.errorCount}`);
+  assert.equal(matrixVal.validCount, 2, `Expected 2 valid rows, got ${matrixVal.validCount}`);
   assert.ok(matrixVal.rows[0].errors.some((e) => e.includes('결재중 모듈 잠금')), 'Row 1 must catch locked module TEG_M01');
   assert.ok(matrixVal.rows[1].errors.some((e) => e.includes('존재하지 않는 Type')), 'Row 2 must catch unknown type');
   assert.ok(matrixVal.rows[2].errors.some((e) => e.includes('module 미입력')), 'Row 3 must catch missing module');
@@ -127,15 +127,15 @@ async function run() {
   assert.ok(matrixVal.rows[5].errors.some((e) => e.includes('필수 핀 미입력')), 'Row 6 must catch missing required pin');
   assert.ok(matrixVal.rows[6].errors.some((e) => e.includes('polarity')), 'Row 7 must catch invalid polarity Z');
   assert.ok(matrixVal.rows[7].errors.some((e) => e.includes('category')), 'Row 8 must catch invalid category');
-  assert.ok(matrixVal.rows[8].errors.some((e) => e.includes('숫자 형식 오류')), 'Row 9 must catch non-numeric spec');
+  assert.equal(matrixVal.rows[8].errors.length, 0, 'Row 9 must allow variable-name & multi-number spec values');
   assert.equal(matrixVal.rows[9].errors.length, 0, 'Row 10 must be valid');
   assert.ok(matrixVal.rows[10].errors.some((e) => e.includes('중복 키')), 'Row 11 must catch duplicate key in batch');
-  console.log('[PASS] 3. All 10 interlock & parameter validation error rules verified on exact row indices');
+  console.log('[PASS] 3. All 9 interlock & parameter validation error rules + variable-name spec allowance verified');
 
   // 4. Skip-error merge + Live Go API Module Approval + Server-side 409 Lock Guard
   const merged = mergeDutImport(state.duts, 'ALL', matrixVal, 'upsert', true);
-  assert.equal(merged.added, 1);
-  assert.equal(merged.skipped, 10);
+  assert.equal(merged.added, 2);
+  assert.equal(merged.skipped, 9);
 
   const nextState: TpState = { ...state, duts: merged.next };
   const candidates = computeLocalChanges(state, nextState, apRes.data.locks);

@@ -49,31 +49,6 @@ export interface ImportValidationResult<T> {
   errorCount: number;
 }
 
-const KNOWN_NUMERIC_SPECS = new Set([
-  'vdd',
-  'width',
-  'length',
-  'num',
-  'vd_lin',
-  'vd_sat',
-  'i_target',
-  'i_force',
-  'i_comp',
-  'vstart',
-  'vstep',
-  'vstop',
-  'freq',
-  'vac',
-  'vbias',
-  'smu_comp',
-  'smu_v',
-  'istart',
-  'istep',
-  'istop',
-  'i_end',
-  'v_comp',
-]);
-
 function normalizeHeaderToken(s: string): string {
   return String(s ?? '')
     .trim()
@@ -81,18 +56,6 @@ function normalizeHeaderToken(s: string): string {
     .replace(/\([^)]*\)$/, '')
     .trim()
     .toLowerCase();
-}
-
-function isValidNumericSpecValue(v: string): boolean {
-  const stripped = v
-    .trim()
-    .replace(/^(['"])(.*)\1$/, '$2')
-    .trim();
-  if (!stripped) return false;
-  const tokens = stripped.split(/\s+/);
-  return tokens.every(
-    (t) => t.length > 0 && !Number.isNaN(Number(t)) && Number.isFinite(Number(t))
-  );
 }
 
 function validPinValue(v: string): boolean {
@@ -657,19 +620,15 @@ export function validateDutImport(
       } else {
         if (f.req && !val) {
           errors.push(`필수 스펙 미입력 (${f.name})`);
-        } else if (val && KNOWN_NUMERIC_SPECS.has(f.name) && !isValidNumericSpecValue(val)) {
-          errors.push(`숫자 형식 오류 (${f.name}=${val})`);
         }
       }
     }
-    // category 오타 등으로 reqFields에 포함되지 않은 입력 스펙도 polarity/숫자 형식 검증
+    // category 오타 등으로 reqFields에 포함되지 않은 입력 스펙도 polarity 검증
     for (const [k, rawV] of Object.entries(draftDut.specValues)) {
       if (checkedSpecNames.has(k)) continue;
       const val = rawV.trim();
       if (k === 'polarity' && polOpts.length > 0 && val && !polOpts.includes(val.toUpperCase())) {
         errors.push(`polarity는 ${polOpts.join('/')}만 가능 (${val})`);
-      } else if (val && KNOWN_NUMERIC_SPECS.has(k) && !isValidNumericSpecValue(val)) {
-        errors.push(`숫자 형식 오류 (${k}=${val})`);
       }
     }
 
