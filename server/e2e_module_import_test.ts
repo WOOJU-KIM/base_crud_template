@@ -94,8 +94,8 @@ async function run() {
     'TEG_M05\tBAD_TYPE_01\tNOM\tNO_SUCH_TYPE\tDEFAULT\t1,2\tIOFF\tvdd=0.8',
     // Row 3: Missing module
     '\tNO_MOD_01\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF\tpolarity=N, vdd=0.8, width=1.0, length=0.1, num=1',
-    // Row 4: Invalid DUT name (contains slash)
-    'TEG_M05\tBAD/NAME\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF\tpolarity=N, vdd=0.8, width=1.0, length=0.1, num=1',
+    // Row 4: Invalid DUT name (contains space; slash is allowed)
+    'TEG_M05\tBAD NAME\tNOM\tFET\tDEFAULT\t1,2,3,4\tIOFF\tpolarity=N, vdd=0.8, width=1.0, length=0.1, num=1',
     // Row 5: Invalid subtype
     'TEG_M05\tBAD_SUB_01\tNOM\tFET\tINVALID_SUB\t1,2,3,4\tIOFF\tpolarity=N, vdd=0.8, width=1.0, length=0.1, num=1',
     // Row 6: Missing required pin (only 2 pins for FET which requires 4)
@@ -122,7 +122,7 @@ async function run() {
   assert.ok(matrixVal.rows[0].errors.some((e) => e.includes('결재중 모듈 잠금')), 'Row 1 must catch locked module TEG_M01');
   assert.ok(matrixVal.rows[1].errors.some((e) => e.includes('존재하지 않는 Type')), 'Row 2 must catch unknown type');
   assert.ok(matrixVal.rows[2].errors.some((e) => e.includes('module 미입력')), 'Row 3 must catch missing module');
-  assert.ok(matrixVal.rows[3].errors.some((e) => e.includes('공백/슬래시')), 'Row 4 must catch invalid DUT name');
+  assert.ok(matrixVal.rows[3].errors.some((e) => e.includes('공백 불가')), 'Row 4 must catch invalid DUT name');
   assert.ok(matrixVal.rows[4].errors.some((e) => e.includes('subtype')), 'Row 5 must catch invalid subtype');
   assert.ok(matrixVal.rows[5].errors.some((e) => e.includes('필수 핀 미입력')), 'Row 6 must catch missing required pin');
   assert.ok(matrixVal.rows[6].errors.some((e) => e.includes('polarity')), 'Row 7 must catch invalid polarity Z');

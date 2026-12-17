@@ -513,7 +513,7 @@ export function validateDutImport(
       errors.push(`결재중 모듈 잠금 (${moduleName}) — 업로드 불가`);
     }
     if (!dutName) errors.push('DUT 이름 미입력');
-    else if (/[\s/]/.test(dutName)) errors.push('DUT 이름에 공백/슬래시 불가');
+    else if (/\s/.test(dutName)) errors.push('DUT 이름에 공백 불가');
 
     const typeDef = rowType ? state.types.find((t) => t.type === rowType) : undefined;
     if (!rowType) {

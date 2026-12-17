@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layout, LayoutHeader, LayoutContent } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -21,6 +21,7 @@ import {
   MoreHorizontal,
   Database,
   Send,
+  Undo2,
 } from 'lucide-react';
 import {
   buildBundleJsonPayload,
@@ -72,6 +73,45 @@ export function TestplanV20Page({
     createInitialState()
   );
   const [state, setState] = useState<TpState>(() => createInitialState());
+  const stateRef = useRef<TpState>(state);
+  stateRef.current = state;
+  const [undoStack, setUndoStack] = useState<TpState[]>([]);
+
+  const updateWorkingState = (updater: (prev: TpState) => TpState) => {
+    const prev = stateRef.current;
+    const next = updater(prev);
+    if (next === prev) return;
+    setUndoStack((stack) => [...stack.slice(-29), prev]);
+    setState(next);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prevSnapshot = undoStack[undoStack.length - 1];
+    setUndoStack((stack) => stack.slice(0, -1));
+    setState(prevSnapshot);
+    toast({ body: '직전 작업을 되돌렸습니다.' });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') {
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName?.toUpperCase() ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) {
+        return;
+      }
+      if (undoStack.length > 0) {
+        e.preventDefault();
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undoStack]);
   const [dutSubPane, setDutSubPane] = useState<DutSubPaneId>('p1');
   const [excelAll, setExcelAll] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<DbStatus>('loading');
@@ -140,6 +180,7 @@ export function TestplanV20Page({
         setPublishedState(st);
         if (syncWorking) {
           setState(st);
+          setUndoStack([]);
         }
       }
       setDbStatus('connected');
@@ -257,6 +298,7 @@ export function TestplanV20Page({
           const st = data.state as TpState;
           setPublishedState(st);
           setState(st);
+          setUndoStack([]);
         }
         setDbStatus('connected');
         refreshApprovalsAndLocks();
@@ -264,6 +306,7 @@ export function TestplanV20Page({
       })
       .catch(() => {
         setState(createInitialState());
+        setUndoStack([]);
         toast({ body: '로컬 초기 데이터로 복원했습니다.' });
       });
   };
@@ -392,9 +435,22 @@ export function TestplanV20Page({
               )}
             </HStack>
 
-            {/* 우측: 결재 상신 + 내보내기 드롭다운 + 더보기 메뉴 */}
+            {/* 우측: 되돌리기 + 결재 상신 + 내보내기 드롭다운 + 더보기 메뉴 */}
             {section !== 'approvals' && (
               <HStack gap={1.5} vAlign="center">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Undo2 size={13} />}
+                  label="되돌리기"
+                  isDisabled={undoStack.length === 0}
+                  tooltip={
+                    undoStack.length > 0
+                      ? `직전 작업 되돌리기 (Ctrl+Z · ${undoStack.length}단계)`
+                      : '되돌릴 작업이 없습니다'
+                  }
+                  onClick={handleUndo}
+                />
                 <Button
                   size="sm"
                   variant={unlockedChangeCount > 0 ? 'primary' : 'secondary'}
@@ -467,6 +523,7 @@ export function TestplanV20Page({
                             icon: <RotateCcw size={13} />,
                             onClick: () => {
                               setState(publishedState);
+                              setUndoStack([]);
                               toast({ body: '미상신 편집 내용을 취소하고 운영본으로 되돌렸습니다.' });
                             },
                           },
@@ -536,19 +593,19 @@ export function TestplanV20Page({
                   locks={activeLocks}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
                   onUpdateTypes={(updater) =>
-                    setState((prev) => ({
+                    updateWorkingState((prev) => ({
                       ...prev,
                       types: updater(prev.types),
                     }))
                   }
                   onUpdateItems={(updater) =>
-                    setState((prev) => ({
+                    updateWorkingState((prev) => ({
                       ...prev,
                       items: updater(prev.items),
                     }))
                   }
                   onUpdateAlgs={(updater) =>
-                    setState((prev) => ({ ...prev, algs: updater(prev.algs) }))
+                    updateWorkingState((prev) => ({ ...prev, algs: updater(prev.algs) }))
                   }
                 />
               ) : dutSubPane === 'p1' ? (
@@ -565,10 +622,10 @@ export function TestplanV20Page({
                   onCreateProcess={handleCreateProcess}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
                   onUpdateDuts={(updater) =>
-                    setState((prev) => ({ ...prev, duts: updater(prev.duts) }))
+                    updateWorkingState((prev) => ({ ...prev, duts: updater(prev.duts) }))
                   }
                   onUpdateSpecs={(updater) =>
-                    setState((prev) => ({
+                    updateWorkingState((prev) => ({
                       ...prev,
                       specs: updater(prev.specs),
                     }))
