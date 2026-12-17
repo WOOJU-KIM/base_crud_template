@@ -586,4 +586,70 @@ func TestProcessPartMasterIndependentCloneAndScopedApproval(t *testing.T) {
 	}
 }
 
+func TestTypeApprovalPreservesOptionalPinsAndCategories(t *testing.T) {
+	store, _ := setupTestServer(t)
+
+	// 1. Submitting a Type referencing an unregistered Category must fail with MISSING_DEPENDENCY (not silently drop!)
+	badTypeJSON, _ := json.Marshal(TpType{
+		Type:         "NEW_DEV_BAD",
+		PinOrder:     "P1, P2",
+		OptionalPins: "GUARD",
+		Categories:   "NON_EXISTENT_CAT",
+	})
+	_, err := store.CreateApprovalRequest(CreateApprovalPayload{
+		Title:     "미등록 Category 참조 Type 테스트",
+		Requester: "테스터",
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "홍길동"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "type", EntityKey: "NEW_DEV_BAD", Op: "ADD", BaseRev: 0, After: badTypeJSON}},
+	})
+	if err == nil {
+		t.Fatalf("expected MISSING_DEPENDENCY error for unregistered category, got nil")
+	}
+	if !strings.Contains(err.Error(), "NON_EXISTENT_CAT") {
+		t.Fatalf("expected error mentioning NON_EXISTENT_CAT, got: %v", err)
+	}
+
+	// 2. Submitting a Type with valid Categories + OptionalPins -> Approved -> both preserved on reload!
+	okTypeJSON, _ := json.Marshal(TpType{
+		Type:         "NEW_DEV_OK",
+		PinOrder:     "DRAIN, GATE, SOURCE",
+		OptionalPins: "BULK, SUB",
+		Categories:   "IOFF, VT",
+		Specs:        "vdd, width",
+	})
+	req, err := store.CreateApprovalRequest(CreateApprovalPayload{
+		Title:     "신규 Type NEW_DEV_OK 등록",
+		Requester: "테스터",
+		Steps:     []ApprovalStepInput{{RoleLabel: "결재", ApproverName: "홍길동"}},
+		Changes:   []ApprovalChangeInput{{EntityType: "type", EntityKey: "NEW_DEV_OK", Op: "ADD", BaseRev: 0, After: okTypeJSON}},
+	})
+	if err != nil {
+		t.Fatalf("CreateApprovalRequest failed: %v", err)
+	}
+	if _, err := store.DecideApproval(req.RequestID, DecideApprovalPayload{Decision: "APPROVED", Actor: "홍길동"}); err != nil {
+		t.Fatalf("DecideApproval failed: %v", err)
+	}
+	st, err := store.GetFrontendStateForPart(DefaultBasePartID)
+	if err != nil {
+		t.Fatalf("GetFrontendStateForPart failed: %v", err)
+	}
+	var found *TpType
+	for i := range st.State.Types {
+		if st.State.Types[i].Type == "NEW_DEV_OK" {
+			found = &st.State.Types[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("NEW_DEV_OK not found after approval")
+	}
+	if found.OptionalPins != "BULK,SUB" {
+		t.Fatalf("expected OptionalPins=BULK,SUB, got %q", found.OptionalPins)
+	}
+	if found.Categories != "IOFF,VT" {
+		t.Fatalf("expected Categories=IOFF,VT, got %q", found.Categories)
+	}
+}
+
+
 

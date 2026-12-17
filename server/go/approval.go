@@ -245,7 +245,9 @@ func dutLocalKey(d TpDut) string {
 }
 
 func splitComma(raw string) []string {
-	parts := strings.Split(raw, ",")
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ';' || r == '\n' || r == '\r'
+	})
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
 		if t := strings.TrimSpace(p); t != "" {
@@ -950,6 +952,18 @@ func (s *TestplanDB) CreateApprovalRequest(p CreateApprovalPayload) (*ApprovalRe
 					}
 				}
 			}
+		case rc.entityType == "type" && rc.op != "DELETE":
+			tp := effTypes[rc.entityKey]
+			for _, c := range splitComma(tp.Categories) {
+				if _, ok := effItems[c]; !ok {
+					return nil, &ConflictError{
+						Code:       "MISSING_DEPENDENCY",
+						Message:    fmt.Sprintf("Type '%s'가 참조하는 Category '%s'가 운영본 또는 현재 결재에 없습니다 (Category 기준정보에 먼저 등록하거나 함께 결재 상신하세요)", rc.entityKey, c),
+						EntityType: "type",
+						EntityKey:  rc.entityKey,
+					}
+				}
+			}
 		case rc.entityType == "category" && rc.op != "DELETE":
 			it := effItems[rc.entityKey]
 			if strings.TrimSpace(it.Algorithm) != "" {
@@ -1411,19 +1425,45 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 				if err != nil {
 					return err
 				}
-				_, _ = tx.Exec(`DELETE FROM TP_TYPE_PIN WHERE TYPE_CODE = ?`, ch.EntityKey)
+				if _, err := tx.Exec(`DELETE FROM TP_TYPE_PIN WHERE TYPE_CODE = ?`, ch.EntityKey); err != nil {
+					return err
+				}
+				seenPins := map[string]bool{}
 				sortIdx := 1
 				for _, pn := range splitComma(t.PinOrder) {
-					_, _ = tx.Exec(`INSERT OR IGNORE INTO TP_TYPE_PIN (TYPE_CODE, PIN_NAME, SORT_ORDER, IS_REQUIRED) VALUES (?, ?, ?, 1)`, ch.EntityKey, pn, sortIdx)
+					if seenPins[pn] {
+						continue
+					}
+					seenPins[pn] = true
+					if _, err := tx.Exec(`INSERT INTO TP_TYPE_PIN (TYPE_CODE, PIN_NAME, SORT_ORDER, IS_REQUIRED) VALUES (?, ?, ?, 1)`, ch.EntityKey, pn, sortIdx); err != nil {
+						return err
+					}
 					sortIdx++
 				}
 				for _, pn := range splitComma(t.OptionalPins) {
-					_, _ = tx.Exec(`INSERT OR IGNORE INTO TP_TYPE_PIN (TYPE_CODE, PIN_NAME, SORT_ORDER, IS_REQUIRED) VALUES (?, ?, ?, 0)`, ch.EntityKey, pn, sortIdx)
+					if seenPins[pn] {
+						continue
+					}
+					seenPins[pn] = true
+					if _, err := tx.Exec(`INSERT INTO TP_TYPE_PIN (TYPE_CODE, PIN_NAME, SORT_ORDER, IS_REQUIRED) VALUES (?, ?, ?, 0)`, ch.EntityKey, pn, sortIdx); err != nil {
+						return err
+					}
 					sortIdx++
 				}
-				_, _ = tx.Exec(`DELETE FROM TP_TYPE_CATEGORY WHERE TYPE_CODE = ?`, ch.EntityKey)
-				for ci, cc := range splitComma(t.Categories) {
-					_, _ = tx.Exec(`INSERT OR IGNORE INTO TP_TYPE_CATEGORY (TYPE_CODE, CATEGORY_CODE, SORT_ORDER) VALUES (?, ?, ?)`, ch.EntityKey, cc, ci+1)
+				if _, err := tx.Exec(`DELETE FROM TP_TYPE_CATEGORY WHERE TYPE_CODE = ?`, ch.EntityKey); err != nil {
+					return err
+				}
+				seenCats := map[string]bool{}
+				catOrder := 1
+				for _, cc := range splitComma(t.Categories) {
+					if seenCats[cc] {
+						continue
+					}
+					seenCats[cc] = true
+					if _, err := tx.Exec(`INSERT INTO TP_TYPE_CATEGORY (TYPE_CODE, CATEGORY_CODE, SORT_ORDER) VALUES (?, ?, ?)`, ch.EntityKey, cc, catOrder); err != nil {
+						return fmt.Errorf("Type '%s'의 Category '%s' 저장 실패 (존재하지 않는 Category): %w", ch.EntityKey, cc, err)
+					}
+					catOrder++
 				}
 			}
 
