@@ -192,25 +192,60 @@ export function DutSpecTab({
     [parts, selectedProcessId]
   );
 
-  // 외부 마스터 DB(PROCESS_ID, PART_MASTER 컬럼 보유 테이블) DISTINCT 조회 샘플 (사내 백엔드 연동 시 API 교체)
-  const EXTERNAL_MASTER_ROWS = useMemo(
+  // 외부 기준 DB(PROCESS_ID, PART_MASTER 컬럼 보유 테이블) DISTINCT 조회 원본 샘플
+  // (사내 백엔드 연동 시 이 배열만 API 응답으로 교체하면, 아래 로직이 공법별 '기본 (표준)' 행을 자동 합성함)
+  const EXTERNAL_RAW_ROWS = useMemo(
     () => [
-      { process_id: 'N2_LOGIC', part_code: '__BASE__', part_label: '기본 (표준)', desc: '2nm Logic 표준 공정' },
-      { process_id: 'N2_LOGIC', part_code: 'PART_A_LP', part_label: 'PART_A_LP', desc: '2nm Logic 저전력 모바일 파생' },
-      { process_id: 'N2_LOGIC', part_code: 'PART_B_HP', part_label: 'PART_B_HP', desc: '2nm Logic 고성능 HPC 파생' },
-      { process_id: 'N2_LOGIC', part_code: 'PART_C_ULP', part_label: 'PART_C_ULP', desc: '2nm Logic 초저전력 파생' },
-      { process_id: 'N3E_MOBILE', part_code: '__BASE__', part_label: '기본 (표준)', desc: '3nm Mobile 저전력 공정' },
-      { process_id: 'N3E_MOBILE', part_code: 'PART_M1_AP', part_label: 'PART_M1_AP', desc: '3nm Mobile AP 제품군' },
-      { process_id: 'N3E_MOBILE', part_code: 'PART_M2_MODEM', part_label: 'PART_M2_MODEM', desc: '3nm Mobile Modem 제품군' },
-      { process_id: 'SF4X_AUTO', part_code: '__BASE__', part_label: '기본 (표준)', desc: '4nm Automotive 고신뢰성 공정' },
-      { process_id: 'SF4X_AUTO', part_code: 'PART_AU_MCU', part_label: 'PART_AU_MCU', desc: '4nm 전장용 MCU 제품군' },
-      { process_id: 'N2P_HPC', part_code: '__BASE__', part_label: '기본 (표준)', desc: '2nm Plus 고성능 공정 (신규 공법)' },
-      { process_id: 'N2P_HPC', part_code: 'PART_H1_GPU', part_label: 'PART_H1_GPU', desc: '2nm Plus AI/GPU 제품군' },
-      { process_id: 'SF2Z_BSPDN', part_code: '__BASE__', part_label: '기본 (표준)', desc: '2nm BSPDN 공정 (신규 공법)' },
-      { process_id: 'SF2Z_BSPDN', part_code: 'PART_Z1_SOC', part_label: 'PART_Z1_SOC', desc: '2nm BSPDN 플래그십 SoC' },
+      { process_id: 'N2_LOGIC', part_code: 'PART_A_LP' },
+      { process_id: 'N2_LOGIC', part_code: 'PART_B_HP' },
+      { process_id: 'N2_LOGIC', part_code: 'PART_C_ULP' },
+      { process_id: 'N3E_MOBILE', part_code: 'PART_M1_AP' },
+      { process_id: 'N3E_MOBILE', part_code: 'PART_M2_MODEM' },
+      { process_id: 'SF4X_AUTO', part_code: 'PART_AU_MCU' },
+      { process_id: 'N2P_HPC', part_code: 'PART_H1_GPU' },
+      { process_id: 'SF2Z_BSPDN', part_code: 'PART_Z1_SOC' },
     ],
     []
   );
+
+  // 각 DISTINCT PROCESS_ID마다 '기본 (표준)'(__BASE__) 행을 1개씩 자동 보장하여 추가 선택 단계에서 기본을 직접 추가 가능
+  const EXTERNAL_MASTER_ROWS = useMemo(() => {
+    const out: Array<{
+      process_id: string;
+      part_code: string;
+      part_label: string;
+      isBase: boolean;
+    }> = [];
+    const seenProcs = new Set<string>();
+    const seenPairs = new Set<string>();
+    for (const r of EXTERNAL_RAW_ROWS) {
+      const pid = r.process_id.trim();
+      const pcode = r.part_code.trim();
+      if (!pid) continue;
+      if (!seenProcs.has(pid)) {
+        seenProcs.add(pid);
+        out.push({
+          process_id: pid,
+          part_code: '__BASE__',
+          part_label: '기본 (표준)',
+          isBase: true,
+        });
+      }
+      if (pcode && pcode !== '__BASE__') {
+        const pairKey = `${pid}::${pcode}`;
+        if (!seenPairs.has(pairKey)) {
+          seenPairs.add(pairKey);
+          out.push({
+            process_id: pid,
+            part_code: pcode,
+            part_label: pcode,
+            isBase: false,
+          });
+        }
+      }
+    }
+    return out;
+  }, [EXTERNAL_RAW_ROWS]);
 
   // 공법+대상 추가 (외부 DB DISTINCT 선택) Dialog 상태
   const [addMasterOpen, setAddMasterOpen] = useState(false);
@@ -255,7 +290,7 @@ export function DutSpecTab({
       if (extProcFilter !== 'ALL' && r.process_id !== extProcFilter) return false;
       if (extOnlyUnregistered && r.isRegistered) return false;
       if (q) {
-        const hay = `${r.process_id} ${r.part_label} ${r.part_code} ${r.desc}`.toLowerCase();
+        const hay = `${r.process_id} ${r.part_label} ${r.part_code}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -312,7 +347,7 @@ export function DutSpecTab({
       if (!procExists && onCreateProcess) {
         await onCreateProcess({
           process_id: extSelectedRow.process_id,
-          process_desc: extSelectedRow.desc,
+          process_desc: '',
         });
       }
       if (extSelectedRow.part_code !== '__BASE__' && onCreatePartMaster) {
@@ -320,7 +355,7 @@ export function DutSpecTab({
           process_id: extSelectedRow.process_id,
           part_code: extSelectedRow.part_code,
           source_part_id: extCloneSourceId || `${extSelectedRow.process_id}::__BASE__`,
-          memo: extSelectedRow.desc,
+          memo: '',
         });
       }
       setAddMasterOpen(false);
@@ -2429,9 +2464,12 @@ export function DutSpecTab({
                         key: 'part_label',
                         header: 'PART_MASTER',
                         width: proportional(1.4, { minWidth: 140 }),
-                        renderCell: (row) => (
-                          <Text type="code">{row.part_label}</Text>
-                        ),
+                        renderCell: (row) =>
+                          row.isBase ? (
+                            <Badge variant="blue" label={row.part_label} />
+                          ) : (
+                            <Text type="code">{row.part_label}</Text>
+                          ),
                       },
                       {
                         key: 'status',
