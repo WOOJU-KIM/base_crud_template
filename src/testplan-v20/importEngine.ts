@@ -83,6 +83,18 @@ function normalizeHeaderToken(s: string): string {
     .toLowerCase();
 }
 
+function isValidNumericSpecValue(v: string): boolean {
+  const stripped = v
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+  if (!stripped) return false;
+  const tokens = stripped.split(/\s+/);
+  return tokens.every(
+    (t) => t.length > 0 && !Number.isNaN(Number(t)) && Number.isFinite(Number(t))
+  );
+}
+
 function validPinValue(v: string): boolean {
   const s = v.trim();
   if (!s) return false;
@@ -645,7 +657,7 @@ export function validateDutImport(
       } else {
         if (f.req && !val) {
           errors.push(`필수 스펙 미입력 (${f.name})`);
-        } else if (val && KNOWN_NUMERIC_SPECS.has(f.name) && Number.isNaN(Number(val))) {
+        } else if (val && KNOWN_NUMERIC_SPECS.has(f.name) && !isValidNumericSpecValue(val)) {
           errors.push(`숫자 형식 오류 (${f.name}=${val})`);
         }
       }
@@ -656,7 +668,7 @@ export function validateDutImport(
       const val = rawV.trim();
       if (k === 'polarity' && polOpts.length > 0 && val && !polOpts.includes(val.toUpperCase())) {
         errors.push(`polarity는 ${polOpts.join('/')}만 가능 (${val})`);
-      } else if (val && KNOWN_NUMERIC_SPECS.has(k) && Number.isNaN(Number(val))) {
+      } else if (val && KNOWN_NUMERIC_SPECS.has(k) && !isValidNumericSpecValue(val)) {
         errors.push(`숫자 형식 오류 (${k}=${val})`);
       }
     }
