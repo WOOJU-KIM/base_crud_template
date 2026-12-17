@@ -2727,11 +2727,28 @@ export function MasterCatalogTab({
               { type: 'divider' },
               {
                 id: 'download-master-tpl',
-                label: '전용 양식 다운로드 (.xlsx)',
+                label:
+                  activeSection === 'category'
+                    ? '전용 양식 다운로드 (소자/테스트 분리 .xlsx)'
+                    : '전용 양식 다운로드 (.xlsx)',
                 icon: <FileSpreadsheet size={13} />,
                 onClick: () =>
                   downloadImportTemplate(state, { kind: activeSection }),
               },
+              ...(activeSection === 'category'
+                ? [
+                    {
+                      id: 'download-category-unified-tpl',
+                      label: '전용 양식 다운로드 (인풋 파라미터 통합 .xlsx)',
+                      icon: <FileSpreadsheet size={13} />,
+                      onClick: () =>
+                        downloadImportTemplate(state, {
+                          kind: 'category',
+                          unifiedParams: true,
+                        }),
+                    },
+                  ]
+                : []),
             ]}
           />
           {undoMaster && undoMaster.section === activeSection && (
