@@ -155,15 +155,36 @@ function parseUnifiedSpecsCell(raw: string): Record<string, string> {
 function normalizeAlgParamsCell(raw: string): string {
   const txt = cleanExcelPlaceholder(raw);
   if (!txt) return '';
-  if (txt.includes('\n')) return txt;
-  if (txt.includes(';')) {
-    return txt
-      .split(';')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .join('\n');
+  // 줄바꿈, 세미콜론(;), 쉼표(,) 모두 개별 파라미터 행으로 분리하고 NAME=TYPE도 NAME:TYPE으로 정규화
+  const out: string[] = [];
+  for (const rawLine of txt.split(/\r?\n/)) {
+    for (const seg of rawLine.split(/[;,]/)) {
+      let s = seg.trim();
+      if (!s) continue;
+      // '[소자] vbias=REAL' 처럼 섹션 헤더와 파라미터가 같은 토큰에 붙어있는 경우 분리
+      const hdrMatch = s.match(/^(\[(?:소자|테스트|device|test)\])\s*(.*)$/i);
+      if (hdrMatch) {
+        const hdr = hdrMatch[1].toLowerCase() === '[device]'
+          ? '[소자]'
+          : hdrMatch[1].toLowerCase() === '[test]'
+          ? '[테스트]'
+          : hdrMatch[1];
+        out.push(hdr);
+        s = hdrMatch[2].trim();
+        if (!s) continue;
+      }
+      // 'vbias=REAL' -> 'vbias:REAL' (콜론이 없고 '='가 있을 때)
+      if (!s.includes(':') && s.includes('=')) {
+        const eqIdx = s.indexOf('=');
+        const nm = s.slice(0, eqIdx).trim();
+        const ty = s.slice(eqIdx + 1).trim();
+        if (nm) out.push(ty ? `${nm}:${ty}` : nm);
+        continue;
+      }
+      out.push(s);
+    }
   }
-  return txt;
+  return out.join('\n');
 }
 
 function sdkPrefix(s: string): string {

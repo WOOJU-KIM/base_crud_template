@@ -99,25 +99,28 @@ function parseAlgParams(text: string): AlgParamEntry[] {
   const out: AlgParamEntry[] = [];
   String(text || '')
     .split(/\r?\n/)
-    .forEach((raw) => {
-      const l = raw.trim();
-      if (!l) return;
-      if (l === '[소자]') {
-        dom = 'device';
-        return;
-      }
-      if (l === '[테스트]') {
-        dom = 'test';
-        return;
-      }
-      const idx = l.indexOf(':');
-      const nm = (idx > 0 ? l.slice(0, idx) : l).trim();
-      const rest = idx > 0 ? l.slice(idx + 1).split(':') : [''];
-      const ty = (rest[0] || '').trim() || 'STRING';
-      const signed = (rest[1] || '').trim() === '±';
-      if (nm) {
-        out.push({ name: nm, type: ty, domain: dom, signed });
-      }
+    .forEach((rawLine) => {
+      rawLine.split(/[;,]/).forEach((raw) => {
+        let l = raw.trim();
+        if (!l) return;
+        const hdrMatch = l.match(/^(\[(?:소자|테스트|device|test)\])\s*(.*)$/i);
+        if (hdrMatch) {
+          const h = hdrMatch[1].toLowerCase();
+          dom = h === '[소자]' || h === '[device]' ? 'device' : 'test';
+          l = hdrMatch[2].trim();
+          if (!l) return;
+        }
+        const colonIdx = l.indexOf(':');
+        const eqIdx = colonIdx < 0 ? l.indexOf('=') : -1;
+        const sepIdx = colonIdx > 0 ? colonIdx : eqIdx > 0 ? eqIdx : -1;
+        const nm = (sepIdx > 0 ? l.slice(0, sepIdx) : l).trim();
+        const rest = sepIdx > 0 ? l.slice(sepIdx + 1).split(':') : [''];
+        const ty = (rest[0] || '').trim() || 'STRING';
+        const signed = (rest[1] || '').trim() === '±';
+        if (nm) {
+          out.push({ name: nm, type: ty, domain: dom, signed });
+        }
+      });
     });
   return out;
 }
