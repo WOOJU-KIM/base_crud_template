@@ -2709,7 +2709,10 @@ export function MasterCatalogTab({
             items={[
               {
                 id: 'paste-master',
-                label: '엑셀 붙여넣기 (Ctrl+V)',
+                label:
+                  activeSection === 'algorithm'
+                    ? '.alg 내용 붙여넣기 (Ctrl+V)'
+                    : '엑셀 붙여넣기 (Ctrl+V)',
                 icon: <ClipboardPaste size={13} />,
                 onClick: () => {
                   setImportSource('paste');
@@ -2719,7 +2722,10 @@ export function MasterCatalogTab({
               },
               {
                 id: 'upload-master',
-                label: '엑셀/CSV 파일 업로드 (.xlsx · .csv)',
+                label:
+                  activeSection === 'algorithm'
+                    ? '.alg 파일 첨부 (다중 가능)'
+                    : '엑셀/CSV 파일 업로드 (.xlsx · .csv)',
                 icon: <Upload size={13} />,
                 onClick: () => {
                   setImportSource('file');
@@ -2727,17 +2733,21 @@ export function MasterCatalogTab({
                   setImportOpen(true);
                 },
               },
-              { type: 'divider' },
-              {
-                id: 'download-master-tpl',
-                label:
-                  activeSection === 'category'
-                    ? '전용 양식 다운로드 (소자/테스트 분리 .xlsx)'
-                    : '전용 양식 다운로드 (.xlsx)',
-                icon: <FileSpreadsheet size={13} />,
-                onClick: () =>
-                  downloadImportTemplate(state, { kind: activeSection }),
-              },
+              ...(activeSection !== 'algorithm'
+                ? [
+                    { type: 'divider' as const },
+                    {
+                      id: 'download-master-tpl',
+                      label:
+                        activeSection === 'category'
+                          ? '전용 양식 다운로드 (소자/테스트 분리 .xlsx)'
+                          : '전용 양식 다운로드 (.xlsx)',
+                      icon: <FileSpreadsheet size={13} />,
+                      onClick: () =>
+                        downloadImportTemplate(state, { kind: activeSection }),
+                    },
+                  ]
+                : []),
               ...(activeSection === 'category'
                 ? [
                     {

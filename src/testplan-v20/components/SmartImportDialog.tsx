@@ -8,6 +8,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Divider } from '@astryxdesign/core/Divider';
@@ -32,8 +33,11 @@ import {
   getImportColumns,
   parseDelimitedText,
   parseExcelBuffer,
+  stripAlgExtension,
+  validateAlgFilesImport,
   validateDutImport,
   validateMasterImport,
+  type AlgFileEntry,
   type ImportMode,
   type ImportTarget,
   type ImportValidationResult,
@@ -95,9 +99,13 @@ export function SmartImportDialog({
 
   const [mode, setMode] = useState<ImportMode>('upsert');
   const [categoryParamLayout, setCategoryParamLayout] = useState<'split' | 'unified'>('split');
+  const [algPasteName, setAlgPasteName] = useState<string>('');
+  const [uploadedAlgFiles, setUploadedAlgFiles] = useState<AlgFileEntry[]>([]);
   const [autoFillSpecDefaults, setAutoFillSpecDefaults] = useState<boolean>(true);
   const [skipErrorRows, setSkipErrorRows] = useState<boolean>(true);
   const [previewFilter, setPreviewFilter] = useState<'all' | 'errors'>('all');
+
+  const isAlgFileMode = target.kind === 'algorithm';
 
   const effectiveTarget: ImportTarget = useMemo(() => {
     if (target.kind === 'category') {
@@ -113,6 +121,8 @@ export function SmartImportDialog({
       setUploadedRows([]);
       setUploadedFileName('');
       setUploadedSheetName('');
+      setUploadedAlgFiles([]);
+      setAlgPasteName('');
       setFileError('');
       setPreviewFilter('all');
     }
@@ -149,6 +159,18 @@ export function SmartImportDialog({
         }),
       };
     }
+    if (isAlgFileMode) {
+      const entries: AlgFileEntry[] =
+        sourceTab === 'file'
+          ? uploadedAlgFiles
+          : pasteText.trim()
+          ? [{ algorithmName: algPasteName.trim(), content: pasteText }]
+          : [];
+      return {
+        kind: 'master' as const,
+        result: validateAlgFilesImport(state, entries, mode, { lockedKeys }),
+      };
+    }
     return {
       kind: 'master' as const,
       result: validateMasterImport(state, effectiveTarget.kind, rawRows, mode, {
@@ -159,7 +181,20 @@ export function SmartImportDialog({
             : undefined,
       }),
     };
-  }, [autoFillSpecDefaults, effectiveTarget, lockedKeys, lockedModules, mode, rawRows, state]);
+  }, [
+    algPasteName,
+    autoFillSpecDefaults,
+    effectiveTarget,
+    isAlgFileMode,
+    lockedKeys,
+    lockedModules,
+    mode,
+    pasteText,
+    rawRows,
+    sourceTab,
+    state,
+    uploadedAlgFiles,
+  ]);
 
   const summary = validation.result;
   const applicableCount = (summary.rows as ValidatedImportRow<unknown>[]).filter((r) => {
@@ -304,6 +339,28 @@ export function SmartImportDialog({
     }
   };
 
+  const handleAlgFilesSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setFileError('');
+    try {
+      const next: AlgFileEntry[] = [];
+      for (const file of Array.from(files)) {
+        const content = await file.text();
+        next.push({
+          algorithmName: stripAlgExtension(file.name),
+          content,
+          fileName: file.name,
+        });
+      }
+      setUploadedAlgFiles(next);
+    } catch (err) {
+      setFileError(
+        `.alg 파일을 읽지 못했습니다: ${err instanceof Error ? err.message : String(err)}`
+      );
+      setUploadedAlgFiles([]);
+    }
+  };
+
   const handleApply = () => {
     if (applicableCount === 0) return;
     if (validation.kind === 'dut') {
@@ -326,7 +383,11 @@ export function SmartImportDialog({
         header={
           <DialogHeader
             title={targetTitle}
-            subtitle="엑셀 복사·붙여넣기(TSV) 또는 .xlsx/.csv 파일 업로드 후 사전 검증을 거쳐 안전하게 반영합니다"
+            subtitle={
+              isAlgFileMode
+                ? '.alg 파일 다중 첨부 또는 .alg 정의 원문 붙여넣기 후 사전 검증을 거쳐 반영합니다'
+                : '엑셀 복사·붙여넣기(TSV) 또는 .xlsx/.csv 파일 업로드 후 사전 검증을 거쳐 안전하게 반영합니다'
+            }
             onOpenChange={onOpenChange}
           />
         }
@@ -372,26 +433,36 @@ export function SmartImportDialog({
                   >
                     <SegmentedControlItem
                       value="paste"
-                      label="엑셀 붙여넣기 (Ctrl+V)"
+                      label={
+                        isAlgFileMode
+                          ? '.alg 내용 붙여넣기'
+                          : '엑셀 붙여넣기 (Ctrl+V)'
+                      }
                     />
                     <SegmentedControlItem
                       value="file"
-                      label="파일 업로드 (.xlsx · .csv)"
+                      label={
+                        isAlgFileMode
+                          ? '.alg 파일 첨부 (다중 가능)'
+                          : '파일 업로드 (.xlsx · .csv)'
+                      }
                     />
                   </SegmentedControl>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={<FileSpreadsheet size={13} />}
-                    label={
-                      target.kind === 'category'
-                        ? categoryParamLayout === 'unified'
-                          ? '인풋 통합 양식 다운로드 (.xlsx)'
-                          : '소자/테스트 분리 양식 다운로드 (.xlsx)'
-                        : '전용 양식 다운로드 (.xlsx)'
-                    }
-                    onClick={() => downloadImportTemplate(state, effectiveTarget)}
-                  />
+                  {!isAlgFileMode && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<FileSpreadsheet size={13} />}
+                      label={
+                        target.kind === 'category'
+                          ? categoryParamLayout === 'unified'
+                            ? '인풋 통합 양식 다운로드 (.xlsx)'
+                            : '소자/테스트 분리 양식 다운로드 (.xlsx)'
+                          : '전용 양식 다운로드 (.xlsx)'
+                      }
+                      onClick={() => downloadImportTemplate(state, effectiveTarget)}
+                    />
+                  )}
                 </HStack>
 
                 <SegmentedControl
@@ -407,22 +478,35 @@ export function SmartImportDialog({
               </HStack>
 
               {/* 예상 컬럼 안내 */}
-              <Card variant="muted" padding={2}>
-                <VStack gap={1}>
-                  <Text type="supporting" weight="semibold">
-                    표준 컬럼 순서 (* 필수) — 헤더 행이 있으면 이름 기준 자동 매핑, 없으면 아래 순서대로 매핑
-                  </Text>
-                  <HStack gap={1} wrap="wrap">
-                    {expectedColumns.map((col) => (
-                      <Badge
-                        key={col.key}
-                        variant={col.required ? 'blue' : 'neutral'}
-                        label={col.required ? `${col.label} *` : col.label}
-                      />
-                    ))}
-                  </HStack>
-                </VStack>
-              </Card>
+              {isAlgFileMode ? (
+                <Card variant="muted" padding={2}>
+                  <VStack gap={0.5}>
+                    <Text type="supporting" weight="semibold">
+                      .alg 자동 파싱 규칙 (주석 `#` / `$` 무시)
+                    </Text>
+                    <Text type="supporting" color="secondary">
+                      pin_keys = TERMINAL · 파라미터 = (INPUT 중 TERMINAL·token 제외) + DEVICE · 출력 = OUTPUT의 키(A)
+                    </Text>
+                  </VStack>
+                </Card>
+              ) : (
+                <Card variant="muted" padding={2}>
+                  <VStack gap={1}>
+                    <Text type="supporting" weight="semibold">
+                      표준 컬럼 순서 (* 필수) — 헤더 행이 있으면 이름 기준 자동 매핑, 없으면 아래 순서대로 매핑
+                    </Text>
+                    <HStack gap={1} wrap="wrap">
+                      {expectedColumns.map((col) => (
+                        <Badge
+                          key={col.key}
+                          variant={col.required ? 'blue' : 'neutral'}
+                          label={col.required ? `${col.label} *` : col.label}
+                        />
+                      ))}
+                    </HStack>
+                  </VStack>
+                </Card>
+              )}
 
               {mode === 'replace' && (
                 <Banner
@@ -438,36 +522,89 @@ export function SmartImportDialog({
 
               {/* 입력 영역 */}
               {sourceTab === 'paste' ? (
-                <TextArea
-                  label="엑셀에서 영역을 복사(Ctrl+C)한 뒤 아래에 붙여넣기(Ctrl+V) 하세요"
-                  rows={5}
-                  placeholder="엑셀에서 복사한 탭(Tab) 구분 데이터를 여기에 붙여넣으세요..."
-                  value={pasteText}
-                  onChange={setPasteText}
-                />
+                isAlgFileMode ? (
+                  <VStack gap={2}>
+                    <TextInput
+                      label="알고리즘 이름 (algorithm) *"
+                      size="sm"
+                      placeholder="예: vth_sense_fet (첨부 시 .alg 앞 파일명으로 자동 입력)"
+                      value={algPasteName}
+                      onChange={setAlgPasteName}
+                    />
+                    <TextArea
+                      label=".alg 정의 원문 붙여넣기 (INPUT / OUTPUT / DEVICE / TERMINAL)"
+                      rows={6}
+                      placeholder={'INPUT\n  token=STRING ""\n  PIN01=STRING\n  POLARITY=STRING "N"\nOUTPUT\n  PRE_VT_RAW=REAL 0\nDEVICE\n  AA=STRING ""\nTERMINAL\n  PIN01'}
+                      value={pasteText}
+                      onChange={setPasteText}
+                    />
+                  </VStack>
+                ) : (
+                  <TextArea
+                    label="엑셀에서 영역을 복사(Ctrl+C)한 뒤 아래에 붙여넣기(Ctrl+V) 하세요"
+                    rows={5}
+                    placeholder="엑셀에서 복사한 탭(Tab) 구분 데이터를 여기에 붙여넣으세요..."
+                    value={pasteText}
+                    onChange={setPasteText}
+                  />
+                )
               ) : (
                 <Card variant="muted" padding={3}>
                   <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-                    <HStack gap={2} vAlign="center">
+                    <HStack gap={2} vAlign="center" wrap="wrap">
                       <Button
                         size="sm"
                         variant="secondary"
                         icon={<Upload size={13} />}
-                        label=".xlsx / .csv 파일 선택"
+                        label={
+                          isAlgFileMode
+                            ? '.alg 파일 선택 (다중 선택 가능)'
+                            : '.xlsx / .csv 파일 선택'
+                        }
                         onClick={() => fileInputRef.current?.click()}
                       />
                       {/* @astryx-allow: 브라우저 파일 선택 API용 숨김 file input */}
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".xlsx,.xls,.csv,.tsv,.txt"
+                        accept={isAlgFileMode ? '.alg,.txt' : '.xlsx,.xls,.csv,.tsv,.txt'}
+                        multiple={isAlgFileMode}
                         hidden
                         onChange={(e) => {
-                          void handleFileSelected(e.target.files?.[0] ?? null);
+                          if (isAlgFileMode) {
+                            void handleAlgFilesSelected(e.target.files);
+                          } else {
+                            void handleFileSelected(e.target.files?.[0] ?? null);
+                          }
                           e.target.value = '';
                         }}
                       />
-                      {uploadedFileName ? (
+                      {isAlgFileMode ? (
+                        uploadedAlgFiles.length > 0 ? (
+                          <HStack gap={1} vAlign="center" wrap="wrap">
+                            <Badge
+                              variant="blue"
+                              label={`${uploadedAlgFiles.length}개 .alg 파일`}
+                            />
+                            {uploadedAlgFiles.slice(0, 5).map((f) => (
+                              <Badge
+                                key={f.fileName || f.algorithmName}
+                                variant="neutral"
+                                label={f.algorithmName}
+                              />
+                            ))}
+                            {uploadedAlgFiles.length > 5 && (
+                              <Text type="supporting" color="secondary">
+                                외 {uploadedAlgFiles.length - 5}건
+                              </Text>
+                            )}
+                          </HStack>
+                        ) : (
+                          <Text type="supporting" color="secondary">
+                            algoname.alg 파일을 1개 또는 여러 개 선택하세요 (.alg 제외한 파일명이 algorithm 이름이 됩니다).
+                          </Text>
+                        )
+                      ) : uploadedFileName ? (
                         <HStack gap={1} vAlign="center">
                           <Badge variant="blue" label={uploadedFileName} />
                           <Text type="supporting" color="secondary">

@@ -1005,6 +1005,247 @@ export function validateMasterImport(
   };
 }
 
+export interface AlgFileEntry {
+  algorithmName: string;
+  content: string;
+  fileName?: string;
+}
+
+export interface ParsedAlgDefinition {
+  algorithm: string;
+  pins: string;
+  params: string;
+  paramsDisplay: string;
+  outputs: string;
+  terminalList: string[];
+  inputParamPairs: Array<{ name: string; type: string }>;
+  deviceParamPairs: Array<{ name: string; type: string }>;
+  outputList: string[];
+}
+
+export function stripAlgExtension(fileName: string): string {
+  const base = String(fileName ?? '')
+    .split(/[\\/]/)
+    .pop() ?? '';
+  return base.replace(/\.alg$/i, '').trim();
+}
+
+/**
+ * 사내 .alg 알고리즘 정의 파일 텍스트 파서
+ * - `#` / `$` 주석 줄 무시
+ * - 섹션: INPUT, OUTPUT, DEVICE, TERMINAL
+ * - INPUT/OUTPUT/DEVICE: `A=B   C` 형태에서 A, B만 추출 (기본값 C 무시)
+ * - pin_keys = TERMINAL 항목들 (", " 연결)
+ * - 파라미터 = (INPUT 중 TERMINAL 및 token 제외) + DEVICE (", " 요약 + [소자]/[테스트] 구조화 저장)
+ * - output = OUTPUT의 A만 (", " 연결)
+ */
+export function parseAlgFileText(
+  algorithmName: string,
+  rawText: string
+): ParsedAlgDefinition {
+  type AlgSection = 'INPUT' | 'OUTPUT' | 'DEVICE' | 'TERMINAL' | null;
+  let section: AlgSection = null;
+
+  const rawInputs: Array<{ name: string; type: string }> = [];
+  const rawDevices: Array<{ name: string; type: string }> = [];
+  const rawOutputs: string[] = [];
+  const rawTerminals: string[] = [];
+
+  const seenOut = new Set<string>();
+  const seenTerm = new Set<string>();
+
+  for (const rawLine of String(rawText ?? '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('#') || line.startsWith('$')) continue;
+
+    // 섹션 헤더 인식 (단독 키워드)
+    const upper = line.toUpperCase();
+    if (
+      upper === 'INPUT' ||
+      upper === 'OUTPUT' ||
+      upper === 'DEVICE' ||
+      upper === 'TERMINAL'
+    ) {
+      section = upper as AlgSection;
+      continue;
+    }
+
+    if (!section) continue;
+
+    if (section === 'TERMINAL') {
+      // 한 줄에 핀 이름 1개 (뒤에 주석/공백 있으면 첫 토큰만)
+      const pin = line.split(/[\s#$]/)[0]?.trim() ?? '';
+      if (pin && !seenTerm.has(pin)) {
+        seenTerm.add(pin);
+        rawTerminals.push(pin);
+      }
+      continue;
+    }
+
+    // INPUT / OUTPUT / DEVICE: A=B   C 형태
+    const eqIdx = line.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const name = line.slice(0, eqIdx).trim();
+    const afterEq = line.slice(eqIdx + 1).trim();
+    // B만 추출 (공백/탭/따옴표 전 첫 토큰)
+    const typeToken = afterEq.split(/[\s"']/)[0]?.trim() || 'STRING';
+    if (!name) continue;
+
+    if (section === 'OUTPUT') {
+      if (!seenOut.has(name)) {
+        seenOut.add(name);
+        rawOutputs.push(name);
+      }
+    } else if (section === 'INPUT') {
+      rawInputs.push({ name, type: typeToken });
+    } else if (section === 'DEVICE') {
+      rawDevices.push({ name, type: typeToken });
+    }
+  }
+
+  // INPUT에서 TERMINAL에 있는 항목 및 token= 제외
+  const filteredInputs: Array<{ name: string; type: string }> = [];
+  const seenParam = new Set<string>();
+  for (const p of rawInputs) {
+    if (p.name.toLowerCase() === 'token') continue;
+    if (seenTerm.has(p.name)) continue;
+    if (seenParam.has(p.name)) continue;
+    seenParam.add(p.name);
+    filteredInputs.push(p);
+  }
+
+  const filteredDevices: Array<{ name: string; type: string }> = [];
+  for (const p of rawDevices) {
+    if (seenParam.has(p.name)) continue;
+    seenParam.add(p.name);
+    filteredDevices.push(p);
+  }
+
+  // 내부 저장용 params: DEVICE -> [소자], INPUT -> [테스트] (편집 팝오버 및 Category 자동 분기 호환)
+  const paramLines: string[] = [];
+  if (filteredDevices.length > 0) {
+    paramLines.push('[소자]');
+    for (const p of filteredDevices) {
+      paramLines.push(`${p.name}:${p.type}`);
+    }
+  }
+  if (filteredInputs.length > 0) {
+    paramLines.push('[테스트]');
+    for (const p of filteredInputs) {
+      paramLines.push(`${p.name}:${p.type}`);
+    }
+  }
+
+  const paramsDisplay = [
+    ...filteredInputs.map((p) => `${p.name}=${p.type}`),
+    ...filteredDevices.map((p) => `${p.name}=${p.type}`),
+  ].join(', ');
+
+  return {
+    algorithm: algorithmName.trim(),
+    pins: rawTerminals.join(', '),
+    params: paramLines.join('\n'),
+    paramsDisplay,
+    outputs: rawOutputs.join(', '),
+    terminalList: rawTerminals,
+    inputParamPairs: filteredInputs,
+    deviceParamPairs: filteredDevices,
+    outputList: rawOutputs,
+  };
+}
+
+/**
+ * .alg 파일(단일 붙여넣기 또는 다중 .alg 첨부) 일괄 사전 검증
+ */
+export function validateAlgFilesImport(
+  state: TpState,
+  entries: AlgFileEntry[],
+  mode: ImportMode,
+  options: { lockedKeys?: Set<string> } = {}
+): ImportValidationResult<TpAlg> {
+  const columns = getImportColumns(state, { kind: 'algorithm' });
+  const existingMap = new Map(state.algs.map((a) => [a.algorithm.trim(), a]));
+  const seen = new Set<string>();
+  const validated: ValidatedImportRow<TpAlg>[] = [];
+
+  entries.forEach((entry, idx) => {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const algName = sdkPrefix(entry.algorithmName);
+    const parsed = parseAlgFileText(algName, entry.content);
+
+    if (!algName) errors.push('algorithm 이름 미입력');
+    else if (seen.has(algName)) errors.push(`업로드 목록 내 중복 algorithm: ${algName}`);
+    if (algName) seen.add(algName);
+    if (algName && options.lockedKeys?.has(algName)) {
+      errors.push(`결재중 잠금 (${algName}) — 업로드 불가`);
+    }
+
+    if (
+      parsed.terminalList.length === 0 &&
+      parsed.inputParamPairs.length === 0 &&
+      parsed.deviceParamPairs.length === 0 &&
+      parsed.outputList.length === 0
+    ) {
+      errors.push('INPUT / OUTPUT / DEVICE / TERMINAL 섹션을 찾지 못했습니다');
+    }
+
+    const existing = existingMap.get(algName);
+    let action: 'add' | 'update' | 'error' = 'add';
+    if (existing) {
+      if (mode === 'append') errors.push(`이미 존재하는 algorithm: ${algName}`);
+      else if (mode === 'upsert') action = 'update';
+    }
+
+    if (!parsed.outputs) warnings.push('OUTPUT 비어있음');
+    if (errors.length > 0) action = 'error';
+
+    const rec: TpAlg = {
+      id: existing && mode === 'upsert' ? existing.id : nextUid('alg'),
+      algorithm: algName,
+      pins: parsed.pins,
+      params: parsed.params,
+      outputs: parsed.outputs,
+      memo: existing?.memo || '',
+      rev_no: existing && mode === 'upsert' ? existing.rev_no ?? 1 : 0,
+    };
+
+    validated.push({
+      rowIndex: idx + 1,
+      key: algName || entry.fileName || `(항목 ${idx + 1})`,
+      action,
+      errors,
+      warnings,
+      record: rec,
+      preview: {
+        algorithm: rec.algorithm || '-',
+        pin_keys: rec.pins || '-',
+        params: parsed.paramsDisplay || '-',
+        outputs: rec.outputs || '-',
+      },
+    });
+  });
+
+  const errorCount = validated.filter((r) => r.errors.length > 0).length;
+  const addCount = validated.filter((r) => r.action === 'add').length;
+  const updateCount = validated.filter((r) => r.action === 'update').length;
+  const warningCount = validated.filter(
+    (r) => r.errors.length === 0 && r.warnings.length > 0
+  ).length;
+
+  return {
+    columns,
+    headerDetected: false,
+    rows: validated,
+    validCount: addCount + updateCount,
+    addCount,
+    updateCount,
+    warningCount,
+    errorCount,
+  };
+}
+
 /**
  * 검증된 DUT 결과를 기존 TpDut[]에 병합 (replace 모드는 선택된 Type의 DUT만 교체)
  */
