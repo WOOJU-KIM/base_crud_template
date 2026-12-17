@@ -490,7 +490,7 @@ func (s *TestplanDB) ComparePartMasters(basePartID, targetPartID string) (*PartC
 		for rows.Next() {
 			var r rawDut
 			if err := rows.Scan(&r.mod, &r.dut, &r.grp, &r.tp, &r.sub, &r.pinsJSON, &r.specsJSON, &r.catsJSON); err == nil {
-				k := strings.TrimSpace(r.mod) + "::" + strings.TrimSpace(r.dut) + "::" + strings.TrimSpace(r.grp)
+				k := strings.TrimSpace(r.mod) + "::" + strings.TrimSpace(r.dut) + "::" + strings.TrimSpace(r.grp) + "::" + strings.TrimSpace(r.tp) + "::" + strings.TrimSpace(r.sub)
 				m[k] = r
 				cnt++
 			}

@@ -18,8 +18,10 @@ export interface LocalChangeCandidate {
   lock?: ApprovalLock;
 }
 
-export function dutEntityKey(d: Pick<TpDut, 'module' | 'dut' | 'group'>): string {
-  return `${(d.module ?? '').trim()}::${(d.dut ?? '').trim()}::${(d.group ?? '').trim()}`;
+export function dutEntityKey(
+  d: Pick<TpDut, 'module' | 'dut' | 'group' | 'type' | 'subtype'>
+): string {
+  return `${(d.module ?? '').trim()}::${(d.dut ?? '').trim()}::${(d.group ?? '').trim() || 'DEFAULT'}::${(d.type ?? '').trim()}::${(d.subtype ?? '').trim() || 'DEFAULT'}`;
 }
 
 export function lockMapKey(entityType: EntityType, entityKey: string): string {
@@ -328,7 +330,7 @@ export function computeLocalChanges(
     return m;
   };
   const dutLocalKey = (d: TpDut) =>
-    `${(d.dut ?? '').trim()} (${(d.group ?? '').trim()})`;
+    `${(d.dut ?? '').trim()} (${(d.group ?? '').trim() || 'DEFAULT'} · ${(d.type ?? '').trim()}/${(d.subtype ?? '').trim() || 'DEFAULT'})`;
 
   const pubMods = groupByModule(published.duts);
   const wrkMods = groupByModule(working.duts.filter((d) => !d._pendingDelete));

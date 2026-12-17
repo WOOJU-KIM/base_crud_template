@@ -185,6 +185,20 @@ export function SmartImportDialog({
   ]);
 
   const summary = validation.result;
+
+  // 오류 건수가 0이 되거나 붙여넣기 입력을 비우면 '오류만' 필터를 자동으로 '전체'로 복원
+  useEffect(() => {
+    if (summary.errorCount === 0 && previewFilter === 'errors') {
+      setPreviewFilter('all');
+    }
+  }, [previewFilter, summary.errorCount]);
+
+  useEffect(() => {
+    if (!pasteText.trim() && sourceTab === 'paste') {
+      setPreviewFilter('all');
+    }
+  }, [pasteText, sourceTab]);
+
   const applicableCount = (summary.rows as ValidatedImportRow<unknown>[]).filter((r) => {
     const isLockErr = r.errors.some((e) => e.includes('결재중'));
     if (isLockErr) return false;
@@ -210,8 +224,10 @@ export function SmartImportDialog({
       hasError: r.errors.length > 0,
       hasWarning: r.errors.length === 0 && r.warnings.length > 0,
     }));
-    return previewFilter === 'errors' ? mapped.filter((r) => r.hasError) : mapped;
-  }, [previewFilter, summary.rows]);
+    return previewFilter === 'errors' && summary.errorCount > 0
+      ? mapped.filter((r) => r.hasError)
+      : mapped;
+  }, [previewFilter, summary.errorCount, summary.rows]);
 
   const errorRowNumbersSummary = useMemo(() => {
     const errRows = (summary.rows as ValidatedImportRow<unknown>[]).filter(
@@ -311,6 +327,7 @@ export function SmartImportDialog({
         setUploadedRows(parsed);
         setUploadedFileName(file.name);
         setUploadedSheetName('CSV/TSV');
+        setPreviewFilter('all');
       } else {
         const buf = await file.arrayBuffer();
         const preferred = target.kind === 'dut' ? target.typeName : undefined;
@@ -318,6 +335,7 @@ export function SmartImportDialog({
         setUploadedRows(parsed.rows);
         setUploadedFileName(file.name);
         setUploadedSheetName(parsed.sheetName);
+        setPreviewFilter('all');
       }
     } catch (err) {
       setFileError(

@@ -241,7 +241,15 @@ func (s *TestplanDB) ClearApprovalsAndLocks() error {
 // =============================================================================
 
 func dutLocalKey(d TpDut) string {
-	return fmt.Sprintf("%s (%s)", strings.TrimSpace(d.Dut), strings.TrimSpace(d.Group))
+	grp := strings.TrimSpace(d.Group)
+	if grp == "" {
+		grp = "DEFAULT"
+	}
+	sub := strings.TrimSpace(d.Subtype)
+	if sub == "" {
+		sub = "DEFAULT"
+	}
+	return fmt.Sprintf("%s (%s · %s/%s)", strings.TrimSpace(d.Dut), grp, strings.TrimSpace(d.Type), sub)
 }
 
 func splitComma(raw string) []string {

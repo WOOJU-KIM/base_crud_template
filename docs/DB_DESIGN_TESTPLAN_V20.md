@@ -272,7 +272,7 @@ erDiagram
 | `SORT_ORDER` | `NUMBER(10)` | N | `0` | **모듈 내부 DUT 실행 순서** (모듈 단위 결재 승인 시 보존) |
 | `REV_NO` | `NUMBER(10)` | N | `1` | **모듈 단위 개별 버전** (모듈 승인 시 소속 DUT 일괄 `+1`) |
 | `CREATED_AT` / `UPDATED_AT` | `TIMESTAMP` | N | `SYSTIMESTAMP` | 생성/수정 일시 |
-| *(복합 유일 제약)* | `UQ_TP_DUT_KEY` | - | - | **`UNIQUE (REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME)`** |
+| *(복합 유일 제약)* | `UQ_TP_DUT_KEY` | - | - | **`UNIQUE (REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE)`** |
 
 #### 9) `TP_PLAN_ITEM` (구체화된 최종 테스트플랜 — 10만 행+)
 | 컬럼명 | Oracle 타입 | NULL | 기본값 | 제약 / 설명 |

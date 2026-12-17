@@ -486,7 +486,7 @@ export function validateDutImport(
 
   const existingByKey = new Map<string, TpDut>();
   for (const d of state.duts) {
-    const k = `${d.module.trim()}|${d.dut.trim()}|${d.group.trim() || 'DEFAULT'}`;
+    const k = `${d.module.trim()}|${d.dut.trim()}|${d.group.trim() || 'DEFAULT'}|${d.type.trim()}|${d.subtype.trim() || 'DEFAULT'}`;
     existingByKey.set(k, d);
   }
 
@@ -661,10 +661,11 @@ export function validateDutImport(
       }
     }
 
-    const compositeKey = `${moduleName}|${dutName}|${groupName}`;
+    const compositeKey = `${moduleName}|${dutName}|${groupName}|${rowType}|${subtype}`;
+    const displayKey = `${moduleName}.${dutName}.${groupName}.${rowType}.${subtype}`;
     if (moduleName && dutName) {
       if (seenInBatch.has(compositeKey)) {
-        errors.push(`업로드 파일 내 중복 키 (${moduleName}.${dutName}.${groupName})`);
+        errors.push(`업로드 파일 내 중복 키 (${displayKey})`);
       }
       seenInBatch.add(compositeKey);
     }
@@ -673,7 +674,7 @@ export function validateDutImport(
     let action: 'add' | 'update' | 'error' = 'add';
     if (existing) {
       if (mode === 'append') {
-        errors.push(`기존 DUT와 중복 (${moduleName}.${dutName}.${groupName}) — 덮어쓰기 모드 사용`);
+        errors.push(`기존 DUT와 중복 (${displayKey}) — 덮어쓰기 모드 사용`);
       } else if (mode === 'upsert') {
         draftDut.id = existing.id;
         draftDut.rev_no = existing.rev_no ?? 1;
