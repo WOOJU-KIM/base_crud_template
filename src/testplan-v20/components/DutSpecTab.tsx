@@ -1954,7 +1954,7 @@ export function DutSpecTab({
                   ? undefined
                   : ['rowNum', 'module', 'dut', 'group', 'type', 'subtype']
               }
-              ariaLabel="DUT 스펙 표"
+              ariaLabel="Test Plan 표"
             />
           </Card>
         </StackItem>
