@@ -29,8 +29,6 @@ import {
   Table,
   pixel,
   proportional,
-  paginateData,
-  useTablePagination,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
@@ -769,39 +767,7 @@ export function DutSpecTab({
     setFilterType('ALL');
     setOnlyErrors(false);
     setSearchQuery('');
-    setDutPage(1);
   };
-
-  // 대용량(2,000+행) 렌더링 프리즈 방지: 클라이언트 페이지네이션
-  const [dutPage, setDutPage] = useState(1);
-  const [dutPageSize, setDutPageSize] = useState(50);
-
-  useEffect(() => {
-    setDutPage(1);
-  }, [filterModule, filterType, onlyErrors, searchQuery, selectedPartId]);
-
-  const dutTotalPages = Math.max(1, Math.ceil(dutRows.length / dutPageSize));
-  const safeDutPage = Math.min(dutPage, dutTotalPages);
-  const pagedDutRows = useMemo(
-    () => paginateData(dutRows, safeDutPage, dutPageSize),
-    [dutRows, safeDutPage, dutPageSize]
-  );
-
-  const dutPaginationPlugin = useTablePagination<DutRow>({
-    page: safeDutPage,
-    onPageChange: setDutPage,
-    totalItems: dutRows.length,
-    pageSize: dutPageSize,
-    onPageSizeChange: (nextSize) => {
-      setDutPageSize(nextSize);
-      setDutPage(1);
-    },
-    pageSizeOptions: [50, 100, 200],
-    size: 'sm',
-    position: 'below',
-    align: 'center',
-    label: 'Test Plan 페이지 이동',
-  });
 
   const specRows: SpecRow[] = useMemo(
     () => state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 })),
@@ -1966,18 +1932,15 @@ export function DutSpecTab({
             <Card padding={0} variant="default" width="100%">
               <Table
                 idKey="id"
-                data={pagedDutRows}
+                data={dutRows}
                 columns={dutColumns}
                 density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
                 dividers={isExcelD ? 'grid' : 'rows'}
                 textOverflow="truncate"
                 plugins={
                   isClickEdit
-                    ? { pagination: dutPaginationPlugin }
-                    : {
-                        stickyColumns: dutStickyPlugin,
-                        pagination: dutPaginationPlugin,
-                      }
+                    ? undefined
+                    : { stickyColumns: dutStickyPlugin }
                 }
               />
             </Card>

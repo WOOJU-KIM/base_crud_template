@@ -11,8 +11,6 @@ import { Switch } from '@astryxdesign/core/Switch';
 import {
   Table,
   pixel,
-  paginateData,
-  useTablePagination,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
@@ -50,31 +48,6 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
     () => plan.rows.map((r) => ({ ...r })),
     [plan.rows]
   );
-
-  const [planPage, setPlanPage] = useState(1);
-  const [planPageSize, setPlanPageSize] = useState(50);
-  const planTotalPages = Math.max(1, Math.ceil(rows.length / planPageSize));
-  const safePlanPage = Math.min(planPage, planTotalPages);
-  const pagedRows = useMemo(
-    () => paginateData(rows, safePlanPage, planPageSize),
-    [rows, safePlanPage, planPageSize]
-  );
-
-  const planPaginationPlugin = useTablePagination<PlanTableRow>({
-    page: safePlanPage,
-    onPageChange: setPlanPage,
-    totalItems: rows.length,
-    pageSize: planPageSize,
-    onPageSizeChange: (nextSize) => {
-      setPlanPageSize(nextSize);
-      setPlanPage(1);
-    },
-    pageSizeOptions: [50, 100, 200],
-    size: 'sm',
-    position: 'below',
-    align: 'center',
-    label: '최종 Test Plan 페이지 이동',
-  });
 
   const columns: TableColumn<PlanTableRow>[] = useMemo(
     () => [
@@ -218,10 +191,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
         pendingPartId={pendingPartId ?? selectedPartId}
         appliedPartId={selectedPartId}
         onPendingPartChange={onPendingPartChange}
-        onQuery={() => {
-          setPlanPage(1);
-          return onQueryScope?.();
-        }}
+        onQuery={() => onQueryScope?.()}
       />
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <VStack gap={0.5}>
@@ -277,14 +247,13 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
           ) : (
             <Table
               idKey="id"
-              data={pagedRows}
+              data={rows}
               columns={columns}
               density={isExcelP ? 'compact' : 'balanced'}
               dividers={isExcelP ? 'grid' : 'rows'}
               textOverflow="truncate"
               plugins={{
                 stickyColumns: planStickyPlugin,
-                pagination: planPaginationPlugin,
               }}
             />
           )}
