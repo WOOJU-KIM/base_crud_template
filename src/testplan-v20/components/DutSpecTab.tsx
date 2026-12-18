@@ -1857,11 +1857,7 @@ export function DutSpecTab({
           onOpenCompareWithBase={() => void handleOpenCompareWithBase()}
         />
 
-        <div className="tp-section-head">
-          <div>
-            <div className="tp-section-title">DUT 스펙</div>
-            <div className="tp-section-desc">{hasQueriedScope ? '위 공법 · 대상 조회 결과입니다. Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다' : '공법과 대상을 선택하고 조회 버튼을 눌러 주세요. 조회하면 여기에 데이터가 채워집니다'}</div>
-          </div>
+        <div className="tp-section-head" style={{ justifyContent: 'flex-end' }}>
           <div className="tp-result-metrics" aria-label="조회 결과 요약">
             <span>전체 DUT<strong>{hasQueriedScope ? state.duts.length : 0}</strong></span>
             <span>표시<strong>{dutRows.length}</strong></span>

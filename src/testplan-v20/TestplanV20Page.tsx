@@ -468,30 +468,6 @@ export function TestplanV20Page({
   return (
     <div className="tp-shell">
       <div className="tp-work">
-        {section === 'master' && (
-          <div className="tp-master-tabs" role="tablist" aria-label="Test 기준정보 종류">
-            {([
-              { id: 'type', label: 'Type', count: state.types.length, desc: '소자 타입 기준정보' },
-              { id: 'category', label: 'Category', count: state.items.length, desc: '측정 항목 기준정보' },
-              { id: 'algorithm', label: 'Algorithm', count: state.algs.length, desc: 'SDK 알고리즘 기준정보' },
-            ] as const).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={masterSection === tab.id}
-                className={`tp-master-tab${masterSection === tab.id ? ' is-selected' : ''}`}
-                onClick={() => setMasterSection(tab.id)}
-              >
-                <span className="tp-master-tab-main">
-                  <span className="tp-master-tab-label">{tab.label}</span>
-                  <span className="tp-master-tab-count">{tab.count}</span>
-                </span>
-                <span className="tp-master-tab-desc">{tab.desc}</span>
-              </button>
-            ))}
-          </div>
-        )}
         {section !== 'approvals' && pendingApprovals.length > 0 && (
           <div className="tp-alert-strip">
             <strong>결재 대기 {pendingApprovals.length}건</strong>
@@ -654,6 +630,7 @@ export function TestplanV20Page({
                 <MasterCatalogTab
                   state={state}
                   activeSection={masterSection}
+                  onSectionChange={setMasterSection}
                   excelModeGlobal={excelAll}
                   locks={activeLocks}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
