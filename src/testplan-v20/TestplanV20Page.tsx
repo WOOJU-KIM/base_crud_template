@@ -53,6 +53,19 @@ export type TestplanSection = 'master' | 'dut-spec' | 'approvals';
 type DutSubPaneId = 'p1' | 'p3';
 type DbStatus = 'loading' | 'connected' | 'saving' | 'offline';
 
+// 서버가 꺼져 있으면 프록시가 빈 본문/텍스트 500을 돌려줘 res.json()이
+// "Unexpected JSON input" 같은 SyntaxError를 던진다. plain한 안내로 바꾼다.
+async function parseJsonOrThrow(res: Response): Promise<any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      '서버에 연결되지 않았어요. Go 서버(127.0.0.1:8090)를 먼저 실행한 뒤 다시 시도해 주세요.'
+    );
+  }
+}
+
 export interface TestplanShellStatus {
   dutCount: number;
   masterCount: number;
@@ -149,9 +162,13 @@ export function TestplanV20Page({
     },
   ]);
   // selectedPartId = 아래 테이블에 조회돼 있는 대상(applied),
-  // pendingPartId = 셀렉터의 조회 조건. '조회' 버튼을 눌러야 applied로 넘어간다.
-  const [selectedPartId, setSelectedPartId] = useState<string>(DEFAULT_BASE_PART_ID);
-  const [pendingPartId, setPendingPartId] = useState<string>(DEFAULT_BASE_PART_ID);
+  // pendingProcessId/pendingPartId = 셀렉터의 조회 조건.
+  // 처음 진입하면 아무것도 선택·조회돼 있지 않고, 공법과 대상을 둘 다
+  // 고른 뒤 '조회' 버튼을 눌러야 applied로 넘어가 표가 채워진다.
+  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [pendingProcessId, setPendingProcessId] = useState<string | null>(null);
+  const [pendingPartId, setPendingPartId] = useState<string | null>(null);
+  const hasQueriedScope = selectedPartId !== null;
 
   const refreshApprovalsAndLocks = async (): Promise<void> => {
     try {
@@ -171,9 +188,11 @@ export function TestplanV20Page({
 
   const reloadPublishedState = async (
     syncWorking = true,
-    partIdOverride?: string
+    partIdOverride?: string,
+    // false면 공법·대상 목록과 기준정보만 불러오고 선택·조회 상태는 건드리지 않는다
+    applySelection = true
   ): Promise<void> => {
-    const targetPartId = partIdOverride ?? selectedPartId;
+    const targetPartId = partIdOverride ?? selectedPartId ?? undefined;
     try {
       const qs = targetPartId
         ? `?part_id=${encodeURIComponent(targetPartId)}`
@@ -187,9 +206,19 @@ export function TestplanV20Page({
       if (Array.isArray(data?.parts) && data.parts.length > 0) {
         setParts(data.parts as PartMasterRecord[]);
       }
-      if (typeof data?.part_id === 'string' && data.part_id) {
+      // 조회한 적 없는 상태에서의 재로딩(결재 처리 등)이 자동 선택·조회로
+      // 이어지지 않게, 명시적 대상 지정이나 기존 조회가 있을 때만 적용한다.
+      const shouldApplySelection =
+        applySelection && (!!partIdOverride || selectedPartId !== null);
+      if (shouldApplySelection && typeof data?.part_id === 'string' && data.part_id) {
         setSelectedPartId(data.part_id);
         setPendingPartId(data.part_id);
+        const appliedPart = (
+          Array.isArray(data?.parts) ? (data.parts as PartMasterRecord[]) : parts
+        ).find((pt) => pt.part_id === data.part_id);
+        if (appliedPart) {
+          setPendingProcessId(appliedPart.process_id);
+        }
       }
       if (data?.state) {
         const st = data.state as TpState;
@@ -206,14 +235,15 @@ export function TestplanV20Page({
     }
   };
 
-  // Load initial official published state from SQLite DB API
+  // 진입 시에는 공법·대상 목록과 기준정보만 불러온다.
+  // 공법·대상은 자동 선택·자동 조회하지 않고 사용자가 고른 뒤 조회한다.
   useEffect(() => {
-    void reloadPublishedState(true, DEFAULT_BASE_PART_ID);
+    void reloadPublishedState(true, undefined, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const scopedLocks = useMemo(
-    () => filterLocksForPart(activeLocks, selectedPartId),
+    () => filterLocksForPart(activeLocks, selectedPartId ?? undefined),
     [activeLocks, selectedPartId]
   );
 
@@ -222,9 +252,16 @@ export function TestplanV20Page({
     [publishedState, state, scopedLocks]
   );
 
+  // 공법 변경: 조회 조건만 바꾸고 대상 선택은 비운다 (아래 결과는 그대로).
+  const handlePendingProcessChange = (processId: string) => {
+    setPendingProcessId(processId);
+    setPendingPartId(null);
+  };
+
   // 조회 버튼: pending 조건으로 한 번에 조회해 하위 요소 전체를 갱신한다.
   const handleQueryScope = async () => {
-    if (!pendingPartId || pendingPartId === selectedPartId) return;
+    if (!pendingProcessId || !pendingPartId) return;
+    if (pendingPartId === selectedPartId) return;
     setSelectedPartId(pendingPartId);
     await reloadPublishedState(true, pendingPartId);
   };
@@ -240,11 +277,12 @@ export function TestplanV20Page({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await parseJsonOrThrow(res);
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }
-    const created = data.part as PartMasterRecord;
+    const created = data.part as PartMasterRecord | undefined;
+    if (!created?.part_id) throw new Error('서버 응답에 생성된 대상 정보가 없어요. 서버 상태를 확인해 주세요.');
     await reloadPublishedState(true, created.part_id);
     toast({
       body: `[${created.process_id}] '${created.part_label}' 생성 완료 (독립 복제 DUT ${created.dut_count}건)`,
@@ -260,11 +298,12 @@ export function TestplanV20Page({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await parseJsonOrThrow(res);
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }
-    const basePart = data.base_part as PartMasterRecord;
+    const basePart = data.base_part as PartMasterRecord | undefined;
+    if (!basePart?.part_id) throw new Error('서버 응답에 생성된 공법 정보가 없어요. 서버 상태를 확인해 주세요.');
     await reloadPublishedState(true, basePart.part_id);
     toast({
       body: `공정 '${basePart.process_id}' 및 기본(표준) Test Plan을 생성했습니다.`,
@@ -345,14 +384,14 @@ export function TestplanV20Page({
     const res = await fetch('/api/testplan/approvals', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, part_id: selectedPartId }),
+      body: JSON.stringify({ ...payload, part_id: selectedPartId ?? DEFAULT_BASE_PART_ID }),
     });
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }
     const reqId = data.request?.request_id ?? 0;
-    await reloadPublishedState(true, selectedPartId);
+    await reloadPublishedState(true, selectedPartId ?? undefined);
     setFocusRequestId(reqId);
     toast({
       body: `${payload.steps.length}단 결재 상신 완료 (#${reqId})`,
@@ -475,8 +514,8 @@ export function TestplanV20Page({
                   value={dutSubPane}
                   onChange={(v) => setDutSubPane(v as DutSubPaneId)}
                 >
-                  <SegmentedControlItem value="p1" label={`Test Plan (${state.duts.length})`} />
-                  <SegmentedControlItem value="p3" label={`최종 Test Plan (${plan.rows.length})`} />
+                  <SegmentedControlItem value="p1" label={hasQueriedScope ? `Test Plan (${state.duts.length})` : 'Test Plan'} />
+                  <SegmentedControlItem value="p3" label={hasQueriedScope ? `최종 Test Plan (${plan.rows.length})` : '최종 Test Plan'} />
                 </SegmentedControl>
               )}
               <Text type="supporting" color="secondary">
@@ -643,7 +682,9 @@ export function TestplanV20Page({
                   processes={processes}
                   parts={parts}
                   selectedPartId={selectedPartId}
+                  pendingProcessId={pendingProcessId}
                   pendingPartId={pendingPartId}
+                  onPendingProcessChange={handlePendingProcessChange}
                   onPendingPartChange={setPendingPartId}
                   onQueryScope={handleQueryScope}
                   onCreatePartMaster={handleCreatePartMaster}
@@ -666,7 +707,9 @@ export function TestplanV20Page({
                   processes={processes}
                   parts={parts}
                   selectedPartId={selectedPartId}
+                  pendingProcessId={pendingProcessId}
                   pendingPartId={pendingPartId}
+                  onPendingProcessChange={handlePendingProcessChange}
                   onPendingPartChange={setPendingPartId}
                   onQueryScope={handleQueryScope}
                 />

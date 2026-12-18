@@ -4,7 +4,6 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Switch } from '@astryxdesign/core/Switch';
@@ -18,10 +17,13 @@ export interface FinalPlanTabProps {
   excelModeGlobal: boolean;
   processes?: ProcessRecord[];
   parts?: PartMasterRecord[];
-  /** 아래 표에 조회돼 있는 대상(applied) */
-  selectedPartId?: string;
-  /** 셀렉터의 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
-  pendingPartId?: string;
+  /** 아래 표에 조회돼 있는 대상(applied) — 조회 전이면 null, 표는 틀만 있고 비어 있다 */
+  selectedPartId?: string | null;
+  /** 셀렉터의 공법 조회 조건(pending) */
+  pendingProcessId?: string | null;
+  /** 셀렉터의 대상 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
+  pendingPartId?: string | null;
+  onPendingProcessChange?: (processId: string) => void;
   onPendingPartChange?: (partId: string) => void;
   onQueryScope?: () => void | Promise<void>;
 }
@@ -32,13 +34,15 @@ type PlanTableRow = PlanRow & Record<string, unknown>;
  * ③ 최종 테스트플랜 (원본 testplan_v20_final.html 양식 그대로 — Pure Astryx)
  * - ① + ② → ③ 읽기 전용 전체 계산 테이블 (핀, 계산 인자 resolved_values, 출력 outputs 모두 직접 표시)
  */
-export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, pendingPartId, onPendingPartChange, onQueryScope }: FinalPlanTabProps) {
+export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, pendingProcessId, pendingPartId, onPendingProcessChange, onPendingPartChange, onQueryScope }: FinalPlanTabProps) {
   const [excelLocalP, setExcelLocalP] = useState(false);
   const isExcelP = excelModeGlobal || excelLocalP;
 
+  // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
+  const hasQueriedScope = !!selectedPartId;
   const rows: PlanTableRow[] = useMemo(
-    () => plan.rows.map((r) => ({ ...r })),
-    [plan.rows]
+    () => (hasQueriedScope ? plan.rows.map((r) => ({ ...r })) : []),
+    [hasQueriedScope, plan.rows]
   );
 
   const columns: TableColumn<PlanTableRow>[] = useMemo(
@@ -180,8 +184,10 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
       <ScopeQueryBar
         processes={processes}
         parts={parts}
-        pendingPartId={pendingPartId ?? selectedPartId}
+        pendingProcessId={pendingProcessId}
+        pendingPartId={pendingPartId}
         appliedPartId={selectedPartId}
+        onPendingProcessChange={onPendingProcessChange}
         onPendingPartChange={onPendingPartChange}
         onQuery={() => onQueryScope?.()}
       />
@@ -189,7 +195,9 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
         <VStack gap={0.5}>
           <Heading level={5}>최종 Test Plan</Heading>
           <Text type="supporting" color="secondary">
-            위 공법 · 대상 조회 결과로 계산한 읽기 전용 결과입니다
+            {hasQueriedScope
+              ? '위 공법 · 대상 조회 결과로 계산한 읽기 전용 결과입니다'
+              : '공법과 대상을 선택하고 조회 버튼을 눌러 주세요. 조회하면 여기에 데이터가 채워집니다'}
           </Text>
         </VStack>
         <HStack gap={1.5} vAlign="center">
@@ -209,51 +217,44 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
       <div className="tp-summary-strip">
         <div className="tp-summary-cell">
           <div className="tp-summary-label">전체 행</div>
-          <div className="tp-summary-value">{plan.rows.length}</div>
+          <div className="tp-summary-value">{hasQueriedScope ? plan.rows.length : 0}</div>
           <div className="tp-summary-sub">계산된 최종 Test Plan</div>
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">정상</div>
-          <div className="tp-summary-value">{plan.okCount}</div>
+          <div className="tp-summary-value">{hasQueriedScope ? plan.okCount : 0}</div>
           <div className="tp-summary-sub">검증 통과 행</div>
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">오류</div>
-          <div className={`tp-summary-value${plan.errCount > 0 ? ' is-bad' : ''}`}>{plan.errCount}</div>
+          <div className={`tp-summary-value${hasQueriedScope && plan.errCount > 0 ? ' is-bad' : ''}`}>{hasQueriedScope ? plan.errCount : 0}</div>
           <div className="tp-summary-sub">수정 후 재계산 필요</div>
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">경고</div>
-          <div className="tp-summary-value">{plan.warnCount}</div>
+          <div className="tp-summary-value">{hasQueriedScope ? plan.warnCount : 0}</div>
           <div className="tp-summary-sub">확인 권장 행</div>
         </div>
       </div>
 
       <StackItem size="fill" isScrollable>
         <Card padding={0} variant="default" height="100%" width="100%">
-          {rows.length === 0 ? (
-            <EmptyState
-              title="계산된 Test Plan이 없습니다"
-              description="DUT와 스펙을 입력하면 최종 Test Plan이 여기에 표시됩니다."
-            />
-          ) : (
-            <VirtualTable
-              idKey="id"
-              data={rows}
-              columns={columns}
-              density={isExcelP ? 'compact' : 'balanced'}
-              dividers={isExcelP ? 'grid' : 'rows'}
-              stickyStartKeys={[
-                'seq',
-                'item_key',
-                'module',
-                'dut',
-                'group',
-                'dut_type',
-              ]}
-              ariaLabel="최종 Test Plan 표"
-            />
-          )}
+          <VirtualTable
+            idKey="id"
+            data={rows}
+            columns={columns}
+            density={isExcelP ? 'compact' : 'balanced'}
+            dividers={isExcelP ? 'grid' : 'rows'}
+            stickyStartKeys={[
+              'seq',
+              'item_key',
+              'module',
+              'dut',
+              'group',
+              'dut_type',
+            ]}
+            ariaLabel="최종 Test Plan 표"
+          />
         </Card>
       </StackItem>
     </VStack>
