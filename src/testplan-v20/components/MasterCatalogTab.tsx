@@ -27,6 +27,8 @@ import {
   Table,
   pixel,
   proportional,
+  paginateData,
+  useTablePagination,
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
@@ -1393,6 +1395,54 @@ export function MasterCatalogTab({
         return true;
       });
   }, [algUsageMap, algUsedFilter, searchQuery, state.algs]);
+
+  // 대용량(수천 행) 가져오기 후 렌더링 프리즈 방지: Test Plan 표와 같은 클라이언트 페이지네이션
+  const [masterPage, setMasterPage] = useState(1);
+  const [masterPageSize, setMasterPageSize] = useState(50);
+
+  useEffect(() => {
+    setMasterPage(1);
+  }, [activeSection, searchQuery, catFilterType, catFilterAlg, algUsedFilter]);
+
+  const activeRowCount =
+    activeSection === 'type'
+      ? typeRows.length
+      : activeSection === 'category'
+        ? itemRows.length
+        : algRows.length;
+  const masterTotalPages = Math.max(1, Math.ceil(activeRowCount / masterPageSize));
+  const safeMasterPage = Math.min(masterPage, masterTotalPages);
+  const pagedTypeRows = useMemo(
+    () => paginateData(typeRows, safeMasterPage, masterPageSize),
+    [typeRows, safeMasterPage, masterPageSize]
+  );
+  const pagedItemRows = useMemo(
+    () => paginateData(itemRows, safeMasterPage, masterPageSize),
+    [itemRows, safeMasterPage, masterPageSize]
+  );
+  const pagedAlgRows = useMemo(
+    () => paginateData(algRows, safeMasterPage, masterPageSize),
+    [algRows, safeMasterPage, masterPageSize]
+  );
+
+  const masterPaginationOptions = {
+    page: safeMasterPage,
+    onPageChange: setMasterPage,
+    totalItems: activeRowCount,
+    pageSize: masterPageSize,
+    onPageSizeChange: (nextSize: number) => {
+      setMasterPageSize(nextSize);
+      setMasterPage(1);
+    },
+    pageSizeOptions: [50, 100, 200],
+    size: 'sm' as const,
+    position: 'below' as const,
+    align: 'center' as const,
+    label: 'Test 기준정보 페이지 이동',
+  };
+  const typePaginationPlugin = useTablePagination<TypeRow>(masterPaginationOptions);
+  const itemPaginationPlugin = useTablePagination<ItemRow>(masterPaginationOptions);
+  const algPaginationPlugin = useTablePagination<AlgRow>(masterPaginationOptions);
 
   const typeColumns: TableColumn<TypeRow>[] = useMemo(() => {
     const getTypeBlocked = (typeKey: string) => {
@@ -2838,39 +2888,39 @@ export function MasterCatalogTab({
           {activeSection === 'type' && (
             <Table
               idKey="id"
-              data={typeRows}
+              data={pagedTypeRows}
               columns={typeColumns}
               density={isExcelT || isClickEditT ? 'compact' : 'balanced'}
               dividers={isExcelT ? 'grid' : 'rows'}
               textOverflow="truncate"
               plugins={
-                isClickEditT ? undefined : { stickyColumns: typeStickyPlugin }
+                isClickEditT ? { pagination: typePaginationPlugin } : { stickyColumns: typeStickyPlugin, pagination: typePaginationPlugin }
               }
             />
           )}
           {activeSection === 'category' && (
             <Table
               idKey="id"
-              data={itemRows}
+              data={pagedItemRows}
               columns={itemColumns}
               density={isExcelI || isClickEditI ? 'compact' : 'balanced'}
               dividers={isExcelI ? 'grid' : 'rows'}
               textOverflow="truncate"
               plugins={
-                isClickEditI ? undefined : { stickyColumns: itemStickyPlugin }
+                isClickEditI ? { pagination: itemPaginationPlugin } : { stickyColumns: itemStickyPlugin, pagination: itemPaginationPlugin }
               }
             />
           )}
           {activeSection === 'algorithm' && (
             <Table
               idKey="id"
-              data={algRows}
+              data={pagedAlgRows}
               columns={algColumns}
               density={isExcelA || isClickEditA ? 'compact' : 'balanced'}
               dividers={isExcelA ? 'grid' : 'rows'}
               textOverflow="truncate"
               plugins={
-                isClickEditA ? undefined : { stickyColumns: algStickyPlugin }
+                isClickEditA ? { pagination: algPaginationPlugin } : { stickyColumns: algStickyPlugin, pagination: algPaginationPlugin }
               }
             />
           )}
