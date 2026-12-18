@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
@@ -11,7 +10,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { TextInput } from '@astryxdesign/core/TextInput';
+import { TextArea } from '@astryxdesign/core/TextArea';
 import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Stepper, Step } from '@astryxdesign/core/Stepper';
@@ -132,12 +131,27 @@ export function ApprovalInboxTab({
     }
   };
 
+  const approvedCount = requests.filter((r) => r.status === 'APPROVED').length;
+  const rejectedCount = requests.filter((r) => r.status === 'REJECTED').length;
   return (
-    <Layout
-      defaultHasDividers
-      start={
-        <LayoutPanel width={300} padding={3}>
-          <VStack gap={3} height="100%" minHeight={0}>
+    <div className="tp-page">
+      <div className="tp-section-head">
+        <div><div className="tp-section-title">결재함</div><div className="tp-section-desc">상신된 변경 요청을 검토하고 승인·반려합니다</div></div>
+      </div>
+      <div className="tp-summary-strip">
+        <div className="tp-summary-cell"><div className="tp-summary-label">전체 결재</div><div className="tp-summary-value">{requests.length}</div><div className="tp-summary-sub">상신된 변경 요청</div></div>
+        <div className="tp-summary-cell"><div className="tp-summary-label">결재 대기</div><div className="tp-summary-value">{pendingCount}</div><div className="tp-summary-sub">검토가 필요한 요청</div></div>
+        <div className="tp-summary-cell"><div className="tp-summary-label">승인 완료</div><div className="tp-summary-value">{approvedCount}</div><div className="tp-summary-sub">반영이 확정된 요청</div></div>
+        <div className="tp-summary-cell"><div className="tp-summary-label">반려</div><div className={`tp-summary-value${rejectedCount > 0 ? ' is-bad' : ''}`}>{rejectedCount}</div><div className="tp-summary-sub">재상신이 필요한 요청</div></div>
+      </div>
+    <div className="tp-approval-split tp-body">
+        <div className="tp-approval-list">
+          <VStack gap={0} height="100%" minHeight={0}>
+            <div className="tp-approval-list-head">
+              <HStack hAlign="between" vAlign="center">
+                <Heading level={5}>결재 목록</Heading>
+                <Text type="supporting" color="secondary">대기 {pendingCount} / 전체 {requests.length}</Text>
+              </HStack>
             <SegmentedControl
               label="상태"
               size="sm"
@@ -152,6 +166,7 @@ export function ApprovalInboxTab({
               <SegmentedControlItem value="APPROVED" label="승인" />
               <SegmentedControlItem value="REJECTED" label="반려" />
             </SegmentedControl>
+            </div>
 
             <StackItem size="fill" isScrollable>
               <ScrollableArea label="결재 목록" axis="block" height="100%">
@@ -159,6 +174,8 @@ export function ApprovalInboxTab({
                   <EmptyState
                     icon={<FileDiff size={22} />}
                     title="결재 없음"
+                    description="이 상태에 해당하는 결재 요청이 없습니다."
+                    isCompact
                   />
                 ) : (
                   <List density="balanced">
@@ -166,7 +183,7 @@ export function ApprovalInboxTab({
                       <ListItem
                         key={req.request_id}
                         label={req.title}
-                        description={`${req.requester} · ${req.current_step}/${req.total_steps}단`}
+                        description={`#${req.request_id} · ${req.requester} · ${shortDate(req.created_at)} · ${req.current_step}/${req.total_steps}단`}
                         endContent={
                           <Badge
                             variant={
@@ -202,20 +219,19 @@ export function ApprovalInboxTab({
               </ScrollableArea>
             </StackItem>
           </VStack>
-        </LayoutPanel>
-      }
-      content={
-        <LayoutContent padding={0}>
-          <VStack gap={3} padding={4} height="100%" minHeight={0} width="100%">
+        </div>
+        <div className="tp-approval-detail">
+          <div className="tp-approval-detail-inner">
             {!selectedReq ? (
               <EmptyState
                 icon={<FileDiff size={28} />}
                 title="결재 항목을 선택하세요"
+                description="왼쪽 목록에서 결재 요청을 고르면 변경 내역과 결재선이 여기에 표시됩니다."
               />
             ) : (
               <>
                 {/* 상단 요약 + N단 결재선 카드 */}
-                <Card variant="default" padding={4}>
+                <div className="tp-detail-card">
                   <VStack gap={3}>
                     {/* 제목 & 상태 & 보조 액션 */}
                     <HStack hAlign="between" vAlign="center" gap={2}>
@@ -342,23 +358,14 @@ export function ApprovalInboxTab({
                         <Divider />
                         <HStack gap={2} vAlign="center">
                           <StackItem size="fill">
-                            <TextInput
+                            <TextArea
                               label="의견"
                               isLabelHidden
-                              size="sm"
                               placeholder="의견 입력 (반려 시 필수)"
                               value={decisionComment}
                               onChange={setDecisionComment}
                             />
                           </StackItem>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            icon={<Check size={14} />}
-                            label={`${currentPendingStep.step_order}차 승인`}
-                            isDisabled={busy}
-                            onClick={() => void handleAction('APPROVED')}
-                          />
                           <Button
                             size="sm"
                             variant="destructive"
@@ -367,11 +374,19 @@ export function ApprovalInboxTab({
                             isDisabled={busy || !decisionComment.trim()}
                             onClick={() => void handleAction('REJECTED')}
                           />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<Check size={14} />}
+                            label={`${currentPendingStep.step_order}차 승인`}
+                            isDisabled={busy}
+                            onClick={() => void handleAction('APPROVED')}
+                          />
                         </HStack>
                       </>
                     )}
                   </VStack>
-                </Card>
+                </div>
 
                 {/* 변경 내역 헤더 + 필터 */}
                 <HStack hAlign="between" vAlign="center" gap={2}>
@@ -397,9 +412,9 @@ export function ApprovalInboxTab({
                 </StackItem>
               </>
             )}
-          </VStack>
-        </LayoutContent>
-      }
-    />
+          </div>
+        </div>
+    </div>
+    </div>
   );
 }

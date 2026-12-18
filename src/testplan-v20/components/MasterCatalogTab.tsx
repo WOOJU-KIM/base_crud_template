@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Card } from '@astryxdesign/core/Card';
-import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -25,23 +24,17 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import {
-  Table,
   pixel,
   proportional,
-  useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Plus,
   Copy,
   Trash2,
-  PanelLeftClose,
-  PanelLeftOpen,
   PanelRightOpen,
-  Layers,
-  Tag,
-  Cpu,
   RotateCcw,
   Upload,
   ClipboardPaste,
@@ -61,10 +54,12 @@ import {
 import { SmartImportDialog } from './SmartImportDialog';
 import type { ApprovalLock, TpAlg, TpItem, TpState, TpType } from '../types';
 
-type MasterSectionId = 'type' | 'category' | 'algorithm';
+export type MasterSectionId = 'type' | 'category' | 'algorithm';
 
 export interface MasterCatalogTabProps {
   state: TpState;
+  /** 종류 탭은 페이지 최상단에서 렌더링 — 상태는 페이지가 소유 */
+  activeSection: MasterSectionId;
   excelModeGlobal: boolean;
   locks?: ApprovalLock[];
   onOpenApprovalRequest?: (requestId: number) => void;
@@ -936,6 +931,7 @@ function CategoryOutputMapPopover({
  */
 export function MasterCatalogTab({
   state,
+  activeSection,
   excelModeGlobal,
   onUpdateTypes,
   onUpdateItems,
@@ -945,7 +941,6 @@ export function MasterCatalogTab({
 }: MasterCatalogTabProps) {
   const toast = useToast();
   const lockMap = useMemo(() => buildLockMap(locks ?? []), [locks]);
-  const [activeSection, setActiveSection] = useState<MasterSectionId>('type');
   const activeLockedKeys = useMemo(
     () =>
       new Set(
@@ -956,8 +951,7 @@ export function MasterCatalogTab({
       ),
     [activeSection, locks]
   );
-  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
-  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilterType, setCatFilterType] = useState('ALL');
   const [catFilterAlg, setCatFilterAlg] = useState('ALL');
@@ -1107,15 +1101,6 @@ export function MasterCatalogTab({
   const isExcelA = effectiveAlgMode === 'excel';
   const isClickEditA = effectiveAlgMode === 'click-edit';
 
-  const typeStickyPlugin = useTableStickyColumns<TypeRow>({
-    startKeys: ['rowNum', 'type'],
-  });
-  const itemStickyPlugin = useTableStickyColumns<ItemRow>({
-    startKeys: ['rowNum', 'item'],
-  });
-  const algStickyPlugin = useTableStickyColumns<AlgRow>({
-    startKeys: ['rowNum', 'algorithm'],
-  });
 
   const algOptions = useMemo(
     () => state.algs.map((a) => ({ value: a.algorithm, label: a.algorithm })),
@@ -2429,6 +2414,12 @@ export function MasterCatalogTab({
     setAlgUsedFilter('ALL');
   };
 
+  // 종류 탭 전환 시 검색·필터 초기화 (탭 UI는 페이지 최상단)
+  useEffect(() => {
+    clearFilters();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSection]);
+
   const activeTotalCount =
     activeSection === 'type'
       ? state.types.length
@@ -2486,6 +2477,9 @@ export function MasterCatalogTab({
     [algUsageMap, state.algs]
   );
 
+  const selTypeRow = state.types.find((t) => t.id === selTypeId) ?? state.types[0];
+  const selItemRow = state.items.find((i) => i.id === selItemId) ?? state.items[0];
+  const selAlgRow = state.algs.find((a) => a.id === selAlgId) ?? state.algs[0];
   const mainContent = (
     <VStack
       gap={2}
@@ -2494,23 +2488,59 @@ export function MasterCatalogTab({
       minHeight={0}
       width="100%"
     >
+      <div className="tp-section-head">
+        <div><div className="tp-section-title">Test 기준정보</div><div className="tp-section-desc">Type · Category · Algorithm 기준정보를 관리합니다</div></div>
+        <div className="tp-section-actions">
+          <Text type="supporting" color="secondary">
+            표시 {activeVisibleCount} / 전체 {activeTotalCount}건
+          </Text>
+        </div>
+      </div>
+      {/* 섹션별 연관 필터 칩 */}
+      {activeSection === 'category' && (
+        <>
+          <div className="tp-filter-row"><span className="tp-filter-label">Type</span><div className="tp-chip-row" aria-label="Type별 필터">
+            <button type="button" className={`tp-filter-chip${catFilterType === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterType('ALL')}>전체 Type</button>
+            {state.types.map((t) => {
+              const cnt = splitList(t.categories).length;
+              if (cnt === 0) return null;
+              return (
+                <button key={t.id} type="button" className={`tp-filter-chip${catFilterType === t.type ? ' is-selected' : ''}`} onClick={() => setCatFilterType((cur) => (cur === t.type ? 'ALL' : t.type))}>
+                  {t.type} <span className="tp-chip-count">{cnt}</span>
+                </button>
+              );
+            })}
+          </div></div>
+          <div className="tp-filter-row"><span className="tp-filter-label">Algorithm</span><div className="tp-chip-row" aria-label="Algorithm별 필터">
+            <button type="button" className={`tp-filter-chip${catFilterAlg === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg('ALL')}>전체 Algorithm</button>
+            {state.algs.map((a) => {
+              const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
+              if (cnt === 0) return null;
+              return (
+                <button key={a.id} type="button" className={`tp-filter-chip${catFilterAlg === a.algorithm ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg((cur) => (cur === a.algorithm ? 'ALL' : a.algorithm))}>
+                  {a.algorithm} <span className="tp-chip-count">{cnt}</span>
+                </button>
+              );
+            })}
+          </div></div>
+        </>
+      )}
+      {activeSection === 'algorithm' && (
+        <div className="tp-filter-row"><span className="tp-filter-label">사용</span><div className="tp-chip-row" aria-label="사용 상태 필터">
+          <button type="button" className={`tp-filter-chip${algUsedFilter === 'ALL' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('ALL')}>
+            전체 <span className="tp-chip-count">{state.algs.length}</span>
+          </button>
+          <button type="button" className={`tp-filter-chip${algUsedFilter === 'USED' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('USED')}>
+            사용 중 <span className="tp-chip-count">{algUsedCount}</span>
+          </button>
+          <button type="button" className={`tp-filter-chip${algUsedFilter === 'UNUSED' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('UNUSED')}>
+            미사용 <span className="tp-chip-count">{state.algs.length - algUsedCount}</span>
+          </button>
+        </div></div>
+      )}
       {/* 상단 1줄 툴바 */}
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <HStack gap={1.5} vAlign="center" wrap="wrap">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={
-              isLeftPanelOpen ? (
-                <PanelLeftClose size={14} />
-              ) : (
-                <PanelLeftOpen size={14} />
-              )
-            }
-            label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
-            isIconOnly
-            onClick={() => setIsLeftPanelOpen((v) => !v)}
-          />
 
           <TextInput
             label="Test 기준정보 검색"
@@ -2717,10 +2747,10 @@ export function MasterCatalogTab({
           </SegmentedControl>
           <Button
             size="sm"
-            variant={isInspectorOpen ? 'primary' : 'secondary'}
+            variant={isEditOpen ? 'primary' : 'secondary'}
             icon={<PanelRightOpen size={13} />}
-            label="상세 인스펙터"
-            onClick={() => setIsInspectorOpen((v) => !v)}
+            label="상세 편집"
+            onClick={() => setIsEditOpen((v) => !v)}
           />
         </HStack>
       </HStack>
@@ -2795,42 +2825,38 @@ export function MasterCatalogTab({
       <StackItem size="fill" isScrollable>
         <Card padding={0} variant="default" height="100%" width="100%">
           {activeSection === 'type' && (
-            <Table
+            <VirtualTable
               idKey="id"
               data={typeRows}
               columns={typeColumns}
               density={isExcelT || isClickEditT ? 'compact' : 'balanced'}
               dividers={isExcelT ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={
-                isClickEditT ? undefined : { stickyColumns: typeStickyPlugin }
-              }
+              stickyStartKeys={isClickEditT ? undefined : ['rowNum', 'type']}
+              ariaLabel="Type 기준정보 표"
             />
           )}
           {activeSection === 'category' && (
-            <Table
+            <VirtualTable
               idKey="id"
               data={itemRows}
               columns={itemColumns}
               density={isExcelI || isClickEditI ? 'compact' : 'balanced'}
               dividers={isExcelI ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={
-                isClickEditI ? undefined : { stickyColumns: itemStickyPlugin }
-              }
+              stickyStartKeys={isClickEditI ? undefined : ['rowNum', 'item']}
+              ariaLabel="Category 기준정보 표"
             />
           )}
           {activeSection === 'algorithm' && (
-            <Table
+            <VirtualTable
               idKey="id"
               data={algRows}
               columns={algColumns}
               density={isExcelA || isClickEditA ? 'compact' : 'balanced'}
               dividers={isExcelA ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={
-                isClickEditA ? undefined : { stickyColumns: algStickyPlugin }
+              stickyStartKeys={
+                isClickEditA ? undefined : ['rowNum', 'algorithm']
               }
+              ariaLabel="Algorithm 기준정보 표"
             />
           )}
         </Card>
@@ -2838,226 +2864,9 @@ export function MasterCatalogTab({
     </VStack>
   );
 
-  // 좌측 패널형 (A/B/C 전환 + 섹션별 연관 필터)
   return (
     <>
-    <Layout
-      defaultHasDividers
-      start={
-        isLeftPanelOpen ? (
-          <LayoutPanel width={224} padding={3}>
-            <ScrollableArea
-              label="Test 기준정보 섹션 및 연관 필터"
-              axis="block"
-              height="100%"
-            >
-              <VStack gap={3}>
-                {/* A / B / C 마스터 섹션 전환 */}
-                <VStack gap={1}>
-                  <Text type="supporting" weight="semibold" color="secondary">
-                    Test 기준정보 테이블
-                  </Text>
-                  <List density="compact">
-                    <ListItem
-                      label="Type"
-                      startContent={<Layers size={14} />}
-                      endContent={
-                        <Badge
-                          variant={activeSection === 'type' ? 'teal' : 'neutral'}
-                          label={`${state.types.length}`}
-                        />
-                      }
-                      isSelected={activeSection === 'type'}
-                      onClick={() => {
-                        setActiveSection('type');
-                        clearFilters();
-                      }}
-                    />
-                    <ListItem
-                      label="Category"
-                      startContent={<Tag size={14} />}
-                      endContent={
-                        <Badge
-                          variant={
-                            activeSection === 'category' ? 'blue' : 'neutral'
-                          }
-                          label={`${state.items.length}`}
-                        />
-                      }
-                      isSelected={activeSection === 'category'}
-                      onClick={() => {
-                        setActiveSection('category');
-                        clearFilters();
-                      }}
-                    />
-                    <ListItem
-                      label="Algorithm"
-                      startContent={<Cpu size={14} />}
-                      endContent={
-                        <Badge
-                          variant={
-                            activeSection === 'algorithm' ? 'blue' : 'neutral'
-                          }
-                          label={`${state.algs.length}`}
-                        />
-                      }
-                      isSelected={activeSection === 'algorithm'}
-                      onClick={() => {
-                        setActiveSection('algorithm');
-                        clearFilters();
-                      }}
-                    />
-                  </List>
-                </VStack>
-
-                {activeSection !== 'type' && <Divider />}
-
-                {/* 섹션별 연관 필터 */}
-                {activeSection === 'category' && (
-                  <>
-                    <VStack gap={1}>
-                      <HStack hAlign="between" vAlign="center">
-                        <Text
-                          type="supporting"
-                          weight="semibold"
-                          color="secondary"
-                        >
-                          Type별 필터
-                        </Text>
-                        {catFilterType !== 'ALL' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            label="전체"
-                            onClick={() => setCatFilterType('ALL')}
-                          />
-                        )}
-                      </HStack>
-                      <List density="compact">
-                        {state.types.map((t) => {
-                          const cnt = splitList(t.categories).length;
-                          if (cnt === 0) return null;
-                          return (
-                            <ListItem
-                              key={t.id}
-                              label={t.type}
-                              endContent={
-                                <Badge
-                                  variant={
-                                    catFilterType === t.type ? 'blue' : 'neutral'
-                                  }
-                                  label={`${cnt}`}
-                                />
-                              }
-                              isSelected={catFilterType === t.type}
-                              onClick={() =>
-                                setCatFilterType((cur) =>
-                                  cur === t.type ? 'ALL' : t.type
-                                )
-                              }
-                            />
-                          );
-                        })}
-                      </List>
-                    </VStack>
-
-                    <Divider />
-
-                    <VStack gap={1}>
-                      <HStack hAlign="between" vAlign="center">
-                        <Text
-                          type="supporting"
-                          weight="semibold"
-                          color="secondary"
-                        >
-                          Algorithm별 필터
-                        </Text>
-                        {catFilterAlg !== 'ALL' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            label="전체"
-                            onClick={() => setCatFilterAlg('ALL')}
-                          />
-                        )}
-                      </HStack>
-                      <List density="compact">
-                        {state.algs.map((a) => {
-                          const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
-                          if (cnt === 0) return null;
-                          return (
-                            <ListItem
-                              key={a.id}
-                              label={a.algorithm}
-                              endContent={
-                                <Badge
-                                  variant={
-                                    catFilterAlg === a.algorithm
-                                      ? 'blue'
-                                      : 'neutral'
-                                  }
-                                  label={`${cnt}`}
-                                />
-                              }
-                              isSelected={catFilterAlg === a.algorithm}
-                              onClick={() =>
-                                setCatFilterAlg((cur) =>
-                                  cur === a.algorithm ? 'ALL' : a.algorithm
-                                )
-                              }
-                            />
-                          );
-                        })}
-                      </List>
-                    </VStack>
-                  </>
-                )}
-
-                {activeSection === 'algorithm' && (
-                  <VStack gap={1}>
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      사용 상태
-                    </Text>
-                    <List density="compact">
-                      <ListItem
-                        label="전체 Algorithm"
-                        endContent={
-                          <Badge variant="neutral" label={`${state.algs.length}`} />
-                        }
-                        isSelected={algUsedFilter === 'ALL'}
-                        onClick={() => setAlgUsedFilter('ALL')}
-                      />
-                      <ListItem
-                        label="Category에서 사용 중"
-                        startContent={<StatusDot label="사용 중" variant="success" />}
-                        endContent={
-                          <Badge variant="blue" label={`${algUsedCount}`} />
-                        }
-                        isSelected={algUsedFilter === 'USED'}
-                        onClick={() => setAlgUsedFilter('USED')}
-                      />
-                      <ListItem
-                        label="미사용"
-                        startContent={<StatusDot label="미사용" variant="neutral" />}
-                        endContent={
-                          <Badge
-                            variant="neutral"
-                            label={`${state.algs.length - algUsedCount}`}
-                          />
-                        }
-                        isSelected={algUsedFilter === 'UNUSED'}
-                        onClick={() => setAlgUsedFilter('UNUSED')}
-                      />
-                    </List>
-                  </VStack>
-                )}
-              </VStack>
-            </ScrollableArea>
-          </LayoutPanel>
-        ) : undefined
-      }
-      content={<LayoutContent padding={0}>{mainContent}</LayoutContent>}
-    />
+    {mainContent}
     <SmartImportDialog
       isOpen={importOpen}
       onOpenChange={setImportOpen}
@@ -3068,7 +2877,7 @@ export function MasterCatalogTab({
       initialPasteText={importPasteText}
       onApplyMaster={handleApplyMasterImport}
     />
-    {/* 우측 기준정보 상세 인스펙터 Drawer (Type / Category / Algorithm) */}
+    {/* 우측 기준정보 상세 편집 Drawer (Type / Category / Algorithm) */}
     {(() => {
       const selT =
         state.types.find((t) => t.id === selTypeId) ?? state.types[0];
@@ -3086,7 +2895,7 @@ export function MasterCatalogTab({
           ? lockMap.get(lockMapKey('algorithm', selA.algorithm))
           : undefined;
 
-      const isLockedInspector = Boolean(activeLock);
+      const isLockedEdit = Boolean(activeLock);
 
       const safePatchType = (patch: Partial<TpType>) => {
         if (!selT) return;
@@ -3159,10 +2968,10 @@ export function MasterCatalogTab({
 
       const drawerTitle =
         activeSection === 'type'
-          ? `${selT?.type || '(새 Type)'} 상세 인스펙터`
+          ? `${selT?.type || '(새 Type)'} 상세 편집`
           : activeSection === 'category'
-          ? `${selI?.item || '(새 Category)'} 상세 인스펙터`
-          : `${selA?.algorithm || '(새 Algorithm)'} 상세 인스펙터`;
+          ? `${selI?.item || '(새 Category)'} 상세 편집`
+          : `${selA?.algorithm || '(새 Algorithm)'} 상세 편집`;
 
       const drawerSubtitle =
         activeSection === 'type'
@@ -3173,11 +2982,11 @@ export function MasterCatalogTab({
 
       return (
         <Drawer
-          isOpen={isInspectorOpen}
-          onOpenChange={setIsInspectorOpen}
+          isOpen={isEditOpen}
+          onOpenChange={setIsEditOpen}
           label={drawerTitle}
           side="end"
-          width={480}
+          width={460}
           hasScrim={false}
         >
           <Layout
@@ -3186,12 +2995,28 @@ export function MasterCatalogTab({
               <DrawerHeader
                 title={drawerTitle}
                 subtitle={drawerSubtitle}
-                onOpenChange={setIsInspectorOpen}
+                onOpenChange={setIsEditOpen}
               />
             }
             content={
               <LayoutContent>
+                <div className="tp-edit-panel">
                 <VStack gap={3}>
+                  {/* 선택 행 요약 (기존 인라인 인스펙터 정보 흡수) */}
+                  <div className="tp-edit-summary">
+                    {(activeSection === 'type' && selT
+                      ? [['subtypes', selT.subtypes || '-'], ['pin_order', selT.pin_order || '-'], ['optional_pins', selT.optional_pins || '-'], ['categories', selT.categories || '-'], ['polarity', selT.polarity || '-'], ['specs', selT.specs || '-'], ['버전', selT.rev_no === 0 ? '신규' : `v${selT.rev_no ?? 1}`]]
+                      : activeSection === 'category' && selI
+                      ? [['use_pins', selI.use_pins || '-'], ['required_specs', selI.required_specs || '-'], ['optional_specs', selI.optional_specs || '-'], ['algorithm', selI.algorithm || '-'], ['params', selI.params || '-'], ['버전', selI.rev_no === 0 ? '신규' : `v${selI.rev_no ?? 1}`]]
+                      : selA
+                      ? [['pins', selA.pins || '-'], ['params', selA.params || '-'], ['outputs', selA.outputs || '-'], ['사용 Category', `${algUsageMap.get(selA.algorithm.trim()) ?? 0}건`], ['버전', selA.rev_no === 0 ? '신규' : `v${selA.rev_no ?? 1}`]]
+                      : [] as Array<[string, string]>).map(([k, v]) => (
+                      <div className="tp-kv-row" key={k}>
+                        <span className="tp-kv-key">{k}</span>
+                        <span className="tp-kv-val">{v}</span>
+                      </div>
+                    ))}
+                  </div>
                   {activeLock && (
                     <Banner
                       status="warning"
@@ -3203,7 +3028,7 @@ export function MasterCatalogTab({
                           variant="secondary"
                           label="결재함 보기"
                           onClick={() => {
-                            setIsInspectorOpen(false);
+                            setIsEditOpen(false);
                             onOpenApprovalRequest?.(activeLock.request_id);
                           }}
                         />
@@ -3213,6 +3038,7 @@ export function MasterCatalogTab({
 
                   {activeSection === 'type' && selT && (
                     <VStack gap={2}>
+                      <div className="tp-edit-section-title">Type 편집</div>
                       <HStack gap={1.5} vAlign="center" wrap="wrap">
                         <Badge
                           variant="blue"
@@ -3230,7 +3056,7 @@ export function MasterCatalogTab({
                           <TextInput
                             label="Type 코드"
                             size="sm"
-                            isDisabled={isLockedInspector}
+                            isDisabled={isLockedEdit}
                             value={selT.type}
                             onChange={(v) => safePatchType({ type: v })}
                           />
@@ -3239,7 +3065,7 @@ export function MasterCatalogTab({
                           label="Subtype"
                           size="sm"
                           width={160}
-                          isDisabled={isLockedInspector}
+                          isDisabled={isLockedEdit}
                           value={selT.subtypes}
                           onChange={(v) => safePatchType({ subtypes: v })}
                         />
@@ -3247,42 +3073,42 @@ export function MasterCatalogTab({
                       <TextInput
                         label="Polarity 규칙"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selT.polarity}
                         onChange={(v) => safePatchType({ polarity: v })}
                       />
                       <TextInput
                         label="필수 핀 (pin_order)"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selT.pin_order}
                         onChange={(v) => safePatchType({ pin_order: v })}
                       />
                       <TextInput
                         label="옵션 핀 (optional_pins)"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selT.optional_pins}
                         onChange={(v) => safePatchType({ optional_pins: v })}
                       />
                       <TextArea
                         label="연결 Categories"
                         rows={3}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selT.categories}
                         onChange={(v) => safePatchType({ categories: v })}
                       />
                       <TextArea
                         label="스펙 목록 (specs)"
                         rows={3}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selT.specs}
                         onChange={(v) => safePatchType({ specs: v })}
                       />
                       <TextArea
                         label="메모"
                         rows={2}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selT.memo}
                         onChange={(v) => safePatchType({ memo: v })}
                       />
@@ -3291,6 +3117,7 @@ export function MasterCatalogTab({
 
                   {activeSection === 'category' && selI && (
                     <VStack gap={2}>
+                      <div className="tp-edit-section-title">Category 편집</div>
                       <HStack gap={1} vAlign="center" wrap="wrap">
                         {state.types
                           .filter((t) =>
@@ -3309,7 +3136,7 @@ export function MasterCatalogTab({
                           <TextInput
                             label="Category 코드"
                             size="sm"
-                            isDisabled={isLockedInspector}
+                            isDisabled={isLockedEdit}
                             value={selI.item}
                             onChange={(v) => safePatchItem({ item: v })}
                           />
@@ -3318,7 +3145,7 @@ export function MasterCatalogTab({
                           label="Algorithm"
                           size="sm"
                           width={240}
-                          isDisabled={isLockedInspector}
+                          isDisabled={isLockedEdit}
                           value={selI.algorithm}
                           options={algOptions}
                           onChange={(v) => safePatchItem({ algorithm: v })}
@@ -3327,49 +3154,49 @@ export function MasterCatalogTab({
                       <TextInput
                         label="사용 핀 (use_pins)"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.use_pins}
                         onChange={(v) => safePatchItem({ use_pins: v })}
                       />
                       <TextInput
                         label="필수 스펙 (required_specs)"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.required_specs}
                         onChange={(v) => safePatchItem({ required_specs: v })}
                       />
                       <TextInput
                         label="선택 스펙 (optional_specs)"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.optional_specs}
                         onChange={(v) => safePatchItem({ optional_specs: v })}
                       />
                       <TextArea
                         label="핀 맵핑 (pin_map)"
                         rows={3}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.pin_map}
                         onChange={(v) => safePatchItem({ pin_map: v })}
                       />
                       <TextArea
                         label="파라미터 수식 (params)"
                         rows={5}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.params}
                         onChange={(v) => safePatchItem({ params: v })}
                       />
                       <TextArea
                         label="출력 맵핑 (output_map)"
                         rows={3}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.output_map}
                         onChange={(v) => safePatchItem({ output_map: v })}
                       />
                       <TextArea
                         label="메모"
                         rows={2}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selI.memo}
                         onChange={(v) => safePatchItem({ memo: v })}
                       />
@@ -3378,6 +3205,7 @@ export function MasterCatalogTab({
 
                   {activeSection === 'algorithm' && selA && (
                     <VStack gap={2}>
+                      <div className="tp-edit-section-title">Algorithm 편집</div>
                       <HStack gap={1} vAlign="center" wrap="wrap">
                         {state.items
                           .filter((it) => it.algorithm === selA.algorithm)
@@ -3392,42 +3220,51 @@ export function MasterCatalogTab({
                       <TextInput
                         label="Algorithm ID"
                         size="sm"
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selA.algorithm}
                         onChange={(v) => safePatchAlg({ algorithm: v })}
                       />
                       <TextArea
                         label="지원 핀 (pins)"
                         rows={2}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selA.pins}
                         onChange={(v) => safePatchAlg({ pins: v })}
                       />
                       <TextArea
                         label="파라미터 정의 (params)"
                         rows={6}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selA.params}
                         onChange={(v) => safePatchAlg({ params: v })}
                       />
                       <TextArea
                         label="출력 키 (outputs)"
                         rows={3}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selA.outputs}
                         onChange={(v) => safePatchAlg({ outputs: v })}
                       />
                       <TextArea
                         label="메모"
                         rows={2}
-                        isDisabled={isLockedInspector}
+                        isDisabled={isLockedEdit}
                         value={selA.memo}
                         onChange={(v) => safePatchAlg({ memo: v })}
                       />
                     </VStack>
                   )}
                 </VStack>
+                </div>
               </LayoutContent>
+            }
+            footer={
+              <LayoutFooter>
+                <HStack hAlign="between" vAlign="center" gap={2}>
+                  <Text type="supporting" color="secondary">변경은 즉시 반영됩니다</Text>
+                  <Button size="sm" variant="primary" label="닫기" onClick={() => setIsEditOpen(false)} />
+                </HStack>
+              </LayoutFooter>
             }
           />
         </Drawer>

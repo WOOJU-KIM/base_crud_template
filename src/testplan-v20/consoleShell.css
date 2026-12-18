@@ -1,0 +1,536 @@
+/*
+ * Testplan v20 — 기준정보 콘솔 재설계
+ * 원칙: 카드/장식이 아니라 표·텍스트·상태가 주인공.
+ * sidebar는 App 전역 셸(FloatingNavMenu)에 있고 페이지는 본문만 전체 폭으로 쓴다.
+ * 1px 경계선으로만 구획, 숫자는 tabular, 식별자는 mono.
+ * 색은 Astryx 토큰만 사용 (라이트/다크 자동 대응).
+ */
+
+.tp-shell {
+  --tp-page-pad: 16px;
+  --tp-layer-gap: 12px;
+  --tp-edit-w: 460px;
+  --tp-list-w: 360px;
+  --tp-h1: 16px;
+  --tp-h2: 13px;
+  --tp-label: 10.5px;
+  --tp-radius: 6px;
+  --tp-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background-surface, #fff);
+  color: var(--color-text-primary, #171717);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 본문 작업면 (sidebar는 전역 셸) ---------- */
+.tp-work {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 결재 대기 알림 스트립 */
+.tp-alert-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--color-border-info, #bfdbfe);
+  background: var(--color-background-blue, #eff6ff);
+  font-size: 12.5px;
+}
+.tp-alert-strip-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.tp-content > * { flex: 1; min-height: 0; min-width: 0; }
+
+/* ---------- 공통 패턴: 요약 스트립 / 필터 행 / 칩 ---------- */
+.tp-summary-strip {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-background-surface, #fff);
+}
+.tp-summary-cell {
+  padding: 12px 16px;
+  min-width: 0;
+  border-right: 1px solid var(--color-border, #e5e5e5);
+}
+.tp-summary-cell:last-child { border-right: 0; }
+.tp-summary-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #737373);
+  margin-bottom: 4px;
+}
+.tp-summary-value {
+  font-family: var(--tp-mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.tp-summary-value.is-bad { color: var(--color-error, #dc2626); }
+.tp-summary-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #737373);
+}
+
+.tp-filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.tp-filter-label {
+  flex: 0 0 58px;
+  padding-top: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #737373);
+}
+.tp-chip-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.tp-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+  border: 1px solid var(--color-border, #e5e5e5);
+  background: var(--color-background-surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-family: var(--tp-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.tp-filter-chip:hover { background: var(--color-background-muted, #f5f5f5); }
+.tp-filter-chip:focus-visible {
+  outline: 2px solid var(--color-accent, #2563eb);
+  outline-offset: 1px;
+}
+.tp-filter-chip.is-selected {
+  background: var(--color-accent-muted, #dbeafe);
+  border-color: var(--color-accent, #2563eb);
+  color: var(--color-text-primary, #171717);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-accent, #2563eb);
+}
+.tp-chip-count { opacity: 0.65; font-size: 10.5px; }
+
+/* ---------- 상세 편집 Drawer (세 화면 공통 패턴, 폭 460px) ---------- */
+/* Drawer는 포털로 렌더링될 수 있어 .tp-shell 스코프를 쓰지 않는다 */
+.tp-edit-panel { font-variant-numeric: tabular-nums; }
+.tp-edit-summary {
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 6px;
+  background: var(--color-background-body, #fafafa);
+  padding: 6px 14px;
+}
+.tp-edit-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding-top: 2px;
+}
+.tp-kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--color-border, #f0f0f0);
+  font-size: 12px;
+}
+.tp-kv-row:last-child { border-bottom: 0; }
+.tp-kv-key {
+  flex: 0 0 auto;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #737373);
+}
+.tp-kv-val {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-all;
+}
+/* 표(스프레드시트) 영역만 내부 스크롤: 페이지 높이는 고정하고 표가 남은 높이를 채운다 */
+.tp-table-scroll { height: 100%; min-height: 120px; overflow: auto; }
+
+/* ---------- 가상 스크롤 표 (VirtualTable) ----------
+ * 보이는 행만 마운트하고 위/아래 스페이서로 전체 높이를 만든다.
+ * 컨테이너 안에서만 세로/가로 스크롤, 헤더 sticky, 왼쪽 고정 열 지원. */
+.tp-vtable-scroll {
+  height: 100%;
+  min-height: 120px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tp-vtable {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.tp-vtable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--color-background-body, #fafafa);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #737373);
+  border-bottom: 1px solid var(--color-border-emphasized, #d4d4d4);
+  padding: 9px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+.tp-vtable tbody td {
+  font-size: 12.5px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  vertical-align: middle;
+  box-sizing: border-box;
+  background: var(--color-background-surface, #fff);
+}
+.tp-vtable.is-grid tbody td {
+  border-right: 1px solid var(--color-border, #e5e5e5);
+}
+.tp-vtable.is-grid thead th {
+  border-right: 1px solid var(--color-border, #e5e5e5);
+}
+.tp-vtable tbody tr[data-vrow]:hover td {
+  background: var(--color-background-muted, #f7f7f7);
+}
+.tp-vtable-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tp-vtable-cell > * { min-width: 0; }
+.tp-vtable th.is-sticky-col,
+.tp-vtable td.is-sticky-col {
+  position: sticky;
+  z-index: 2;
+  background: var(--color-background-surface, #fff);
+  box-shadow: 1px 0 0 var(--color-border, #e5e5e5);
+}
+.tp-vtable thead th.is-sticky-col {
+  background: var(--color-background-body, #fafafa);
+}
+.tp-vtable tbody tr[data-vrow]:hover td.is-sticky-col {
+  background: var(--color-background-muted, #f7f7f7);
+}
+.tp-vtable-spacer td {
+  padding: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+}
+/* 하단 접이식(스펙 단위·기본값): 펼치면 표 높이를 밀어내지 않고 자체 내부 스크롤 */
+.tp-spec-defaults { flex: 0 0 auto; }
+.tp-spec-defaults .tp-table-scroll { height: auto; min-height: 0; max-height: 140px; overflow: auto; }
+
+/* ---------- 결재함 ---------- */
+.tp-approval-split {
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: var(--tp-radius);
+  overflow: hidden;
+  background: var(--color-background-surface, #fff);
+  display: grid;
+  grid-template-columns: var(--tp-list-w) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.tp-approval-list {
+  border-right: 1px solid var(--color-border, #e5e5e5);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tp-approval-list-head {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-approval-detail {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 24px;
+}
+
+/* ---------- Astryx 표/카드 밀도 정규화 (셸 내부 한정) ---------- */
+.tp-shell table { font-variant-numeric: tabular-nums; }
+.tp-shell thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-background-body, #fafafa) !important;
+  font-size: 11px !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #737373);
+  border-bottom: 1px solid var(--color-border-emphasized, #d4d4d4) !important;
+}
+.tp-shell thead th { padding-top: 9px !important; padding-bottom: 9px !important; }
+.tp-shell tbody td { font-size: 12.5px; padding-top: 7px; padding-bottom: 7px; }
+.tp-shell tbody tr { transition: background-color 100ms ease; }
+.tp-shell tbody tr:hover td { background: var(--color-background-muted, #f7f7f7); }
+.tp-shell [class*="Card"], .tp-shell [class*="card"] { box-shadow: none !important; }
+
+/* 좁은 화면: 레일을 아이콘 폭으로 */
+@media (max-width: 1100px) {
+  .tp-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tp-summary-cell:nth-child(2) { border-right: 0; }
+  .tp-summary-cell:nth-child(-n + 2) { border-bottom: 1px solid var(--color-border, #e5e5e5); }
+  .tp-approval-split { grid-template-columns: 300px minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .tp-approval-split { grid-template-columns: minmax(0, 1fr); }
+  .tp-approval-list { border-right: 0; border-bottom: 1px solid var(--color-border, #e5e5e5); max-height: 40vh; }
+}
+
+/* ---------- 통일 층 구조: 헤더 → 요약 → 툴바 → 필터 → 본문 → 하단 ---------- */
+.tp-page { padding: var(--tp-page-pad); display: flex; flex-direction: column; gap: var(--tp-layer-gap); height: 100%; min-height: 0; overflow: hidden; box-sizing: border-box; }
+.tp-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; flex: 0 0 auto; }
+.tp-section-title { font-size: var(--tp-h1); font-weight: 700; line-height: 1.3; }
+.tp-section-desc { margin-top: 2px; font-size: 12px; color: var(--color-text-secondary, #737373); }
+.tp-section-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; flex: 0 0 auto; }
+.tp-toolbar-left, .tp-toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tp-body { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.tp-approval-detail { padding: 0; }
+.tp-approval-detail-inner { padding: var(--tp-page-pad); display: flex; flex-direction: column; gap: var(--tp-layer-gap); min-height: 100%; box-sizing: border-box; }
+.tp-detail-card { border: 1px solid var(--color-border, #e5e5e5); border-radius: var(--tp-radius); padding: 14px; background: var(--color-background-surface, #fff); }
+.tp-subhead { font-size: var(--tp-h2); font-weight: 700; }
+
+/* ---------- 기준정보 종류 탭 (Type/Category/Algorithm 최상단 구분) ----------
+ * 가장 상위 구분이므로 페이지 최상단에 두되, 검정 블록으로 압도하지 않는다.
+ * 페이지 여백 안에 카드 3개로 앉히고 선택은 틴트+인디케이터로 절제해 표시. */
+.tp-master-tabs {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px var(--tp-page-pad) 0;
+  background: transparent;
+}
+.tp-master-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--color-background-surface, #fff);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.tp-master-tab:hover {
+  background: var(--color-background-muted, #f7f7f7);
+  border-color: var(--color-border-emphasized, #d4d4d4);
+}
+.tp-master-tab:focus-visible {
+  outline: 2px solid var(--color-accent, #2563eb);
+  outline-offset: 2px;
+}
+.tp-master-tab.is-selected {
+  background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 32%, var(--color-background-surface, #fff));
+  border-color: color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+}
+.tp-master-tab.is-selected::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--color-accent, #2563eb);
+}
+.tp-master-tab-main { display: inline-flex; align-items: baseline; gap: 8px; }
+.tp-master-tab-label { font-size: 16px; font-weight: 750; line-height: 1.25; letter-spacing: -0.01em; }
+.tp-master-tab.is-selected .tp-master-tab-label { color: var(--color-accent, #1d4ed8); }
+.tp-master-tab-count {
+  font-family: var(--tp-mono);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-background-muted, #f0f0f0);
+  color: var(--color-text-secondary, #737373);
+}
+.tp-master-tab.is-selected .tp-master-tab-count {
+  background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 55%, var(--color-background-surface, #fff));
+  color: var(--color-text-primary, #171717);
+}
+.tp-master-tab-desc { font-size: 11.5px; color: var(--color-text-secondary, #737373); }
+@media (max-width: 860px) {
+  .tp-master-tabs { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- 공법 · 대상 조회 조건 (Test Plan 최상위) ----------
+ * 기준정보 최상단 카드 탭과 같은 패턴: 여백 안 카드, 옅은 틴트, 검정 반전 금지.
+ * 공법 → 대상 순서로 조회한 결과가 아래 테이블이라는 흐름을 화살표로 표시. */
+.tp-scope-query {
+  flex: 0 0 auto;
+  display: grid;
+  /* 한 줄 전체 폭이 아니라 내용 폭 카드 2개 + 조회 버튼, 좌측 정렬 */
+  grid-template-columns: 360px 20px 360px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  justify-content: start;
+}
+.tp-scope-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 4px;
+}
+.tp-scope-state {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--color-text-secondary, #737373);
+}
+.tp-scope-state.is-dirty {
+  color: var(--color-accent, #1d4ed8);
+  font-weight: 650;
+}
+.tp-scope-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 18%, var(--color-background-surface, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+  min-width: 0;
+}
+.tp-scope-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0 0 10px 10px;
+  background: var(--color-accent, #2563eb);
+}
+.tp-scope-card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tp-scope-step {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-accent, #2563eb);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+.tp-scope-label { font-size: 16px; font-weight: 750; line-height: 1.25; letter-spacing: -0.01em; color: var(--color-accent, #1d4ed8); }
+.tp-scope-desc { font-size: 11.5px; color: var(--color-text-secondary, #737373); }
+.tp-scope-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.tp-scope-sub {
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #737373);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-scope-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-secondary, #737373);
+}
+@media (max-width: 1100px) {
+  .tp-scope-query { grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); }
+  .tp-scope-action { grid-column: 1 / -1; flex-direction: row; align-items: center; padding-left: 0; }
+}
+@media (max-width: 860px) {
+  .tp-scope-query { grid-template-columns: minmax(0, 1fr); }
+  .tp-scope-arrow { transform: rotate(90deg); }
+}
+
+/* 조회 결과 지표 (섹션 헤더 우측 작은 지표) */
+.tp-result-metrics {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--color-text-secondary, #737373);
+  font-variant-numeric: tabular-nums;
+}
+.tp-result-metrics strong {
+  font-family: var(--tp-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text-primary, #171717);
+  margin-left: 4px;
+}
+.tp-result-metrics strong.is-bad { color: var(--color-error, #dc2626); }
+.tp-vtable-cell button { padding-left: 6px; padding-right: 6px; }

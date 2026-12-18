@@ -178,6 +178,10 @@ export const NAV_MENU_ITEMS: NavMenuItem[] = RAW_NAV_MENU_ITEMS.map(
 );
 
 export interface FloatingNavMenuProps {
+  /** 메뉴 항목 우측 건수 배지 (예: Testplan DUT/기준정보/결재 대기 수) */
+  itemBadges?: Partial<Record<ActivePageTab, number>>;
+  /** 하단 상태 표시 (예: Testplan DB 연결 상태) */
+  footerStatus?: { label: string; tone: 'ok' | 'bad' | 'idle' } | null;
   activeTab: ActivePageTab;
   onSelectTab: (tab: ActivePageTab) => void;
   isExpanded: boolean;
@@ -189,6 +193,8 @@ export interface FloatingNavMenuProps {
 }
 
 export function FloatingNavMenu({
+  itemBadges,
+  footerStatus,
   activeTab,
   onSelectTab,
   isExpanded,
@@ -347,6 +353,11 @@ export function FloatingNavMenu({
                             <span className="float-nav-item-title">
                               {item.label}
                             </span>
+                            {itemBadges?.[item.id] !== undefined && (
+                              <span className="float-nav-item-badge">
+                                {itemBadges[item.id]}
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <span className="float-nav-rail-tooltip" role="tooltip">
@@ -394,6 +405,12 @@ export function FloatingNavMenu({
 
       {/* 하단 유틸리티 영역 */}
       <div className="float-nav-footer">
+        {footerStatus && (
+          <div className="float-nav-status" title={footerStatus.label}>
+            <span className={`float-nav-status-dot is-${footerStatus.tone}`} />
+            {isExpanded && <span>{footerStatus.label}</span>}
+          </div>
+        )}
         <button
           type="button"
           className="float-nav-guide-btn"

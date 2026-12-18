@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Layout, LayoutContent, LayoutFooter, LayoutHeader, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Grid } from '@astryxdesign/core/Grid';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Card } from '@astryxdesign/core/Card';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Token } from '@astryxdesign/core/Token';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -31,11 +29,9 @@ import {
   Table,
   pixel,
   proportional,
-  paginateData,
-  useTablePagination,
-  useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Plus,
@@ -43,21 +39,12 @@ import {
   Trash2,
   Sparkles,
   PanelRightOpen,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Layers,
-  AlertCircle,
-  Folder,
   RotateCcw,
   Upload,
   ClipboardPaste,
   FileSpreadsheet,
   Undo2,
   Lock,
-  Workflow,
-  Package,
-  GitBranch,
-  GitCompare,
 } from 'lucide-react';
 import { buildLockMap, lockMapKey } from '../changeSetEngine';
 import { computeMultiRowSelection } from '../rowSelection';
@@ -68,6 +55,7 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
+import { ScopeQueryBar } from './ScopeQueryBar';
 import {
   fillMissingSpecDefaults,
   getItemsOfType,
@@ -96,8 +84,12 @@ export interface DutSpecTabProps {
   locks?: ApprovalLock[];
   processes?: ProcessRecord[];
   parts?: PartMasterRecord[];
+  /** 아래 테이블에 조회돼 있는 대상(applied) */
   selectedPartId?: string;
-  onSelectPartId?: (partId: string) => void | Promise<void>;
+  /** 셀렉터의 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
+  pendingPartId?: string;
+  onPendingPartChange?: (partId: string) => void;
+  onQueryScope?: () => void | Promise<void>;
   onCreatePartMaster?: (payload: {
     process_id: string;
     part_code: string;
@@ -131,7 +123,9 @@ export function DutSpecTab({
   processes = [],
   parts = [],
   selectedPartId = 'N2_LOGIC::__BASE__',
-  onSelectPartId,
+  pendingPartId,
+  onPendingPartChange,
+  onQueryScope,
   onCreatePartMaster,
   onCreateProcess,
   onOpenApprovalRequest,
@@ -176,8 +170,7 @@ export function DutSpecTab({
   const [filterType, setFilterType] = useState('ALL');
   const [filterModule, setFilterModule] = useState('ALL');
   const [onlyErrors, setOnlyErrors] = useState(false);
-  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
-  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
   const [importPasteText, setImportPasteText] = useState('');
@@ -313,23 +306,6 @@ export function DutSpecTab({
     return list;
   }, [parts]);
 
-  const handleSelectProcess = (procId: string) => {
-    const basePart =
-      parts.find((p) => p.process_id === procId && p.is_base) ??
-      parts.find((p) => p.process_id === procId);
-    if (basePart) {
-      setFilterModule('ALL');
-      setFilterType('ALL');
-      void onSelectPartId?.(basePart.part_id);
-    }
-  };
-
-  const handleSelectPart = (partId: string) => {
-    setFilterModule('ALL');
-    setFilterType('ALL');
-    void onSelectPartId?.(partId);
-  };
-
   const handleOpenAddMaster = () => {
     setExtSearch('');
     setExtProcFilter('ALL');
@@ -450,9 +426,6 @@ export function DutSpecTab({
   const isClickEdit = effectiveMode === 'click-edit';
   const isExcelS = excelModeGlobal || excelLocalS;
 
-  const dutStickyPlugin = useTableStickyColumns<DutRow>({
-    startKeys: ['rowNum', 'module', 'dut', 'group', 'type', 'subtype'],
-  });
 
   // Dynamic column widths & uniform label-safe input widths for inline-form mode
   const { pinsColWidth, specsColWidth, catsColWidth, maxPinCount, inlinePinW, inlineSpecW } = useMemo(() => {
@@ -791,39 +764,7 @@ export function DutSpecTab({
     setFilterType('ALL');
     setOnlyErrors(false);
     setSearchQuery('');
-    setDutPage(1);
   };
-
-  // 대용량(2,000+행) 렌더링 프리즈 방지: 클라이언트 페이지네이션
-  const [dutPage, setDutPage] = useState(1);
-  const [dutPageSize, setDutPageSize] = useState(50);
-
-  useEffect(() => {
-    setDutPage(1);
-  }, [filterModule, filterType, onlyErrors, searchQuery, selectedPartId]);
-
-  const dutTotalPages = Math.max(1, Math.ceil(dutRows.length / dutPageSize));
-  const safeDutPage = Math.min(dutPage, dutTotalPages);
-  const pagedDutRows = useMemo(
-    () => paginateData(dutRows, safeDutPage, dutPageSize),
-    [dutRows, safeDutPage, dutPageSize]
-  );
-
-  const dutPaginationPlugin = useTablePagination<DutRow>({
-    page: safeDutPage,
-    onPageChange: setDutPage,
-    totalItems: dutRows.length,
-    pageSize: dutPageSize,
-    onPageSizeChange: (nextSize) => {
-      setDutPageSize(nextSize);
-      setDutPage(1);
-    },
-    pageSizeOptions: [50, 100, 200],
-    size: 'sm',
-    position: 'below',
-    align: 'center',
-    label: 'Test Plan 페이지 이동',
-  });
 
   const specRows: SpecRow[] = useMemo(
     () => state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 })),
@@ -957,7 +898,7 @@ export function DutSpecTab({
       {
         key: 'module',
         header: 'module',
-        width: isClickEdit ? proportional(1, { minWidth: 84 }) : pixel(124),
+        width: isClickEdit ? proportional(1, { minWidth: 100 }) : pixel(124),
         renderCell: (item) => {
           if (isExcelD) return <Text type="code">{item.module}</Text>;
           if (isClickEdit) {
@@ -1006,19 +947,19 @@ export function DutSpecTab({
       {
         key: 'dut',
         header: 'DUT 이름',
-        width: isClickEdit ? proportional(1.2, { minWidth: 88 }) : pixel(136),
+        width: isClickEdit ? proportional(1.2, { minWidth: 116 }) : pixel(136),
         renderCell: (item) => renderTextField(item, 'dut'),
       },
       {
         key: 'group',
         header: 'group',
-        width: isClickEdit ? proportional(0.9, { minWidth: 68 }) : pixel(108),
+        width: isClickEdit ? proportional(0.9, { minWidth: 80 }) : pixel(108),
         renderCell: (item) => renderTextField(item, 'group'),
       },
       {
         key: 'type',
         header: 'type',
-        width: isClickEdit ? proportional(1.1, { minWidth: 86 }) : pixel(148),
+        width: isClickEdit ? proportional(1.1, { minWidth: 108 }) : pixel(148),
         renderCell: (item) => {
           if (isExcelD) return <Text type="code">{item.type}</Text>;
           if (isClickEdit) {
@@ -1080,7 +1021,7 @@ export function DutSpecTab({
       {
         key: 'subtype',
         header: 'subtype',
-        width: isClickEdit ? proportional(1, { minWidth: 78 }) : pixel(136),
+        width: isClickEdit ? proportional(1, { minWidth: 100 }) : pixel(136),
         renderCell: (item) => {
           const subs = getSubtypeOptions(state, item.type);
           if (isExcelD) return <Text type="code">{item.subtype || 'DEFAULT'}</Text>;
@@ -1134,7 +1075,7 @@ export function DutSpecTab({
           ? '핀 번호'
           : `핀 번호 배정 (최대 ${maxPinCount})`,
         width: isClickEdit
-          ? proportional(1.5, { minWidth: 96 })
+          ? proportional(1.5, { minWidth: 160 })
           : pixel(pinsColWidth),
         renderCell: (item) => {
           const { slots, requiredCount } = getPinSlots(state, item.type);
@@ -1397,9 +1338,7 @@ export function DutSpecTab({
       {
         key: 'items',
         header: 'category',
-        width: isClickEdit
-          ? proportional(1.6, { minWidth: 108 })
-          : pixel(catsColWidth),
+        width: pixel(isClickEdit ? 180 : catsColWidth),
         renderCell: (item) => {
           const typeItems = getItemsOfType(state, item.type);
           const activeSet = new Set(splitList(item.items));
@@ -1645,20 +1584,6 @@ export function DutSpecTab({
   const toolbarBlock = (
     <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
       <HStack gap={1.5} vAlign="center" wrap="wrap">
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={
-            isLeftPanelOpen ? (
-              <PanelLeftClose size={14} />
-            ) : (
-              <PanelLeftOpen size={14} />
-            )
-          }
-          label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
-          isIconOnly
-          onClick={() => setIsLeftPanelOpen((v) => !v)}
-        />
         <TextInput
           label="DUT 검색"
           isLabelHidden
@@ -1744,21 +1669,9 @@ export function DutSpecTab({
             />
           );
         })()}
-        {(() => {
-          if (selectedDutIds.size > 1) {
-            return (
-              <Badge variant="blue" label={`${selectedDutIds.size}행 선택됨`} />
-            );
-          }
-          const selIdx = state.duts.findIndex((d) =>
-            selectedDutIds.size === 1
-              ? selectedDutIds.has(d.id)
-              : d.id === selectedDutId
-          );
-          return selIdx >= 0 ? (
-            <Badge variant="blue" label={`#${selIdx + 1} 선택됨`} />
-          ) : null;
-        })()}
+        {selectedDutIds.size > 1 ? (
+          <Badge variant="blue" label={`${selectedDutIds.size}행 선택됨`} />
+        ) : null}
         <DropdownMenu
           button={{
             size: 'sm',
@@ -1824,14 +1737,7 @@ export function DutSpecTab({
         )}
       </HStack>
 
-      <HStack gap={1.5} vAlign="center" wrap="wrap">
-        <Button
-          size="sm"
-          variant={isInspectorOpen ? 'primary' : 'secondary'}
-          icon={<PanelRightOpen size={13} />}
-          label="상세 인스펙터"
-          onClick={() => setIsInspectorOpen((v) => !v)}
-        />
+      <HStack gap={1.5} vAlign="center">
         <SegmentedControl
           label="DUT 테이블 편집 모드"
           size="sm"
@@ -1845,6 +1751,13 @@ export function DutSpecTab({
           <SegmentedControlItem value="inline-form" label="전체 폼" />
           <SegmentedControlItem value="excel" label="엑셀 보기" />
         </SegmentedControl>
+        <Button
+          size="sm"
+          variant={isEditOpen ? 'primary' : 'secondary'}
+          icon={<PanelRightOpen size={13} />}
+          label="상세 편집"
+          onClick={() => setIsEditOpen((v) => !v)}
+        />
       </HStack>
     </HStack>
   );
@@ -1902,371 +1815,206 @@ export function DutSpecTab({
     </HStack>
   ) : null;
 
-  const processOptions = useMemo(
-    () =>
-      processes.map((p) => ({
-        value: p.process_id,
-        label: p.process_desc ? `${p.process_id} · ${p.process_desc}` : p.process_id,
-      })),
-    [processes]
-  );
-
-  const partOptions = useMemo(
-    () =>
-      partsOfSelectedProcess.map((p) => ({
-        value: p.part_id,
-        label: p.is_base
-          ? `${p.part_label} (${p.dut_count} DUT)`
-          : `${p.part_label} (${p.dut_count} DUT)`,
-      })),
-    [partsOfSelectedProcess]
-  );
-
   return (
     <>
-      <Layout
-        defaultHasDividers
-        header={
-          <LayoutHeader padding={2}>
-            {/* Process ID > 기본 / Part Master 상단 컨텍스트 바 */}
-            <HStack hAlign="start" vAlign="center" gap={1.5} wrap="wrap">
-              <Workflow size={14} />
-              <Text type="supporting" weight="semibold" color="secondary">
-                공정
+      <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
+        {/* 최상위 조회 조건: 공법 → 대상. 아래 테이블은 이 조회 결과 */}
+        <ScopeQueryBar
+          processes={processes}
+          parts={parts}
+          pendingPartId={pendingPartId ?? selectedPartId}
+          appliedPartId={selectedPartId}
+          onPendingPartChange={onPendingPartChange}
+          onQuery={() => {
+            // 필터 초기화는 셀렉터 변경이 아니라 조회 시점에 한다
+            setFilterModule('ALL');
+            setFilterType('ALL');
+            setSearchQuery('');
+            setOnlyErrors(false);
+            return onQueryScope?.();
+          }}
+          onOpenAddMaster={handleOpenAddMaster}
+          onOpenCompareWithBase={() => void handleOpenCompareWithBase()}
+        />
+
+        <div className="tp-section-head">
+          <div>
+            <div className="tp-section-title">DUT 스펙</div>
+            <div className="tp-section-desc">위 공법 · 대상 조회 결과입니다. Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다</div>
+          </div>
+          <div className="tp-result-metrics" aria-label="조회 결과 요약">
+            <span>전체 DUT<strong>{state.duts.length}</strong></span>
+            <span>표시<strong>{dutRows.length}</strong></span>
+            <span>오류<strong className={errorDutCount > 0 ? 'is-bad' : undefined}>{errorDutCount}</strong></span>
+            <span>검증 통과율<strong className={plan.errCount > 0 ? 'is-bad' : undefined}>{passPct}%</strong></span>
+          </div>
+        </div>
+
+        {toolbarBlock}
+
+        {/* type / module 필터 칩 */}
+        <div className="tp-filter-row">
+          <span className="tp-filter-label">Type</span>
+          <div className="tp-chip-row" aria-label="Type 필터">
+          <button
+            type="button"
+            className={`tp-filter-chip${filterType === 'ALL' ? ' is-selected' : ''}`}
+            onClick={() => setFilterType('ALL')}
+          >
+            전체 type
+          </button>
+          {typeCounts.map(([tp, cnt]) => (
+            <button
+              key={tp}
+              type="button"
+              className={`tp-filter-chip${filterType === tp ? ' is-selected' : ''}`}
+              onClick={() => setFilterType((cur) => (cur === tp ? 'ALL' : tp))}
+            >
+              {tp} <span className="tp-chip-count">{cnt}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`tp-filter-chip${onlyErrors ? ' is-selected' : ''}`}
+            onClick={() => setOnlyErrors((v) => !v)}
+          >
+            오류 DUT만 <span className="tp-chip-count">{errorDutCount}</span>
+          </button>
+          </div>
+        </div>
+        <div className="tp-filter-row">
+          <span className="tp-filter-label">Module</span>
+          <div className="tp-chip-row" aria-label="Module 필터">
+          <button
+            type="button"
+            className={`tp-filter-chip${filterModule === 'ALL' ? ' is-selected' : ''}`}
+            onClick={() => setFilterModule('ALL')}
+          >
+            전체 module
+          </button>
+          {moduleCounts.map(([mod, cnt]) => (
+            <button
+              key={mod}
+              type="button"
+              className={`tp-filter-chip${filterModule === mod ? ' is-selected' : ''}`}
+              onClick={() => setFilterModule((cur) => (cur === mod ? 'ALL' : mod))}
+            >
+              {mod}
+              {lockMap.has(lockMapKey('module', mod)) && (
+                <Badge variant="orange" label="결재중" />
+              )}
+              <span className="tp-chip-count">{cnt}</span>
+            </button>
+          ))}
+          </div>
+        </div>
+
+        {activeFilterStrip}
+
+        {/* DUT 테이블 (전체 폭) */}
+        <StackItem size="fill" isScrollable>
+          <Card padding={0} variant="default" height="100%" width="100%">
+            <VirtualTable
+              idKey="id"
+              data={dutRows}
+              columns={dutColumns}
+              density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
+              dividers={isExcelD ? 'grid' : 'rows'}
+              stickyStartKeys={
+                isClickEdit
+                  ? undefined
+                  : ['rowNum', 'module', 'dut', 'group', 'type', 'subtype']
+              }
+              ariaLabel="DUT 스펙 표"
+            />
+          </Card>
+        </StackItem>
+
+        {/* 하단 스펙 기본값 카드 */}
+        <Card padding={3} variant="default" className="tp-spec-defaults">
+          <Collapsible
+            defaultIsOpen={false}
+            trigger={
+              <Text type="supporting" weight="semibold">
+                스펙 단위·기본값 ({state.specs.length})
               </Text>
-              <Selector
-                label="공정 (Process ID)"
-                isLabelHidden
-                size="sm"
-                width={230}
-                hasSearch
-                value={selectedProcessId}
-                options={processOptions}
-                onChange={handleSelectProcess}
-              />
-              <Text type="supporting" color="secondary">
-                /
-              </Text>
-              {selectedPart?.is_base ? <Package size={14} /> : <GitBranch size={14} />}
-              <Text type="supporting" weight="semibold" color="secondary">
-                대상
-              </Text>
-              <Selector
-                label="대상 (기본 / Part Master)"
-                isLabelHidden
-                size="sm"
-                width={240}
-                hasSearch
-                value={selectedPart?.part_id ?? ''}
-                options={partOptions}
-                onChange={handleSelectPart}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Plus size={13} />}
-                label="공법+대상 추가"
-                onClick={handleOpenAddMaster}
-              />
-              {selectedPart && !selectedPart.is_base && (
+            }
+          >
+            <VStack gap={2} padding={2}>
+              <HStack hAlign="between" vAlign="center">
                 <Button
                   size="sm"
-                  variant="ghost"
-                  icon={<GitCompare size={13} />}
-                  label="기본과 비교"
-                  onClick={() => void handleOpenCompareWithBase()}
+                  variant="secondary"
+                  icon={<Plus size={13} />}
+                  label="스펙 추가"
+                  onClick={handleAddSpec}
                 />
-              )}
-            </HStack>
-          </LayoutHeader>
-        }
-        start={
-          isLeftPanelOpen ? (
-            <LayoutPanel width={224} padding={3}>
-              <ScrollableArea
-                label="Module 및 Type 필터 패널"
-                axis="block"
-                height="100%"
-              >
-                <VStack gap={3}>
-                  {/* 검증 요약 카드 (Astryx ProgressBar + 상태 배지) */}
-                      <Card variant="muted" padding={3}>
-                        <VStack gap={1.5}>
-                          <HStack hAlign="between" vAlign="center">
-                            <Text type="supporting" weight="semibold">
-                              테스트플랜 검증
-                            </Text>
-                            <Badge
-                              variant={plan.errCount > 0 ? 'red' : 'green'}
-                              label={
-                                plan.errCount > 0
-                                  ? `오류 ${plan.errCount}`
-                                  : '모두 정상'
-                              }
-                            />
-                          </HStack>
-                          <ProgressBar
-                            label="검증 통과율"
-                            isLabelHidden
-                            value={passPct}
-                            max={100}
-                            variant={plan.errCount > 0 ? 'warning' : 'success'}
-                          />
-                          <HStack hAlign="between" vAlign="center">
-                            <Text type="supporting" color="secondary">
-                              정상 {plan.okCount} / {plan.rows.length}행
-                            </Text>
-                            <Text type="supporting" weight="semibold">
-                              {passPct}%
-                            </Text>
-                          </HStack>
-                        </VStack>
-                      </Card>
-
-                      {/* 빠른 보기 (List + ListItem) */}
-                      <VStack gap={1}>
-                        <HStack hAlign="between" vAlign="center">
-                          <Text type="supporting" weight="semibold" color="secondary">
-                            빠른 보기
-                          </Text>
-                          {hasActiveFilter && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              label="초기화"
-                              onClick={clearAllFilters}
-                            />
-                          )}
-                        </HStack>
-                        <List density="compact">
-                          <ListItem
-                            label="전체 DUT"
-                            startContent={<Layers size={14} />}
-                            endContent={
-                              <Badge
-                                variant={
-                                  filterModule === 'ALL' &&
-                                  filterType === 'ALL' &&
-                                  !onlyErrors
-                                    ? 'blue'
-                                    : 'neutral'
-                                }
-                                label={`${state.duts.length}`}
-                              />
-                            }
-                            isSelected={
-                              filterModule === 'ALL' &&
-                              filterType === 'ALL' &&
-                              !onlyErrors
-                            }
-                            onClick={() => {
-                              setFilterModule('ALL');
-                              setFilterType('ALL');
-                              setOnlyErrors(false);
-                            }}
-                          />
-                          <ListItem
-                            label="오류 DUT만"
-                            startContent={<AlertCircle size={14} />}
-                            endContent={
-                              <Badge
-                                variant={errorDutCount > 0 ? 'red' : 'green'}
-                                label={`${errorDutCount}`}
-                              />
-                            }
-                            isSelected={onlyErrors}
-                            onClick={() => setOnlyErrors((v) => !v)}
-                          />
-                        </List>
-                      </VStack>
-
-                      <Divider />
-
-                      {/* Module별 필터 */}
-                      <VStack gap={1}>
-                        <HStack hAlign="between" vAlign="center">
-                          <Text type="supporting" weight="semibold" color="secondary">
-                            Module
-                          </Text>
-                          <Text type="supporting" color="secondary">
-                            {moduleCounts.length}
-                          </Text>
-                        </HStack>
-                        <List density="compact">
-                          {moduleCounts.map(([mod, cnt]) => {
-                            const isModLocked = lockMap.has(
-                              lockMapKey('module', mod)
-                            );
-                            return (
-                              <ListItem
-                                key={mod}
-                                label={mod}
-                                startContent={<Folder size={13} />}
-                                endContent={
-                                  <HStack gap={1} vAlign="center">
-                                    {isModLocked && (
-                                      <Badge variant="orange" label="결재중" />
-                                    )}
-                                    <Badge
-                                      variant={
-                                        filterModule === mod ? 'blue' : 'neutral'
-                                      }
-                                      label={`${cnt}`}
-                                    />
-                                  </HStack>
-                                }
-                                isSelected={filterModule === mod}
-                                onClick={() =>
-                                  setFilterModule((cur) =>
-                                    cur === mod ? 'ALL' : mod
-                                  )
-                                }
-                              />
-                            );
-                          })}
-                        </List>
-                      </VStack>
-
-                      <Divider />
-
-                      {/* Type별 필터 */}
-                      <VStack gap={1}>
-                        <HStack hAlign="between" vAlign="center">
-                          <Text type="supporting" weight="semibold" color="secondary">
-                            Type
-                          </Text>
-                          <Text type="supporting" color="secondary">
-                            {typeCounts.length}
-                          </Text>
-                        </HStack>
-                        <List density="compact">
-                          {typeCounts.map(([tp, cnt]) => {
-                            const hasErr = typeErrorSet.has(tp);
-                            return (
-                              <ListItem
-                                key={tp}
-                                label={tp}
-                                endContent={
-                                  <Badge
-                                    variant={
-                                      filterType === tp
-                                        ? 'blue'
-                                        : hasErr
-                                        ? 'red'
-                                        : 'neutral'
-                                    }
-                                    label={`${cnt}`}
-                                  />
-                                }
-                                isSelected={filterType === tp}
-                                onClick={() =>
-                                  setFilterType((cur) => (cur === tp ? 'ALL' : tp))
-                                }
-                              />
-                            );
-                          })}
-                        </List>
-                      </VStack>
-                </VStack>
-              </ScrollableArea>
-            </LayoutPanel>
-          ) : undefined
-        }
-        content={
-          <LayoutContent padding={0}>
-            <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
-              {toolbarBlock}
-              {activeFilterStrip}
-
-              {/* 메인 DUT 스프레드: 남은 화면 높이를 꽉 채우고 내부 세로·가로 스크롤 */}
-              <StackItem size="fill" isScrollable>
-                <Card padding={0} variant="default" height="100%" width="100%">
-                  <Table
-                    idKey="id"
-                    data={pagedDutRows}
-                    columns={dutColumns}
-                    density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
-                    dividers={isExcelD ? 'grid' : 'rows'}
-                    textOverflow="truncate"
-                    plugins={
-                      isClickEdit
-                        ? { pagination: dutPaginationPlugin }
-                        : {
-                            stickyColumns: dutStickyPlugin,
-                            pagination: dutPaginationPlugin,
-                          }
-                    }
-                  />
-                </Card>
-              </StackItem>
-
-              {/* 하단 접이식: 스펙 단위·기본값 */}
-              <Collapsible
-                defaultIsOpen={false}
-                trigger={
-                  <Text type="supporting" weight="semibold">
-                    스펙 단위·기본값 ({state.specs.length})
+                <HStack gap={1.5} vAlign="center">
+                  <Text type="supporting" color="secondary">
+                    엑셀 보기
                   </Text>
-                }
-              >
-                <VStack gap={2} padding={2}>
-                  <HStack hAlign="between" vAlign="center">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<Plus size={13} />}
-                      label="스펙 추가"
-                      onClick={handleAddSpec}
-                    />
-                    <HStack gap={1.5} vAlign="center">
-                      <Text type="supporting" color="secondary">
-                        엑셀 보기
-                      </Text>
-                      <Switch
-                        label="스펙 엑셀 보기"
-                        isLabelHidden
-                        size="sm"
-                        value={isExcelS}
-                        onChange={setExcelLocalS}
-                      />
-                    </HStack>
-                  </HStack>
-                  <Table
-                    idKey="id"
-                    data={specRows}
-                    columns={specColumns}
-                    density={isExcelS ? 'compact' : 'balanced'}
-                    dividers={isExcelS ? 'grid' : 'rows'}
+                  <Switch
+                    label="스펙 엑셀 보기"
+                    isLabelHidden
+                    size="sm"
+                    value={isExcelS}
+                    onChange={setExcelLocalS}
                   />
-                </VStack>
-              </Collapsible>
+                </HStack>
+              </HStack>
+              <div className="tp-table-scroll">
+                <Table
+                  idKey="id"
+                  data={specRows}
+                  columns={specColumns}
+                  density={isExcelS ? 'compact' : 'balanced'}
+                  dividers={isExcelS ? 'grid' : 'rows'}
+                />
+              </div>
             </VStack>
-          </LayoutContent>
-        }
-      />
+          </Collapsible>
+        </Card>
+      </VStack>
 
-      {/* 우측 상세 인스펙터 Drawer (선택 DUT 빠른 편집 + 실시간 생성 플랜 미리보기) */}
+      {/* 우측 상세 편집 Drawer (선택 DUT 빠른 편집 + 실시간 생성 플랜 미리보기) */}
       {selectedDut && (
         <Drawer
-          isOpen={isInspectorOpen}
-          onOpenChange={setIsInspectorOpen}
+          isOpen={isEditOpen}
+          onOpenChange={setIsEditOpen}
           side="end"
-          width={440}
+          width={460}
           hasScrim={false}
-          label="DUT 상세 인스펙터"
+          label="DUT 상세 편집"
         >
           <Layout
             defaultHasDividers
             header={
               <DrawerHeader
-                title={`${selectedDut.dut || '(새 DUT)'} 상세 인스펙터`}
+                title={`${selectedDut.dut || '(새 DUT)'} 상세 편집`}
                 subtitle={`${selectedDut.module} · ${selectedDut.type} / ${selectedDut.subtype || 'DEFAULT'}`}
-                onOpenChange={setIsInspectorOpen}
+                onOpenChange={setIsEditOpen}
               />
             }
             content={
               <LayoutContent>
+                <div className="tp-edit-panel">
                 <VStack gap={3}>
+                  {/* 선택 DUT 요약 (기존 인라인 인스펙터 정보 흡수) */}
+                  <div className="tp-edit-summary">
+                    {([
+                      ['module', selectedDut.module],
+                      ['type / subtype', `${selectedDut.type} / ${selectedDut.subtype || 'DEFAULT'}`],
+                      ['group', selectedDut.group],
+                      ['버전', selectedDut.rev_no === 0 ? '신규' : `v${selectedDut.rev_no ?? 1}`],
+                      ['category', selectedDut.items || '-'],
+                      ['생성 플랜', `${selectedDutPlanRows.length}행`],
+                    ] as Array<[string, string]>).map(([k, v]) => (
+                      <div className="tp-kv-row" key={k}>
+                        <span className="tp-kv-key">{k}</span>
+                        <span className="tp-kv-val">{v}</span>
+                      </div>
+                    ))}
+                  </div>
                   {/* 기본 상태 요약 */}
                   <HStack gap={1.5} wrap="wrap">
                     <Badge variant="blue" label={selectedDut.type} />
@@ -2290,9 +2038,7 @@ export function DutSpecTab({
 
                   {/* 핀 번호 빠른 편집 */}
                   <VStack gap={1.5}>
-                    <Text type="supporting" weight="semibold">
-                      핀 번호 배정
-                    </Text>
+                    <div className="tp-edit-section-title">핀 번호 배정</div>
                     {(() => {
                       const { slots, requiredCount } = getPinSlots(
                         state,
@@ -2333,9 +2079,7 @@ export function DutSpecTab({
                   {/* 스펙 빠른 편집 */}
                   <VStack gap={1.5}>
                     <HStack hAlign="between" vAlign="center">
-                      <Text type="supporting" weight="semibold">
-                        소자 스펙 값
-                      </Text>
+                      <div className="tp-edit-section-title">소자 스펙 값</div>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -2413,9 +2157,7 @@ export function DutSpecTab({
 
                   {/* 실시간 생성 테스트플랜 미리보기 */}
                   <VStack gap={1.5}>
-                    <Text type="supporting" weight="semibold">
-                      실시간 생성 테스트플랜 ({selectedDutPlanRows.length}행)
-                    </Text>
+                    <div className="tp-edit-section-title">실시간 생성 테스트플랜 ({selectedDutPlanRows.length}행)</div>
                     {selectedDutPlanRows.length === 0 ? (
                       <Text type="supporting" color="secondary">
                         생성된 플랜 항목이 없습니다.
@@ -2473,7 +2215,16 @@ export function DutSpecTab({
                     )}
                   </VStack>
                 </VStack>
+                </div>
               </LayoutContent>
+            }
+            footer={
+              <LayoutFooter>
+                <HStack hAlign="between" vAlign="center" gap={2}>
+                  <Text type="supporting" color="secondary">변경은 즉시 반영됩니다</Text>
+                  <Button size="sm" variant="primary" label="닫기" onClick={() => setIsEditOpen(false)} />
+                </HStack>
+              </LayoutFooter>
             }
           />
         </Drawer>

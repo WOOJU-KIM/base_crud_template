@@ -1,20 +1,11 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Theme, type ThemeMode } from '@astryxdesign/core/theme';
-import { AppShell } from '@astryxdesign/core/AppShell';
-import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
-import {
-  SideNav,
-  SideNavHeading,
-  SideNavItem,
-  SideNavCollapseButton,
-} from '@astryxdesign/core/SideNav';
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
-import { HStack } from '@astryxdesign/core/HStack';
-import { Database, FlaskConical, Stamp, Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import { themes, defaultThemeSlug } from '../astryx-themes';
 import {
   TestplanV20Page,
@@ -26,28 +17,10 @@ import './index.css';
 // Install self-contained offline API shim before React mounts
 installOfflineTestplanApi();
 
-const TESTPLAN_NAV_ITEMS: Array<{
-  id: TestplanSection;
-  label: string;
-  icon: typeof Database;
-}> = [
-  {
-    id: 'dut-spec',
-    label: 'Test Plan',
-    icon: FlaskConical,
-  },
-  {
-    id: 'master',
-    label: 'Test 기준정보',
-    icon: Database,
-  },
-  {
-    id: 'approvals',
-    label: '결재함',
-    icon: Stamp,
-  },
-];
-
+/**
+ * 단독 실행 진입점: 전역 셸(App sidebar/TopNav)이 없으므로
+ * 섹션 전환·테마만 최소 상단 바로 대체하고 본문은 페이지 그대로 쓴다.
+ */
 function StandaloneTestplanApp() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [section, setSection] = useState<TestplanSection>('dut-spec');
@@ -56,62 +29,44 @@ function StandaloneTestplanApp() {
     document.documentElement.setAttribute('data-theme', themeMode);
   }, [themeMode]);
 
-  const activeItem =
-    TESTPLAN_NAV_ITEMS.find((it) => it.id === section) ?? TESTPLAN_NAV_ITEMS[1];
-
   return (
     <Theme theme={themes[defaultThemeSlug]} mode={themeMode}>
-      <AppShell
-        variant="section"
-        contentPadding={0}
-        header={
-          <TopNav
-            start={<TopNavHeading title={`Testplan · ${activeItem.label}`} />}
-            end={
-              <HStack gap={2} vAlign="center">
-                <SegmentedControl
-                  label="테마 전환"
-                  size="sm"
-                  value={themeMode}
-                  onChange={(v) => setThemeMode(v as ThemeMode)}
-                >
-                  <SegmentedControlItem
-                    value="light"
-                    label="Light"
-                    icon={<Sun size={13} />}
-                  />
-                  <SegmentedControlItem
-                    value="dark"
-                    label="Dark"
-                    icon={<Moon size={13} />}
-                  />
-                </SegmentedControl>
-              </HStack>
-            }
-          />
-        }
-        sideNav={
-          <SideNav
-            header={<SideNavHeading title="Testplan" />}
-            footerIcons={<SideNavCollapseButton />}
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+        <header
+          style={{
+            flex: '0 0 46px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            padding: '0 16px',
+            borderBottom: '1px solid var(--color-border, #e5e5e5)',
+          }}
+        >
+          <SegmentedControl
+            label="Testplan 섹션 전환"
+            size="sm"
+            value={section}
+            onChange={(v) => setSection(v as TestplanSection)}
           >
-            {TESTPLAN_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <SideNavItem
-                  key={item.id}
-                  label={item.label}
-                  icon={<Icon size={16} />}
-                  isSelected={section === item.id}
-                  onClick={() => setSection(item.id)}
-                />
-              );
-            })}
-          </SideNav>
-        }
-      >
-        <TestplanV20Page section={section} onSelectSection={setSection} />
-      </AppShell>
+            <SegmentedControlItem value="dut-spec" label="Test Plan" />
+            <SegmentedControlItem value="master" label="Test 기준정보" />
+            <SegmentedControlItem value="approvals" label="결재함" />
+          </SegmentedControl>
+          <SegmentedControl
+            label="테마 전환"
+            size="sm"
+            value={themeMode}
+            onChange={(v) => setThemeMode(v as ThemeMode)}
+          >
+            <SegmentedControlItem value="light" label="Light" icon={<Sun size={13} />} />
+            <SegmentedControlItem value="dark" label="Dark" icon={<Moon size={13} />} />
+          </SegmentedControl>
+        </header>
+        <div style={{ flex: 1, minHeight: 0 }}>
+          <TestplanV20Page section={section} onSelectSection={setSection} />
+        </div>
+      </div>
     </Theme>
   );
 }

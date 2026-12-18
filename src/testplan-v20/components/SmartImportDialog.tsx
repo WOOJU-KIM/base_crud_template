@@ -17,13 +17,11 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import {
-  Table,
   pixel,
   proportional,
-  paginateData,
-  useTablePagination,
   type TableColumn,
 } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import {
   Upload,
   ClipboardPaste,
@@ -230,37 +228,6 @@ export function SmartImportDialog({
       ? mapped.filter((r) => r.hasError)
       : mapped;
   }, [previewFilter, summary.errorCount, summary.rows]);
-
-  // 대용량(2,000+행) 미리보기 테이블 렌더링 지연 방지: 페이지네이션 적용
-  const [previewPage, setPreviewPage] = useState(1);
-  const [previewPageSize, setPreviewPageSize] = useState(50);
-
-  useEffect(() => {
-    setPreviewPage(1);
-  }, [previewFilter, sourceTab, pasteText, uploadedRows]);
-
-  const previewTotalPages = Math.max(1, Math.ceil(previewRows.length / previewPageSize));
-  const safePreviewPage = Math.min(previewPage, previewTotalPages);
-  const pagedPreviewRows = useMemo(
-    () => paginateData(previewRows, safePreviewPage, previewPageSize),
-    [previewRows, safePreviewPage, previewPageSize]
-  );
-
-  const previewPaginationPlugin = useTablePagination<PreviewTableRow>({
-    page: safePreviewPage,
-    onPageChange: setPreviewPage,
-    totalItems: previewRows.length,
-    pageSize: previewPageSize,
-    onPageSizeChange: (nextSize) => {
-      setPreviewPageSize(nextSize);
-      setPreviewPage(1);
-    },
-    pageSizeOptions: [50, 100, 200],
-    size: 'sm',
-    position: 'below',
-    align: 'center',
-    label: '미리보기 페이지 이동',
-  });
 
   const errorRowNumbersSummary = useMemo(() => {
     const errRows = (summary.rows as ValidatedImportRow<unknown>[]).filter(
@@ -727,14 +694,13 @@ export function SmartImportDialog({
                 </Card>
               ) : (
                 <Card padding={0} variant="default" height={280} width="100%">
-                  <Table
+                  <VirtualTable
                     idKey="id"
-                    data={pagedPreviewRows}
+                    data={previewRows}
                     columns={previewColumns}
                     density="compact"
                     dividers="rows"
-                    textOverflow="truncate"
-                    plugins={{ pagination: previewPaginationPlugin }}
+                    ariaLabel="가져오기 미리보기 표"
                   />
                 </Card>
               )}

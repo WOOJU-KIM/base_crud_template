@@ -3,9 +3,7 @@ import { Layout, LayoutHeader, LayoutContent } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
+import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import {
@@ -13,6 +11,7 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import { useToast } from '@astryxdesign/core/Toast';
+import './consoleShell.css';
 import {
   Download,
   FileJson,
@@ -45,7 +44,7 @@ import type {
   TpState,
 } from './types';
 import { DutSpecTab } from './components/DutSpecTab';
-import { MasterCatalogTab } from './components/MasterCatalogTab';
+import { MasterCatalogTab, type MasterSectionId } from './components/MasterCatalogTab';
 import { FinalPlanTab } from './components/FinalPlanTab';
 import { ApprovalSubmitDialog } from './components/ApprovalSubmitDialog';
 import { ApprovalInboxTab } from './components/ApprovalInboxTab';
@@ -54,9 +53,19 @@ export type TestplanSection = 'master' | 'dut-spec' | 'approvals';
 type DutSubPaneId = 'p1' | 'p3';
 type DbStatus = 'loading' | 'connected' | 'saving' | 'offline';
 
+export interface TestplanShellStatus {
+  dutCount: number;
+  masterCount: number;
+  pendingApprovalCount: number;
+  dbLabel: string;
+  dbTone: 'ok' | 'bad' | 'idle';
+}
+
 export interface TestplanV20PageProps {
   section?: TestplanSection;
   onSelectSection?: (section: TestplanSection) => void;
+  /** 전역 셸 sidebar(건수 배지·DB 상태) 표시용 상태 보고 */
+  onStatusChange?: (status: TestplanShellStatus) => void;
 }
 
 /**
@@ -67,6 +76,7 @@ export interface TestplanV20PageProps {
 export function TestplanV20Page({
   section = 'dut-spec',
   onSelectSection,
+  onStatusChange,
 }: TestplanV20PageProps) {
   const toast = useToast();
   const [publishedState, setPublishedState] = useState<TpState>(() =>
@@ -112,7 +122,9 @@ export function TestplanV20Page({
     return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undoStack]);
+
   const [dutSubPane, setDutSubPane] = useState<DutSubPaneId>('p1');
+  const [masterSection, setMasterSection] = useState<MasterSectionId>('type');
   const [excelAll, setExcelAll] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<DbStatus>('loading');
   const [approvalDialogOpen, setApprovalDialogOpen] = useState<boolean>(false);
@@ -136,7 +148,10 @@ export function TestplanV20Page({
       module_count: 0,
     },
   ]);
+  // selectedPartId = 아래 테이블에 조회돼 있는 대상(applied),
+  // pendingPartId = 셀렉터의 조회 조건. '조회' 버튼을 눌러야 applied로 넘어간다.
   const [selectedPartId, setSelectedPartId] = useState<string>(DEFAULT_BASE_PART_ID);
+  const [pendingPartId, setPendingPartId] = useState<string>(DEFAULT_BASE_PART_ID);
 
   const refreshApprovalsAndLocks = async (): Promise<void> => {
     try {
@@ -174,6 +189,7 @@ export function TestplanV20Page({
       }
       if (typeof data?.part_id === 'string' && data.part_id) {
         setSelectedPartId(data.part_id);
+        setPendingPartId(data.part_id);
       }
       if (data?.state) {
         const st = data.state as TpState;
@@ -206,10 +222,11 @@ export function TestplanV20Page({
     [publishedState, state, scopedLocks]
   );
 
-  const handleSelectPartId = async (nextPartId: string) => {
-    if (!nextPartId || nextPartId === selectedPartId) return;
-    setSelectedPartId(nextPartId);
-    await reloadPublishedState(true, nextPartId);
+  // 조회 버튼: pending 조건으로 한 번에 조회해 하위 요소 전체를 갱신한다.
+  const handleQueryScope = async () => {
+    if (!pendingPartId || pendingPartId === selectedPartId) return;
+    setSelectedPartId(pendingPartId);
+    await reloadPublishedState(true, pendingPartId);
   };
 
   const handleCreatePartMaster = async (payload: {
@@ -394,22 +411,63 @@ export function TestplanV20Page({
     [approvalRequests]
   );
 
+  const masterCount = state.types.length + state.items.length + state.algs.length;
+  const dbLabel =
+    dbStatus === 'connected' ? 'DB 연결됨' : dbStatus === 'offline' ? '오프라인 (로컬 데이터)' : dbStatus === 'saving' ? '저장 중' : '불러오는 중';
+
+  // 건수·DB 상태는 전역 셸 sidebar에 표시 (페이지 내부 레일 없음)
+  useEffect(() => {
+    onStatusChange?.({
+      dutCount: state.duts.length,
+      masterCount,
+      pendingApprovalCount: pendingApprovals.length,
+      dbLabel,
+      dbTone: dbStatus === 'connected' ? 'ok' : dbStatus === 'offline' ? 'bad' : 'idle',
+    });
+  }, [onStatusChange, state.duts.length, masterCount, pendingApprovals.length, dbLabel, dbStatus]);
+
   return (
-    <>
+    <div className="tp-shell">
+      <div className="tp-work">
+        {section === 'master' && (
+          <div className="tp-master-tabs" role="tablist" aria-label="Test 기준정보 종류">
+            {([
+              { id: 'type', label: 'Type', count: state.types.length, desc: '소자 타입 기준정보' },
+              { id: 'category', label: 'Category', count: state.items.length, desc: '측정 항목 기준정보' },
+              { id: 'algorithm', label: 'Algorithm', count: state.algs.length, desc: 'SDK 알고리즘 기준정보' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={masterSection === tab.id}
+                className={`tp-master-tab${masterSection === tab.id ? ' is-selected' : ''}`}
+                onClick={() => setMasterSection(tab.id)}
+              >
+                <span className="tp-master-tab-main">
+                  <span className="tp-master-tab-label">{tab.label}</span>
+                  <span className="tp-master-tab-count">{tab.count}</span>
+                </span>
+                <span className="tp-master-tab-desc">{tab.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {section !== 'approvals' && pendingApprovals.length > 0 && (
+          <div className="tp-alert-strip">
+            <strong>결재 대기 {pendingApprovals.length}건</strong>
+            <span className="tp-alert-strip-text">{pendingApprovals[0].title}</span>
+            <Button size="sm" variant="secondary" label="결재함 열기" onClick={() => onSelectSection?.('approvals')} />
+          </div>
+        )}
+        <main className="tp-content">
     <Layout
       defaultHasDividers
       header={
-        <LayoutHeader padding={3}>
+        <LayoutHeader padding={2}>
           <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-            {/* 좌측: 간결한 1줄 타이틀 + 핵심 요약 */}
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Heading level={4}>
-                {section === 'master'
-                  ? 'Test 기준정보'
-                  : section === 'approvals'
-                  ? '결재함'
-                  : 'Test Plan'}
-              </Heading>
+            {/* 좌측: 타이틀 + 섹션 설명 + 핵심 요약 */}
+            <HStack gap={3} vAlign="center" wrap="wrap">
               {section === 'dut-spec' && (
                 <SegmentedControl
                   label="Test Plan 및 최종 Test Plan 전환"
@@ -417,22 +475,13 @@ export function TestplanV20Page({
                   value={dutSubPane}
                   onChange={(v) => setDutSubPane(v as DutSubPaneId)}
                 >
-                  <SegmentedControlItem
-                    value="p1"
-                    label={`Test Plan (${state.duts.length})`}
-                  />
-                  <SegmentedControlItem
-                    value="p3"
-                    label={`최종 Test Plan (${plan.rows.length})`}
-                  />
+                  <SegmentedControlItem value="p1" label={`Test Plan (${state.duts.length})`} />
+                  <SegmentedControlItem value="p3" label={`최종 Test Plan (${plan.rows.length})`} />
                 </SegmentedControl>
               )}
-              {unlockedChangeCount > 0 && section !== 'approvals' && (
-                <Badge variant="orange" label={`미상신 ${unlockedChangeCount}건`} />
-              )}
-              {activeLocks.length > 0 && section !== 'approvals' && (
-                <Badge variant="blue" label={`결재중 ${activeLocks.length}건`} />
-              )}
+              <Text type="supporting" color="secondary">
+                {section === 'approvals' ? '목록에서 결재를 선택하면 변경 내역이 표시됩니다' : '편집 내용은 결재 상신 전까지 미상신 상태로 유지됩니다'}
+              </Text>
             </HStack>
 
             {/* 우측: 되돌리기 + 결재 상신 + 내보내기 드롭다운 + 더보기 메뉴 */}
@@ -548,35 +597,11 @@ export function TestplanV20Page({
         <LayoutContent padding={0}>
           <VStack
             gap={0}
-            padding={
-              section === 'master' ||
-              section === 'approvals' ||
-              (section === 'dut-spec' && dutSubPane === 'p1')
-                ? 0
-                : 3
-            }
+            padding={0}
             height="100%"
             minHeight={0}
             width="100%"
           >
-            {section !== 'approvals' && pendingApprovals.length > 0 && (
-              <VStack paddingInline={3} paddingBlockStart={2}>
-                <Banner
-                  status="info"
-                  collapsible={false}
-                  title={`결재 대기 ${pendingApprovals.length}건 · ${pendingApprovals[0].title}`}
-                  endContent={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      label="결재함"
-                      onClick={() => onSelectSection?.('approvals')}
-                    />
-                  }
-                />
-              </VStack>
-            )}
-
             {/* 활성 섹션 본문: 남은 화면 높이를 100% 차지하며 내부 스프레드만 스크롤 */}
             <StackItem size="fill" isScrollable={false}>
               {section === 'approvals' ? (
@@ -589,6 +614,7 @@ export function TestplanV20Page({
               ) : section === 'master' ? (
                 <MasterCatalogTab
                   state={state}
+                  activeSection={masterSection}
                   excelModeGlobal={excelAll}
                   locks={activeLocks}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
@@ -617,7 +643,9 @@ export function TestplanV20Page({
                   processes={processes}
                   parts={parts}
                   selectedPartId={selectedPartId}
-                  onSelectPartId={handleSelectPartId}
+                  pendingPartId={pendingPartId}
+                  onPendingPartChange={setPendingPartId}
+                  onQueryScope={handleQueryScope}
                   onCreatePartMaster={handleCreatePartMaster}
                   onCreateProcess={handleCreateProcess}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
@@ -632,13 +660,24 @@ export function TestplanV20Page({
                   }
                 />
               ) : (
-                <FinalPlanTab plan={plan} excelModeGlobal={excelAll} />
+                <FinalPlanTab
+                  plan={plan}
+                  excelModeGlobal={excelAll}
+                  processes={processes}
+                  parts={parts}
+                  selectedPartId={selectedPartId}
+                  pendingPartId={pendingPartId}
+                  onPendingPartChange={setPendingPartId}
+                  onQueryScope={handleQueryScope}
+                />
               )}
             </StackItem>
           </VStack>
         </LayoutContent>
       }
     />
+        </main>
+      </div>
     <ApprovalSubmitDialog
       isOpen={approvalDialogOpen}
       onOpenChange={setApprovalDialogOpen}
@@ -646,6 +685,6 @@ export function TestplanV20Page({
       planErrCount={plan.errCount}
       onSubmit={handleSubmitApproval}
     />
-    </>
+    </div>
   );
 }
