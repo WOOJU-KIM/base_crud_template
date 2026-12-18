@@ -718,13 +718,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
           return;
         }
         const val = (d.pins[si] ?? '').trim();
-        if (!val) {
-          const pinMsg = `[DUT · Category:${measCode}] 옵션 핀 미입력 (${pinName})`;
-          if (si >= requiredCount && !re.includes(pinMsg)) {
-            re.push(pinMsg);
-          }
-          return;
-        }
+        if (!val) return;
         rv[algPinKey] = val.replace(/_/g, ' ');
       });
 
