@@ -64,10 +64,16 @@ function StandaloneTestplanApp() {
       <AppShell
         variant="section"
         contentPadding={0}
-        header={
+        topNav={
           <TopNav
-            start={<TopNavHeading title={`Testplan · ${activeItem.label}`} />}
-            end={
+            label="Testplan 상단 내비게이션"
+            heading={
+              <TopNavHeading
+                superheading="Testplan v20"
+                heading={activeItem.label}
+              />
+            }
+            endContent={
               <HStack gap={2} vAlign="center">
                 <SegmentedControl
                   label="테마 전환"
@@ -92,7 +98,14 @@ function StandaloneTestplanApp() {
         }
         sideNav={
           <SideNav
-            header={<SideNavHeading title="Testplan" />}
+            aria-label="Testplan 섹션"
+            collapsible
+            header={
+              <SideNavHeading
+                heading="Testplan"
+                subheading="기준정보 · DUT 스펙 · 결재"
+              />
+            }
             footerIcons={<SideNavCollapseButton />}
           >
             {TESTPLAN_NAV_ITEMS.map((item) => {

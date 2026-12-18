@@ -3,6 +3,8 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Card } from '@astryxdesign/core/Card';
+import { Heading } from '@astryxdesign/core/Heading';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Switch } from '@astryxdesign/core/Switch';
@@ -203,20 +205,14 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
   );
 
   return (
-    <VStack gap={2} height="100%" minHeight={0} width="100%">
+    <VStack gap={3} height="100%" minHeight={0} width="100%">
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-        <HStack gap={1.5} vAlign="center" wrap="wrap">
-          <Badge variant="blue" label="① + ② → ③ 읽기 전용" />
-          <Badge variant="neutral" label={`총 ${plan.rows.length}행`} />
-          <Badge variant="green" label={`정상 ${plan.okCount}`} />
-          {plan.errCount > 0 && (
-            <Badge variant="red" label={`오류 ${plan.errCount}`} />
-          )}
-          {plan.warnCount > 0 && (
-            <Badge variant="orange" label={`경고 ${plan.warnCount}`} />
-          )}
-        </HStack>
-
+        <VStack gap={0.5}>
+          <Heading level={5}>최종 Test Plan</Heading>
+          <Text type="supporting" color="secondary">
+            기준정보와 DUT 스펙으로 계산한 읽기 전용 결과입니다
+          </Text>
+        </VStack>
         <HStack gap={1.5} vAlign="center">
           <Text type="supporting" color="secondary">
             엑셀 보기
@@ -231,20 +227,38 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
         </HStack>
       </HStack>
 
+      <HStack gap={1.5} vAlign="center" wrap="wrap">
+        <Badge variant="neutral" label={`총 ${plan.rows.length}행`} />
+        <Badge variant="green" label={`정상 ${plan.okCount}`} />
+        {plan.errCount > 0 && (
+          <Badge variant="red" label={`오류 ${plan.errCount}`} />
+        )}
+        {plan.warnCount > 0 && (
+          <Badge variant="orange" label={`경고 ${plan.warnCount}`} />
+        )}
+      </HStack>
+
       <StackItem size="fill" isScrollable>
         <Card padding={0} variant="default" height="100%" width="100%">
-          <Table
-            idKey="id"
-            data={pagedRows}
-            columns={columns}
-            density={isExcelP ? 'compact' : 'balanced'}
-            dividers={isExcelP ? 'grid' : 'rows'}
-            textOverflow="truncate"
-            plugins={{
-              stickyColumns: planStickyPlugin,
-              pagination: planPaginationPlugin,
-            }}
-          />
+          {rows.length === 0 ? (
+            <EmptyState
+              title="계산된 Test Plan이 없습니다"
+              description="DUT와 스펙을 입력하면 최종 Test Plan이 여기에 표시됩니다."
+            />
+          ) : (
+            <Table
+              idKey="id"
+              data={pagedRows}
+              columns={columns}
+              density={isExcelP ? 'compact' : 'balanced'}
+              dividers={isExcelP ? 'grid' : 'rows'}
+              textOverflow="truncate"
+              plugins={{
+                stickyColumns: planStickyPlugin,
+                pagination: planPaginationPlugin,
+              }}
+            />
+          )}
         </Card>
       </StackItem>
     </VStack>

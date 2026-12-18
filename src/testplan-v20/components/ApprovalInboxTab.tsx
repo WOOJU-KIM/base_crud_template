@@ -138,6 +138,12 @@ export function ApprovalInboxTab({
       start={
         <LayoutPanel width={300} padding={3}>
           <VStack gap={3} height="100%" minHeight={0}>
+            <VStack gap={0.5}>
+              <Heading level={5}>결재 목록</Heading>
+              <Text type="supporting" color="secondary">
+                상태별로 상신된 변경 요청을 확인합니다
+              </Text>
+            </VStack>
             <SegmentedControl
               label="상태"
               size="sm"
@@ -159,6 +165,8 @@ export function ApprovalInboxTab({
                   <EmptyState
                     icon={<FileDiff size={22} />}
                     title="결재 없음"
+                    description="이 상태에 해당하는 결재 요청이 없습니다."
+                    isCompact
                   />
                 ) : (
                   <List density="balanced">
@@ -211,6 +219,7 @@ export function ApprovalInboxTab({
               <EmptyState
                 icon={<FileDiff size={28} />}
                 title="결재 항목을 선택하세요"
+                description="왼쪽 목록에서 결재 요청을 고르면 변경 내역과 결재선이 여기에 표시됩니다."
               />
             ) : (
               <>

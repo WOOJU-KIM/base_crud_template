@@ -4,6 +4,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -401,15 +402,24 @@ export function TestplanV20Page({
       header={
         <LayoutHeader padding={3}>
           <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-            {/* 좌측: 간결한 1줄 타이틀 + 핵심 요약 */}
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Heading level={4}>
-                {section === 'master'
-                  ? 'Test 기준정보'
-                  : section === 'approvals'
-                  ? '결재함'
-                  : 'Test Plan'}
-              </Heading>
+            {/* 좌측: 타이틀 + 섹션 설명 + 핵심 요약 */}
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <VStack gap={0.5}>
+                <Heading level={4}>
+                  {section === 'master'
+                    ? 'Test 기준정보'
+                    : section === 'approvals'
+                    ? '결재함'
+                    : 'Test Plan'}
+                </Heading>
+                <Text type="supporting" color="secondary">
+                  {section === 'master'
+                    ? '타입 · 항목 · 알고리즘 기준정보를 관리합니다'
+                    : section === 'approvals'
+                    ? '상신된 변경 요청을 검토하고 승인·반려합니다'
+                    : '모듈 · DUT · 스펙으로 최종 Test Plan을 계산합니다'}
+                </Text>
+              </VStack>
               {section === 'dut-spec' && (
                 <SegmentedControl
                   label="Test Plan 및 최종 Test Plan 전환"
@@ -433,6 +443,24 @@ export function TestplanV20Page({
               {activeLocks.length > 0 && section !== 'approvals' && (
                 <Badge variant="blue" label={`결재중 ${activeLocks.length}건`} />
               )}
+              <Badge
+                variant={
+                  dbStatus === 'connected'
+                    ? 'green'
+                    : dbStatus === 'offline'
+                    ? 'red'
+                    : 'neutral'
+                }
+                label={
+                  dbStatus === 'connected'
+                    ? 'DB 연결됨'
+                    : dbStatus === 'offline'
+                    ? '오프라인'
+                    : dbStatus === 'saving'
+                    ? '저장 중'
+                    : '불러오는 중'
+                }
+              />
             </HStack>
 
             {/* 우측: 되돌리기 + 결재 상신 + 내보내기 드롭다운 + 더보기 메뉴 */}
