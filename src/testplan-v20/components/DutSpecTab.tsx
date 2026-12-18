@@ -1798,14 +1798,7 @@ export function DutSpecTab({
         )}
       </HStack>
 
-      <HStack gap={1.5} vAlign="center" wrap="wrap">
-        <Button
-          size="sm"
-          variant={isEditOpen ? 'primary' : 'secondary'}
-          icon={<PanelRightOpen size={13} />}
-          label="상세 편집"
-          onClick={() => setIsEditOpen((v) => !v)}
-        />
+      <HStack gap={1.5} vAlign="center">
         <SegmentedControl
           label="DUT 테이블 편집 모드"
           size="sm"
@@ -1819,6 +1812,13 @@ export function DutSpecTab({
           <SegmentedControlItem value="inline-form" label="전체 폼" />
           <SegmentedControlItem value="excel" label="엑셀 보기" />
         </SegmentedControl>
+        <Button
+          size="sm"
+          variant={isEditOpen ? 'primary' : 'secondary'}
+          icon={<PanelRightOpen size={13} />}
+          label="상세 편집"
+          onClick={() => setIsEditOpen((v) => !v)}
+        />
       </HStack>
     </HStack>
   );
