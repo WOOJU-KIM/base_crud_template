@@ -813,15 +813,46 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 	seq := seqStart
 	ts := nowISO()
 
-	// FET + i_target 두 값("-100E-9 -10E-9")이면 VT 행을 값마다 복제한다.
-	// 입력 변형도 받는다: 스펙 키 대소문자(I_TARGET), 구분자(공백/쉼표/세미콜론/슬래시).
+	// FET에서 I_TARGET 두 값이면 행을 값마다 복제한다. 출처는 둘 중 하나다:
+	//  - 대입: Category params의 I_TARGET이 i_target 참조 식 → spec i_target 두 값으로 복제(스케일링 적용)
+	//  - 상수: params I_TARGET이 상수 두 값("-10E-9 -100E-9") → 상수 토큰으로 복제(값 그대로)
+	// 입력 변형도 받는다: 키 대소문자, 구분자(공백/쉼표/세미콜론/슬래시), 따옴표.
 	type iTargetVariant struct {
 		suffix string
 		value  float64
 		has    bool
+		direct bool // params 상수: 식 평가 대신 값을 직접 대입
 	}
-	iTargetVariants := []iTargetVariant{{}}
-	if strings.EqualFold(d.TypeCode, "FET") {
+	type twoNums struct {
+		tokens [2]string
+		values [2]float64
+	}
+	parseTwoNums := func(raw string) (twoNums, bool) {
+		unquoted := strings.Trim(strings.TrimSpace(raw), "\"'")
+		toks := strings.FieldsFunc(unquoted, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == ';' || r == '/'
+		})
+		if len(toks) != 2 {
+			return twoNums{}, false
+		}
+		v1, ok1 := toNum(toks[0])
+		v2, ok2 := toNum(toks[1])
+		if !ok1 || !ok2 {
+			return twoNums{}, false
+		}
+		return twoNums{tokens: [2]string{toks[0], toks[1]}, values: [2]float64{v1, v2}}, true
+	}
+	toVariants := func(p twoNums, direct bool) []iTargetVariant {
+		return []iTargetVariant{
+			{suffix: "_" + strings.TrimPrefix(p.tokens[0], "-"), value: p.values[0], has: true, direct: direct},
+			{suffix: "_" + strings.TrimPrefix(p.tokens[1], "-"), value: p.values[1], has: true, direct: direct},
+		}
+	}
+	isFet := strings.EqualFold(d.TypeCode, "FET")
+	var specParsed twoNums
+	specVariants := []iTargetVariant{{}}
+	hasSpecVariants := false
+	if isFet {
 		iTargetRaw := ""
 		for k, v := range specsMap {
 			if strings.EqualFold(strings.TrimSpace(k), "i_target") {
@@ -829,18 +860,10 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				break
 			}
 		}
-		toks := strings.FieldsFunc(iTargetRaw, func(r rune) bool {
-			return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == ';' || r == '/'
-		})
-		if len(toks) == 2 {
-			v1, ok1 := toNum(toks[0])
-			v2, ok2 := toNum(toks[1])
-			if ok1 && ok2 {
-				iTargetVariants = []iTargetVariant{
-					{suffix: "_" + strings.TrimPrefix(toks[0], "-"), value: v1, has: true},
-					{suffix: "_" + strings.TrimPrefix(toks[1], "-"), value: v2, has: true},
-				}
-			}
+		if p, ok := parseTwoNums(iTargetRaw); ok {
+			specParsed = p
+			specVariants = toVariants(p, false)
+			hasSpecVariants = true
 		}
 	}
 	if v, ok := varsEnv["i_target"]; ok {
@@ -857,9 +880,42 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		if !ok {
 			continue
 		}
+		plist := kvLines(cat.ParamsExpr)
 		variants := []iTargetVariant{{}}
-		if strings.EqualFold(cc, "VT") || strings.Contains(strings.ToLower(cat.ParamsExpr), "i_target") {
-			variants = iTargetVariants
+		variantWarn := ""
+		if isFet {
+			paramsExpr, hasParamsEntry := "", false
+			for _, pair := range plist {
+				if strings.EqualFold(strings.TrimSpace(pair[0]), "i_target") {
+					paramsExpr, hasParamsEntry = pair[1], true
+					break
+				}
+			}
+			if hasParamsEntry {
+				if p, ok := parseTwoNums(paramsExpr); ok {
+					variants = toVariants(p, true)
+					if hasSpecVariants && (p.values[0] != specParsed.values[0] || p.values[1] != specParsed.values[1]) {
+						variantWarn = fmt.Sprintf("[Category:%s] I_TARGET 상수(params: %s %s)와 spec i_target(%s %s) 값이 달라 params 상수를 우선합니다",
+							cc, p.tokens[0], p.tokens[1], specParsed.tokens[0], specParsed.tokens[1])
+					}
+				} else if iTargetRefRe.MatchString(paramsExpr) {
+					variants = specVariants
+				}
+				// params I_TARGET 단일 상수/상수 식이면 spec이 두 값이어도 복제하지 않는다.
+			} else {
+				references := strings.EqualFold(cc, "VT")
+				if !references {
+					for _, pair := range plist {
+						if iTargetRefRe.MatchString(pair[1]) {
+							references = true
+							break
+						}
+					}
+				}
+				if references {
+					variants = specVariants
+				}
+			}
 		}
 		for _, variant := range variants {
 			ccVariant := cc + variant.suffix
@@ -919,7 +975,6 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				}
 			}
 
-			plist := kvLines(cat.ParamsExpr)
 			if len(plist) == 0 {
 				for k, v := range specsMap {
 					if k == "polarity" || strings.TrimSpace(v) == "" {
@@ -936,12 +991,26 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				for _, pair := range plist {
 					pname, expr := pair[0], pair[1]
 					meta, ok := algMeta[pname]
+					if !ok && strings.EqualFold(strings.TrimSpace(pname), "i_target") {
+						for mn, mm := range algMeta {
+							if strings.EqualFold(strings.TrimSpace(mn), "i_target") {
+								meta, ok = mm, true
+								break
+							}
+						}
+					}
 					if !ok {
 						meta = pmeta{ptype: "STRING", domain: "test", signed: signedSet[pname]}
 					}
 					sg := 1.0
 					if meta.signed {
 						sg = varsEnv["sign"]
+					}
+					if variant.direct && strings.EqualFold(strings.TrimSpace(pname), "i_target") {
+						// params 상수 두 값은 식 평가(뺄셈으로 해석됨) 대신 variant 값을 직접 넣는다.
+						rv[pname] = formatTyped(meta.ptype, variant.value*sg)
+						owners[pname] = meta.domain
+						continue
 					}
 					switch meta.ptype {
 					case "REAL_LIST":
@@ -1004,10 +1073,15 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				errs = []string{}
 			}
 
+			warns := []string{}
+			if variantWarn != "" {
+				warns = append(warns, variantWarn)
+			}
 			outJSON, _ := json.Marshal(outputs)
 			rvJSON, _ := json.Marshal(rv)
 			ownJSON, _ := json.Marshal(owners)
 			errJSON, _ := json.Marshal(errs)
+			warnJSON, _ := json.Marshal(warns)
 
 			var subPtr *string
 			if d.Subtype != "DEFAULT" && d.Subtype != "" {
@@ -1038,7 +1112,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				ParamOwnersJSON:    string(ownJSON),
 				ErrCnt:             len(errs),
 				ErrsJSON:           string(errJSON),
-				WarnsJSON:          "[]",
+				WarnsJSON:          string(warnJSON),
 				CreatedAt:          ts,
 			})
 			seq++

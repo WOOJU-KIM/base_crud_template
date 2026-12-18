@@ -14,6 +14,8 @@ var (
 	identRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	ptypeRe    = regexp.MustCompile(`\b(REAL_LIST|REAL|INTEGER|NUM_STRING|STRING)\b`)
 	domainRe   = regexp.MustCompile(`(?i)\b(device|test)\b`)
+	// i_target 참조 식인지 판정 (params I_TARGET의 RHS에만 적용)
+	iTargetRefRe = regexp.MustCompile(`(?i)\bi_target\b`)
 )
 
 func splitList(s string) []string {
