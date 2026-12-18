@@ -2493,31 +2493,36 @@ export function MasterCatalogTab({
       <div className="tp-section-head">
         <div><div className="tp-section-title">Test 기준정보</div><div className="tp-section-desc">Type · Category · Algorithm 기준정보를 관리합니다</div></div>
         <div className="tp-section-actions">
-      <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
-        <SegmentedControl
-          label="Test 기준정보 종류"
-          size="sm"
-          value={activeSection}
-          onChange={(v) => {
-            setActiveSection(v as typeof activeSection);
-            clearFilters();
-          }}
-        >
-          <SegmentedControlItem value="type" label={`Type (${state.types.length})`} />
-          <SegmentedControlItem value="category" label={`Category (${state.items.length})`} />
-          <SegmentedControlItem value="algorithm" label={`Algorithm (${state.algs.length})`} />
-        </SegmentedControl>
-        <Text type="supporting" color="secondary">
-          표시 {activeVisibleCount} / 전체 {activeTotalCount}건
-        </Text>
-      </HStack>
+          <Text type="supporting" color="secondary">
+            표시 {activeVisibleCount} / 전체 {activeTotalCount}건
+          </Text>
         </div>
       </div>
-      <div className="tp-summary-strip">
-        <div className="tp-summary-cell"><div className="tp-summary-label">Type</div><div className="tp-summary-value">{state.types.length}</div><div className="tp-summary-sub">소자 타입 기준정보</div></div>
-        <div className="tp-summary-cell"><div className="tp-summary-label">Category</div><div className="tp-summary-value">{state.items.length}</div><div className="tp-summary-sub">측정 항목 기준정보</div></div>
-        <div className="tp-summary-cell"><div className="tp-summary-label">Algorithm</div><div className="tp-summary-value">{state.algs.length}</div><div className="tp-summary-sub">SDK 알고리즘 기준정보</div></div>
-        <div className="tp-summary-cell"><div className="tp-summary-label">표시 중</div><div className="tp-summary-value">{activeVisibleCount}</div><div className="tp-summary-sub">전체 {activeTotalCount}건 중</div></div>
+      {/* 기준정보 종류 구분이 최우선 — 요약 셀 대신 큰 탭으로 최상단에 배치 */}
+      <div className="tp-master-tabs" role="tablist" aria-label="Test 기준정보 종류">
+        {([
+          { id: 'type', label: 'Type', count: state.types.length, desc: '소자 타입 기준정보' },
+          { id: 'category', label: 'Category', count: state.items.length, desc: '측정 항목 기준정보' },
+          { id: 'algorithm', label: 'Algorithm', count: state.algs.length, desc: 'SDK 알고리즘 기준정보' },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeSection === tab.id}
+            className={`tp-master-tab${activeSection === tab.id ? ' is-selected' : ''}`}
+            onClick={() => {
+              setActiveSection(tab.id);
+              clearFilters();
+            }}
+          >
+            <span className="tp-master-tab-main">
+              <span className="tp-master-tab-label">{tab.label}</span>
+              <span className="tp-master-tab-count">{tab.count}</span>
+            </span>
+            <span className="tp-master-tab-desc">{tab.desc}</span>
+          </button>
+        ))}
       </div>
       {/* 섹션별 연관 필터 칩 */}
       {activeSection === 'category' && (
