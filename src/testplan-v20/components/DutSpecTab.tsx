@@ -1669,21 +1669,9 @@ export function DutSpecTab({
             />
           );
         })()}
-        {(() => {
-          if (selectedDutIds.size > 1) {
-            return (
-              <Badge variant="blue" label={`${selectedDutIds.size}행 선택됨`} />
-            );
-          }
-          const selIdx = state.duts.findIndex((d) =>
-            selectedDutIds.size === 1
-              ? selectedDutIds.has(d.id)
-              : d.id === selectedDutId
-          );
-          return selIdx >= 0 ? (
-            <Badge variant="blue" label={`#${selIdx + 1} 선택됨`} />
-          ) : null;
-        })()}
+        {selectedDutIds.size > 1 ? (
+          <Badge variant="blue" label={`${selectedDutIds.size}행 선택됨`} />
+        ) : null}
         <DropdownMenu
           button={{
             size: 'sm',
