@@ -31,6 +31,7 @@ type PlanTableRow = PlanRow & Record<string, unknown>;
  */
 export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
   const [excelLocalP, setExcelLocalP] = useState(false);
+  const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const isExcelP = excelModeGlobal || excelLocalP;
 
   const planStickyPlugin = useTableStickyColumns<PlanTableRow>({
@@ -75,9 +76,7 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
         width: pixel(60),
         align: 'center',
         renderCell: (item) => (
-          <Text type="supporting" color="secondary">
-            {item.seq}
-          </Text>
+          <button type="button" className={`tp-filter-chip${selectedSeq === item.seq ? ' is-selected' : ''}`} onClick={() => setSelectedSeq(item.seq)}>{item.seq}</button>
         ),
       },
       {
@@ -201,7 +200,7 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
           ),
       },
     ],
-    [isExcelP]
+    [isExcelP, selectedSeq]
   );
 
   return (
@@ -251,6 +250,7 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
       </div>
 
       <StackItem size="fill" isScrollable>
+        <div className="tp-split"><div className="tp-split-main tp-table-scroll">
         <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
           {rows.length === 0 ? (
             <EmptyState
@@ -271,7 +271,18 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
               }}
             />
           )}
-        </Card>
+        </Card></div>
+        <aside className="tp-inspector" aria-label="최종 Test Plan 상세 인스펙터">
+          {(() => { const sel = rows.find((r) => r.seq === selectedSeq) ?? rows[0]; return sel ? (<>
+            <div className="tp-inspector-head"><div className="tp-inspector-eyebrow">선택 행</div><div className="tp-inspector-title">{sel.item_key}</div></div>
+            <div className="tp-inspector-body">
+              {([['module',sel.module],['dut',sel.dut],['group',sel.group],['type',sel.dut_type],['meas_code',sel.meas_code||'-'],['sdk_algorithm',sel.sdk_algorithm||'-'],['상태',sel.errs.length?sel.errs.join(', '):sel.warns.length?sel.warns.join(', '):'OK']] as Array<[string,string]>).map(([k,v])=>(<div className="tp-kv-row" key={k}><span className="tp-kv-key">{k}</span><span className="tp-kv-val">{v}</span></div>))}
+              <div className="tp-inspector-section">resolved_values</div>
+              {Object.entries(sel.resolved_values).map(([k,v])=>(<div className="tp-kv-row" key={k}><span className="tp-kv-key">{k}</span><span className="tp-kv-val">{String(v)}</span></div>))}
+              <div className="tp-inspector-section">outputs</div>
+              {sel.outputs.map((o)=>(<div className="tp-kv-row" key={`${o.source_key}-${o.code}`}><span className="tp-kv-key">{o.name}</span><span className="tp-kv-val">{o.source_key}</span></div>))}
+            </div></>) : (<><div className="tp-inspector-head"><div className="tp-inspector-eyebrow">선택 행</div><div className="tp-inspector-title">선택 없음</div></div><div className="tp-inspector-empty">행을 선택하면 상세가 여기에 표시됩니다.</div></>); })()}
+        </aside></div>
       </StackItem>
     </VStack>
   );

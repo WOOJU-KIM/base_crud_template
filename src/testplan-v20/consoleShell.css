@@ -9,6 +9,15 @@
   --tp-rail-w: 216px;
   --tp-rail-w-collapsed: 52px;
   --tp-topbar-h: 46px;
+  /* 일치성 토큰: 세 화면 공유 (간격·제목·패널) */
+  --tp-page-pad: 16px;
+  --tp-layer-gap: 12px;
+  --tp-inspector-w: 320px;
+  --tp-list-w: 360px;
+  --tp-h1: 15px;
+  --tp-h2: 13px;
+  --tp-label: 10.5px;
+  --tp-radius: 6px;
   --tp-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
   height: 100vh;
   height: 100dvh;
@@ -328,9 +337,9 @@
 .tp-split { display: flex; gap: 0; align-items: stretch; min-width: 0; height: 100%; }
 .tp-split-main { flex: 1; min-width: 0; min-height: 0; }
 .tp-inspector {
-  width: 300px;
-  flex: 0 0 300px;
-  margin-left: 14px;
+  width: var(--tp-inspector-w);
+  flex: 0 0 var(--tp-inspector-w);
+  margin-left: var(--tp-layer-gap);
   border: 1px solid var(--color-border, #e5e5e5);
   border-radius: 6px;
   background: var(--color-background-surface, #fff);
@@ -395,8 +404,12 @@
 
 /* ---------- 결재함 ---------- */
 .tp-approval-split {
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: var(--tp-radius);
+  overflow: hidden;
+  background: var(--color-background-surface, #fff);
   display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-columns: var(--tp-list-w) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
@@ -455,3 +468,19 @@
   .tp-approval-list { border-right: 0; border-bottom: 1px solid var(--color-border, #e5e5e5); max-height: 40vh; }
   .tp-breadcrumb-desc { display: none; }
 }
+
+/* ---------- 통일 층 구조: 헤더 → 요약 → 툴바 → 필터 → 본문 → 하단 ---------- */
+.tp-page { padding: var(--tp-page-pad); display: flex; flex-direction: column; gap: var(--tp-layer-gap); height: 100%; min-height: 0; box-sizing: border-box; }
+.tp-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; flex: 0 0 auto; }
+.tp-section-title { font-size: var(--tp-h1); font-weight: 700; line-height: 1.3; }
+.tp-section-desc { margin-top: 2px; font-size: 12px; color: var(--color-text-secondary, #737373); }
+.tp-section-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; flex: 0 0 auto; }
+.tp-toolbar-left, .tp-toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tp-body { flex: 1; min-height: 0; min-width: 0; }
+.tp-inspector-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tp-inspector-empty { padding: 14px; font-size: 12px; color: var(--color-text-secondary, #737373); }
+.tp-approval-detail { padding: 0; }
+.tp-approval-detail-inner { padding: var(--tp-page-pad); display: flex; flex-direction: column; gap: var(--tp-layer-gap); min-height: 100%; box-sizing: border-box; }
+.tp-detail-card { border: 1px solid var(--color-border, #e5e5e5); border-radius: var(--tp-radius); padding: 14px; background: var(--color-background-surface, #fff); }
+.tp-subhead { font-size: var(--tp-h2); font-weight: 700; }

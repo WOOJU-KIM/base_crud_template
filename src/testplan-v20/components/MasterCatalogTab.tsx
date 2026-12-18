@@ -2479,6 +2479,18 @@ export function MasterCatalogTab({
     [algUsageMap, state.algs]
   );
 
+  const selTypeRow = state.types.find((t) => t.id === selTypeId) ?? state.types[0];
+  const selItemRow = state.items.find((i) => i.id === selItemId) ?? state.items[0];
+  const selAlgRow = state.algs.find((a) => a.id === selAlgId) ?? state.algs[0];
+  const inspectorTitle = activeSection === 'type' ? (selTypeRow?.type || '(새 Type)') : activeSection === 'category' ? (selItemRow?.item || '(새 Category)') : (selAlgRow?.algorithm || '(새 Algorithm)');
+  const inspectorRows: Array<[string, string]> = activeSection === 'type' && selTypeRow
+    ? [['subtypes', selTypeRow.subtypes || '-'], ['pin_order', selTypeRow.pin_order || '-'], ['optional_pins', selTypeRow.optional_pins || '-'], ['categories', selTypeRow.categories || '-'], ['polarity', selTypeRow.polarity || '-'], ['specs', selTypeRow.specs || '-'], ['버전', selTypeRow.rev_no === 0 ? '신규' : `v${selTypeRow.rev_no ?? 1}`]]
+    : activeSection === 'category' && selItemRow
+    ? [['use_pins', selItemRow.use_pins || '-'], ['required_specs', selItemRow.required_specs || '-'], ['optional_specs', selItemRow.optional_specs || '-'], ['algorithm', selItemRow.algorithm || '-'], ['params', selItemRow.params || '-'], ['버전', selItemRow.rev_no === 0 ? '신규' : `v${selItemRow.rev_no ?? 1}`]]
+    : selAlgRow
+    ? [['pins', selAlgRow.pins || '-'], ['params', selAlgRow.params || '-'], ['outputs', selAlgRow.outputs || '-'], ['사용 Category', `${algUsageMap.get(selAlgRow.algorithm.trim()) ?? 0}건`], ['버전', selAlgRow.rev_no === 0 ? '신규' : `v${selAlgRow.rev_no ?? 1}`]]
+    : [];
+
   const mainContent = (
     <VStack
       gap={2}
@@ -2487,7 +2499,9 @@ export function MasterCatalogTab({
       minHeight={0}
       width="100%"
     >
-      {/* Type / Category / Algorithm 세그먼트 (미리보기 구성) */}
+      <div className="tp-section-head">
+        <div><div className="tp-section-title">Test 기준정보</div><div className="tp-section-desc">Type · Category · Algorithm 기준정보를 관리합니다</div></div>
+        <div className="tp-section-actions">
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <SegmentedControl
           label="Test 기준정보 종류"
@@ -2506,6 +2520,14 @@ export function MasterCatalogTab({
           표시 {activeVisibleCount} / 전체 {activeTotalCount}건
         </Text>
       </HStack>
+        </div>
+      </div>
+      <div className="tp-summary-strip">
+        <div className="tp-summary-cell"><div className="tp-summary-label">Type</div><div className="tp-summary-value">{state.types.length}</div><div className="tp-summary-sub">소자 타입 기준정보</div></div>
+        <div className="tp-summary-cell"><div className="tp-summary-label">Category</div><div className="tp-summary-value">{state.items.length}</div><div className="tp-summary-sub">측정 항목 기준정보</div></div>
+        <div className="tp-summary-cell"><div className="tp-summary-label">Algorithm</div><div className="tp-summary-value">{state.algs.length}</div><div className="tp-summary-sub">SDK 알고리즘 기준정보</div></div>
+        <div className="tp-summary-cell"><div className="tp-summary-label">표시 중</div><div className="tp-summary-value">{activeVisibleCount}</div><div className="tp-summary-sub">전체 {activeTotalCount}건 중</div></div>
+      </div>
       {/* 섹션별 연관 필터 칩 */}
       {activeSection === 'category' && (
         <>
@@ -2833,6 +2855,7 @@ export function MasterCatalogTab({
 
       {/* 풀 높이 단일 스프레드 (내부 세로 스크롤만, 클릭 편집 시 가로 스크롤 0) */}
       <StackItem size="fill" isScrollable>
+        <div className="tp-split"><div className="tp-split-main tp-table-scroll">
         <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
           {activeSection === 'type' && (
             <Table
@@ -2873,7 +2896,23 @@ export function MasterCatalogTab({
               }
             />
           )}
-        </Card>
+        </Card></div>
+        <aside className="tp-inspector" aria-label="기준정보 상세 인스펙터">
+          <div className="tp-inspector-head">
+            <div className="tp-inspector-eyebrow">선택 {activeSection === 'type' ? 'Type' : activeSection === 'category' ? 'Category' : 'Algorithm'}</div>
+            <div className="tp-inspector-head-row">
+              <div className="tp-inspector-title">{inspectorTitle}</div>
+              <Button size="sm" variant="secondary" icon={<PanelRightOpen size={13} />} label="상세 편집" onClick={() => setIsInspectorOpen(true)} />
+            </div>
+          </div>
+          <div className="tp-inspector-body">
+            {inspectorRows.length === 0 ? (
+              <Text type="supporting" color="secondary">행을 선택하면 상세가 여기에 표시됩니다.</Text>
+            ) : inspectorRows.map(([k, v]) => (
+              <div className="tp-kv-row" key={k}><span className="tp-kv-key">{k}</span><span className="tp-kv-val">{v}</span></div>
+            ))}
+          </div>
+        </aside></div>
       </StackItem>
     </VStack>
   );

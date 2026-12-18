@@ -1898,7 +1898,8 @@ export function DutSpecTab({
 
   return (
     <>
-      <VStack gap={3} padding={3} height="100%" minHeight={0} width="100%">
+      <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
+        <div className="tp-section-head"><div><div className="tp-section-title">DUT 스펙</div><div className="tp-section-desc">Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다</div></div></div>
         {/* 요약 스트립: 전체/검증/공정/대상 컨텍스트 */}
         <div className="tp-summary-strip">
           <div className="tp-summary-cell">
@@ -2111,12 +2112,11 @@ export function DutSpecTab({
                   </div>
                 </>
               ) : (
-                <div className="tp-inspector-body">
-                  <div className="tp-inspector-section" style={{ borderTop: 0, marginTop: 0 }}>선택 DUT</div>
+                <><div className="tp-inspector-head"><div className="tp-inspector-eyebrow">선택 DUT</div><div className="tp-inspector-title">선택 없음</div></div><div className="tp-inspector-body">
                   <Text type="supporting" color="secondary">
                     행을 선택하면 DUT 상세가 여기에 표시됩니다.
                   </Text>
-                </div>
+                </div></>
               )}
             </aside>
           </div>
