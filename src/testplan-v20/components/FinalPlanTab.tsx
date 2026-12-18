@@ -239,7 +239,7 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
       </HStack>
 
       <StackItem size="fill" isScrollable>
-        <Card padding={0} variant="default" height="100%" width="100%">
+        <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
           {rows.length === 0 ? (
             <EmptyState
               title="계산된 Test Plan이 없습니다"

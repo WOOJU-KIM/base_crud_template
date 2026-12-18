@@ -86,7 +86,7 @@ class AppErrorBoundary extends Component<
 export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [activeTab, setActiveTab] = useState<ActivePageTab>('testplan-dut-spec');
-  const [isNavExpanded, setIsNavExpanded] = useState<boolean>(true);
+  const [isNavExpanded, setIsNavExpanded] = useState<boolean>(false);
   const [isNavPinned, setIsNavPinned] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
 
@@ -150,6 +150,7 @@ export function App() {
     NAV_MENU_GROUPS.find((g) => g.id === activeMenuItem.group) ??
     NAV_MENU_GROUPS[0];
   const isWaferTab = activeMenuItem.group === 'wafer-sim';
+  const isTestplanTab = activeTab.startsWith('testplan-');
 
   return (
     <Theme theme={themes[defaultThemeSlug]} mode={themeMode}>
@@ -158,6 +159,7 @@ export function App() {
         variant="section"
         contentPadding={0}
         topNav={
+          isTestplanTab ? undefined : (
           <TopNav
             label="통합 기준정보 & Wafer Shot Map 상단 내비게이션"
             heading={
@@ -199,6 +201,7 @@ export function App() {
               </HStack>
             }
           />
+          )
         }
       >
         <div
@@ -252,6 +255,8 @@ export function App() {
             {activeTab === 'design-master' && <DesignMasterPage />}
             {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
+                themeMode={themeMode}
+                onThemeModeChange={setThemeMode}
                 section={
                   activeTab === 'testplan-master'
                     ? 'master'

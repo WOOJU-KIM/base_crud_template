@@ -14,6 +14,8 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import { useToast } from '@astryxdesign/core/Toast';
+import type { ThemeMode } from '@astryxdesign/core/theme';
+import './previewShell.css';
 import {
   Download,
   FileJson,
@@ -23,6 +25,12 @@ import {
   Database,
   Send,
   Undo2,
+  Sun,
+  Moon,
+  FlaskConical,
+  Stamp,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   buildBundleJsonPayload,
@@ -58,6 +66,8 @@ type DbStatus = 'loading' | 'connected' | 'saving' | 'offline';
 export interface TestplanV20PageProps {
   section?: TestplanSection;
   onSelectSection?: (section: TestplanSection) => void;
+  themeMode?: ThemeMode;
+  onThemeModeChange?: (mode: ThemeMode) => void;
 }
 
 /**
@@ -68,7 +78,10 @@ export interface TestplanV20PageProps {
 export function TestplanV20Page({
   section = 'dut-spec',
   onSelectSection,
+  themeMode = 'light',
+  onThemeModeChange,
 }: TestplanV20PageProps) {
+  const [isNavCollapsed, setIsNavCollapsed] = useState(false);
   const toast = useToast();
   const [publishedState, setPublishedState] = useState<TpState>(() =>
     createInitialState()
@@ -395,8 +408,96 @@ export function TestplanV20Page({
     [approvalRequests]
   );
 
+  const sectionLabel =
+    section === 'master'
+      ? 'Test 기준정보'
+      : section === 'approvals'
+      ? '결재함'
+      : 'Test Plan';
+  const navItems: Array<{
+    id: TestplanSection;
+    label: string;
+    icon: typeof FlaskConical;
+  }> = [
+    { id: 'dut-spec', label: 'Test Plan', icon: FlaskConical },
+    { id: 'master', label: 'Test 기준정보', icon: Database },
+    { id: 'approvals', label: '결재함', icon: Stamp },
+  ];
+
   return (
-    <>
+    <div className="tp-shell">
+      <div className="tp-frame">
+        <header className="tp-topnav">
+          <div>
+            <div className="tp-topnav-eyebrow">Testplan v20</div>
+            <div className="tp-topnav-title">{sectionLabel}</div>
+          </div>
+          <SegmentedControl
+            label="테마 전환"
+            size="sm"
+            value={themeMode}
+            onChange={(v) => onThemeModeChange?.(v as ThemeMode)}
+          >
+            <SegmentedControlItem
+              value="light"
+              label="Light"
+              icon={<Sun size={13} />}
+            />
+            <SegmentedControlItem
+              value="dark"
+              label="Dark"
+              icon={<Moon size={13} />}
+            />
+          </SegmentedControl>
+        </header>
+        <div className="tp-body">
+          <aside
+            className={`tp-sidenav${isNavCollapsed ? ' is-collapsed' : ''}`}
+            aria-label="Testplan 섹션"
+          >
+            <div className="tp-sidenav-head">
+              <div className="tp-sidenav-name">Testplan</div>
+              <div className="tp-sidenav-sub">기준정보 · DUT 스펙 · 결재</div>
+            </div>
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`tp-nav-item${
+                    section === item.id ? ' is-selected' : ''
+                  }`}
+                  aria-current={section === item.id ? 'page' : undefined}
+                  title={item.label}
+                  onClick={() => onSelectSection?.(item.id)}
+                >
+                  <Icon size={16} />
+                  <span className="tp-nav-label">{item.label}</span>
+                  {item.id === 'approvals' && pendingApprovals.length > 0 && (
+                    <Badge variant="blue" label={`${pendingApprovals.length}`} />
+                  )}
+                </button>
+              );
+            })}
+            <div className="tp-sidenav-foot">
+              <button
+                type="button"
+                className="tp-nav-item"
+                title={isNavCollapsed ? '메뉴 펼치기' : '메뉴 접기'}
+                onClick={() => setIsNavCollapsed((v) => !v)}
+              >
+                {isNavCollapsed ? (
+                  <PanelLeftOpen size={16} />
+                ) : (
+                  <PanelLeftClose size={16} />
+                )}
+                <span className="tp-nav-label">접기</span>
+              </button>
+            </div>
+          </aside>
+          <main className="tp-main">
+            <div className="tp-panel tp-panel-fill">
     <Layout
       defaultHasDividers
       header={
@@ -405,7 +506,7 @@ export function TestplanV20Page({
             {/* 좌측: 타이틀 + 섹션 설명 + 핵심 요약 */}
             <HStack gap={3} vAlign="center" wrap="wrap">
               <VStack gap={0.5}>
-                <Heading level={4}>
+                <Heading level={2}>
                   {section === 'master'
                     ? 'Test 기준정보'
                     : section === 'approvals'
@@ -440,8 +541,11 @@ export function TestplanV20Page({
               {unlockedChangeCount > 0 && section !== 'approvals' && (
                 <Badge variant="orange" label={`미상신 ${unlockedChangeCount}건`} />
               )}
-              {activeLocks.length > 0 && section !== 'approvals' && (
-                <Badge variant="blue" label={`결재중 ${activeLocks.length}건`} />
+              {section !== 'approvals' && (
+                <Badge
+                  variant="blue"
+                  label={`결재 잠금 ${scopedLocks.length}건`}
+                />
               )}
               <Badge
                 variant={
@@ -667,6 +771,10 @@ export function TestplanV20Page({
         </LayoutContent>
       }
     />
+            </div>
+          </main>
+        </div>
+      </div>
     <ApprovalSubmitDialog
       isOpen={approvalDialogOpen}
       onOpenChange={setApprovalDialogOpen}
@@ -674,6 +782,6 @@ export function TestplanV20Page({
       planErrCount={plan.errCount}
       onSubmit={handleSubmitApproval}
     />
-    </>
+    </div>
   );
 }

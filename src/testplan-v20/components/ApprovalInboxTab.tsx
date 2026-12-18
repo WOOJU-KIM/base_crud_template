@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
@@ -11,7 +10,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { TextInput } from '@astryxdesign/core/TextInput';
+import { TextArea } from '@astryxdesign/core/TextArea';
 import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Stepper, Step } from '@astryxdesign/core/Stepper';
@@ -133,10 +132,9 @@ export function ApprovalInboxTab({
   };
 
   return (
-    <Layout
-      defaultHasDividers
-      start={
-        <LayoutPanel width={300} padding={3}>
+    <div className="tp-approval-wrap">
+      <div className="tp-approval-split">
+        <div className="tp-approval-list tp-panel tp-panel-pad">
           <VStack gap={3} height="100%" minHeight={0}>
             <VStack gap={0.5}>
               <Heading level={5}>결재 목록</Heading>
@@ -174,7 +172,7 @@ export function ApprovalInboxTab({
                       <ListItem
                         key={req.request_id}
                         label={req.title}
-                        description={`${req.requester} · ${req.current_step}/${req.total_steps}단`}
+                        description={`#${req.request_id} · ${req.requester} · ${shortDate(req.created_at)} · ${req.current_step}/${req.total_steps}단`}
                         endContent={
                           <Badge
                             variant={
@@ -210,11 +208,9 @@ export function ApprovalInboxTab({
               </ScrollableArea>
             </StackItem>
           </VStack>
-        </LayoutPanel>
-      }
-      content={
-        <LayoutContent padding={0}>
-          <VStack gap={3} padding={4} height="100%" minHeight={0} width="100%">
+        </div>
+        <div className="tp-approval-detail">
+          <VStack gap={3} height="100%" minHeight={0} width="100%">
             {!selectedReq ? (
               <EmptyState
                 icon={<FileDiff size={28} />}
@@ -351,10 +347,9 @@ export function ApprovalInboxTab({
                         <Divider />
                         <HStack gap={2} vAlign="center">
                           <StackItem size="fill">
-                            <TextInput
+                            <TextArea
                               label="의견"
                               isLabelHidden
-                              size="sm"
                               placeholder="의견 입력 (반려 시 필수)"
                               value={decisionComment}
                               onChange={setDecisionComment}
@@ -362,19 +357,19 @@ export function ApprovalInboxTab({
                           </StackItem>
                           <Button
                             size="sm"
-                            variant="primary"
-                            icon={<Check size={14} />}
-                            label={`${currentPendingStep.step_order}차 승인`}
-                            isDisabled={busy}
-                            onClick={() => void handleAction('APPROVED')}
-                          />
-                          <Button
-                            size="sm"
                             variant="destructive"
                             icon={<X size={14} />}
                             label="반려"
                             isDisabled={busy || !decisionComment.trim()}
                             onClick={() => void handleAction('REJECTED')}
+                          />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<Check size={14} />}
+                            label={`${currentPendingStep.step_order}차 승인`}
+                            isDisabled={busy}
+                            onClick={() => void handleAction('APPROVED')}
                           />
                         </HStack>
                       </>
@@ -407,8 +402,8 @@ export function ApprovalInboxTab({
               </>
             )}
           </VStack>
-        </LayoutContent>
-      }
-    />
+        </div>
+      </div>
+    </div>
   );
 }

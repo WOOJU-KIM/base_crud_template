@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Card } from '@astryxdesign/core/Card';
-import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -36,12 +35,7 @@ import {
   Plus,
   Copy,
   Trash2,
-  PanelLeftClose,
-  PanelLeftOpen,
   PanelRightOpen,
-  Layers,
-  Tag,
-  Cpu,
   RotateCcw,
   Upload,
   ClipboardPaste,
@@ -956,7 +950,6 @@ export function MasterCatalogTab({
       ),
     [activeSection, locks]
   );
-  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilterType, setCatFilterType] = useState('ALL');
@@ -2494,23 +2487,70 @@ export function MasterCatalogTab({
       minHeight={0}
       width="100%"
     >
+      {/* Type / Category / Algorithm 세그먼트 (미리보기 구성) */}
+      <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
+        <SegmentedControl
+          label="Test 기준정보 종류"
+          size="sm"
+          value={activeSection}
+          onChange={(v) => {
+            setActiveSection(v as typeof activeSection);
+            clearFilters();
+          }}
+        >
+          <SegmentedControlItem value="type" label={`Type (${state.types.length})`} />
+          <SegmentedControlItem value="category" label={`Category (${state.items.length})`} />
+          <SegmentedControlItem value="algorithm" label={`Algorithm (${state.algs.length})`} />
+        </SegmentedControl>
+        <Text type="supporting" color="secondary">
+          표시 {activeVisibleCount} / 전체 {activeTotalCount}건
+        </Text>
+      </HStack>
+      {/* 섹션별 연관 필터 칩 */}
+      {activeSection === 'category' && (
+        <>
+          <div className="tp-chip-row" aria-label="Type별 필터">
+            <button type="button" className={`tp-filter-chip${catFilterType === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterType('ALL')}>전체 Type</button>
+            {state.types.map((t) => {
+              const cnt = splitList(t.categories).length;
+              if (cnt === 0) return null;
+              return (
+                <button key={t.id} type="button" className={`tp-filter-chip${catFilterType === t.type ? ' is-selected' : ''}`} onClick={() => setCatFilterType((cur) => (cur === t.type ? 'ALL' : t.type))}>
+                  {t.type} <Badge variant={catFilterType === t.type ? 'blue' : 'neutral'} label={`${cnt}`} />
+                </button>
+              );
+            })}
+          </div>
+          <div className="tp-chip-row" aria-label="Algorithm별 필터">
+            <button type="button" className={`tp-filter-chip${catFilterAlg === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg('ALL')}>전체 Algorithm</button>
+            {state.algs.map((a) => {
+              const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
+              if (cnt === 0) return null;
+              return (
+                <button key={a.id} type="button" className={`tp-filter-chip${catFilterAlg === a.algorithm ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg((cur) => (cur === a.algorithm ? 'ALL' : a.algorithm))}>
+                  {a.algorithm} <Badge variant={catFilterAlg === a.algorithm ? 'blue' : 'neutral'} label={`${cnt}`} />
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {activeSection === 'algorithm' && (
+        <div className="tp-chip-row" aria-label="사용 상태 필터">
+          <button type="button" className={`tp-filter-chip${algUsedFilter === 'ALL' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('ALL')}>
+            전체 <Badge variant="neutral" label={`${state.algs.length}`} />
+          </button>
+          <button type="button" className={`tp-filter-chip${algUsedFilter === 'USED' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('USED')}>
+            사용 중 <Badge variant="blue" label={`${algUsedCount}`} />
+          </button>
+          <button type="button" className={`tp-filter-chip${algUsedFilter === 'UNUSED' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('UNUSED')}>
+            미사용 <Badge variant="neutral" label={`${state.algs.length - algUsedCount}`} />
+          </button>
+        </div>
+      )}
       {/* 상단 1줄 툴바 */}
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <HStack gap={1.5} vAlign="center" wrap="wrap">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={
-              isLeftPanelOpen ? (
-                <PanelLeftClose size={14} />
-              ) : (
-                <PanelLeftOpen size={14} />
-              )
-            }
-            label={isLeftPanelOpen ? '필터 패널 접기' : '필터 패널 열기'}
-            isIconOnly
-            onClick={() => setIsLeftPanelOpen((v) => !v)}
-          />
 
           <TextInput
             label="Test 기준정보 검색"
@@ -2793,7 +2833,7 @@ export function MasterCatalogTab({
 
       {/* 풀 높이 단일 스프레드 (내부 세로 스크롤만, 클릭 편집 시 가로 스크롤 0) */}
       <StackItem size="fill" isScrollable>
-        <Card padding={0} variant="default" height="100%" width="100%">
+        <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
           {activeSection === 'type' && (
             <Table
               idKey="id"
@@ -2838,226 +2878,9 @@ export function MasterCatalogTab({
     </VStack>
   );
 
-  // 좌측 패널형 (A/B/C 전환 + 섹션별 연관 필터)
   return (
     <>
-    <Layout
-      defaultHasDividers
-      start={
-        isLeftPanelOpen ? (
-          <LayoutPanel width={224} padding={3}>
-            <ScrollableArea
-              label="Test 기준정보 섹션 및 연관 필터"
-              axis="block"
-              height="100%"
-            >
-              <VStack gap={3}>
-                {/* A / B / C 마스터 섹션 전환 */}
-                <VStack gap={1}>
-                  <Text type="supporting" weight="semibold" color="secondary">
-                    Test 기준정보 테이블
-                  </Text>
-                  <List density="compact">
-                    <ListItem
-                      label="Type"
-                      startContent={<Layers size={14} />}
-                      endContent={
-                        <Badge
-                          variant={activeSection === 'type' ? 'teal' : 'neutral'}
-                          label={`${state.types.length}`}
-                        />
-                      }
-                      isSelected={activeSection === 'type'}
-                      onClick={() => {
-                        setActiveSection('type');
-                        clearFilters();
-                      }}
-                    />
-                    <ListItem
-                      label="Category"
-                      startContent={<Tag size={14} />}
-                      endContent={
-                        <Badge
-                          variant={
-                            activeSection === 'category' ? 'blue' : 'neutral'
-                          }
-                          label={`${state.items.length}`}
-                        />
-                      }
-                      isSelected={activeSection === 'category'}
-                      onClick={() => {
-                        setActiveSection('category');
-                        clearFilters();
-                      }}
-                    />
-                    <ListItem
-                      label="Algorithm"
-                      startContent={<Cpu size={14} />}
-                      endContent={
-                        <Badge
-                          variant={
-                            activeSection === 'algorithm' ? 'blue' : 'neutral'
-                          }
-                          label={`${state.algs.length}`}
-                        />
-                      }
-                      isSelected={activeSection === 'algorithm'}
-                      onClick={() => {
-                        setActiveSection('algorithm');
-                        clearFilters();
-                      }}
-                    />
-                  </List>
-                </VStack>
-
-                {activeSection !== 'type' && <Divider />}
-
-                {/* 섹션별 연관 필터 */}
-                {activeSection === 'category' && (
-                  <>
-                    <VStack gap={1}>
-                      <HStack hAlign="between" vAlign="center">
-                        <Text
-                          type="supporting"
-                          weight="semibold"
-                          color="secondary"
-                        >
-                          Type별 필터
-                        </Text>
-                        {catFilterType !== 'ALL' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            label="전체"
-                            onClick={() => setCatFilterType('ALL')}
-                          />
-                        )}
-                      </HStack>
-                      <List density="compact">
-                        {state.types.map((t) => {
-                          const cnt = splitList(t.categories).length;
-                          if (cnt === 0) return null;
-                          return (
-                            <ListItem
-                              key={t.id}
-                              label={t.type}
-                              endContent={
-                                <Badge
-                                  variant={
-                                    catFilterType === t.type ? 'blue' : 'neutral'
-                                  }
-                                  label={`${cnt}`}
-                                />
-                              }
-                              isSelected={catFilterType === t.type}
-                              onClick={() =>
-                                setCatFilterType((cur) =>
-                                  cur === t.type ? 'ALL' : t.type
-                                )
-                              }
-                            />
-                          );
-                        })}
-                      </List>
-                    </VStack>
-
-                    <Divider />
-
-                    <VStack gap={1}>
-                      <HStack hAlign="between" vAlign="center">
-                        <Text
-                          type="supporting"
-                          weight="semibold"
-                          color="secondary"
-                        >
-                          Algorithm별 필터
-                        </Text>
-                        {catFilterAlg !== 'ALL' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            label="전체"
-                            onClick={() => setCatFilterAlg('ALL')}
-                          />
-                        )}
-                      </HStack>
-                      <List density="compact">
-                        {state.algs.map((a) => {
-                          const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
-                          if (cnt === 0) return null;
-                          return (
-                            <ListItem
-                              key={a.id}
-                              label={a.algorithm}
-                              endContent={
-                                <Badge
-                                  variant={
-                                    catFilterAlg === a.algorithm
-                                      ? 'blue'
-                                      : 'neutral'
-                                  }
-                                  label={`${cnt}`}
-                                />
-                              }
-                              isSelected={catFilterAlg === a.algorithm}
-                              onClick={() =>
-                                setCatFilterAlg((cur) =>
-                                  cur === a.algorithm ? 'ALL' : a.algorithm
-                                )
-                              }
-                            />
-                          );
-                        })}
-                      </List>
-                    </VStack>
-                  </>
-                )}
-
-                {activeSection === 'algorithm' && (
-                  <VStack gap={1}>
-                    <Text type="supporting" weight="semibold" color="secondary">
-                      사용 상태
-                    </Text>
-                    <List density="compact">
-                      <ListItem
-                        label="전체 Algorithm"
-                        endContent={
-                          <Badge variant="neutral" label={`${state.algs.length}`} />
-                        }
-                        isSelected={algUsedFilter === 'ALL'}
-                        onClick={() => setAlgUsedFilter('ALL')}
-                      />
-                      <ListItem
-                        label="Category에서 사용 중"
-                        startContent={<StatusDot label="사용 중" variant="success" />}
-                        endContent={
-                          <Badge variant="blue" label={`${algUsedCount}`} />
-                        }
-                        isSelected={algUsedFilter === 'USED'}
-                        onClick={() => setAlgUsedFilter('USED')}
-                      />
-                      <ListItem
-                        label="미사용"
-                        startContent={<StatusDot label="미사용" variant="neutral" />}
-                        endContent={
-                          <Badge
-                            variant="neutral"
-                            label={`${state.algs.length - algUsedCount}`}
-                          />
-                        }
-                        isSelected={algUsedFilter === 'UNUSED'}
-                        onClick={() => setAlgUsedFilter('UNUSED')}
-                      />
-                    </List>
-                  </VStack>
-                )}
-              </VStack>
-            </ScrollableArea>
-          </LayoutPanel>
-        ) : undefined
-      }
-      content={<LayoutContent padding={0}>{mainContent}</LayoutContent>}
-    />
+    {mainContent}
     <SmartImportDialog
       isOpen={importOpen}
       onOpenChange={setImportOpen}
