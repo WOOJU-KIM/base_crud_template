@@ -324,3 +324,12 @@
 }
 .tp-master-tab-desc { font-size: 11.5px; color: var(--color-text-secondary, #737373); }
 .tp-master-tab.is-selected .tp-master-tab-desc { color: inherit; opacity: 0.75; }
+
+/* 기준정보 종류 탭: 페이지 최상단(상태 스트립 위) 전체 폭 스트립 */
+.tp-master-tabs--top {
+  border: 0;
+  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 0;
+}
+.tp-master-tabs--top .tp-master-tab { padding: 14px 18px; }
+.tp-master-tabs--top .tp-master-tab-label { font-size: 18px; }
