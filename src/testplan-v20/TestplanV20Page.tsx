@@ -53,6 +53,19 @@ export type TestplanSection = 'master' | 'dut-spec' | 'approvals';
 type DutSubPaneId = 'p1' | 'p3';
 type DbStatus = 'loading' | 'connected' | 'saving' | 'offline';
 
+// 서버가 꺼져 있으면 프록시가 빈 본문/텍스트 500을 돌려줘 res.json()이
+// "Unexpected JSON input" 같은 SyntaxError를 던진다. plain한 안내로 바꾼다.
+async function parseJsonOrThrow(res: Response): Promise<any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      '서버에 연결되지 않았어요. Go 서버(127.0.0.1:8090)를 먼저 실행한 뒤 다시 시도해줘.'
+    );
+  }
+}
+
 export interface TestplanShellStatus {
   dutCount: number;
   masterCount: number;
@@ -240,11 +253,12 @@ export function TestplanV20Page({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await parseJsonOrThrow(res);
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }
-    const created = data.part as PartMasterRecord;
+    const created = data.part as PartMasterRecord | undefined;
+    if (!created?.part_id) throw new Error('서버 응답에 생성된 대상 정보가 없어요. 서버 상태를 확인해줘.');
     await reloadPublishedState(true, created.part_id);
     toast({
       body: `[${created.process_id}] '${created.part_label}' 생성 완료 (독립 복제 DUT ${created.dut_count}건)`,
@@ -260,11 +274,12 @@ export function TestplanV20Page({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await parseJsonOrThrow(res);
     if (!res.ok) {
       throw new Error(data?.error || `HTTP ${res.status}`);
     }
-    const basePart = data.base_part as PartMasterRecord;
+    const basePart = data.base_part as PartMasterRecord | undefined;
+    if (!basePart?.part_id) throw new Error('서버 응답에 생성된 공법 정보가 없어요. 서버 상태를 확인해줘.');
     await reloadPublishedState(true, basePart.part_id);
     toast({
       body: `공정 '${basePart.process_id}' 및 기본(표준) Test Plan을 생성했습니다.`,
