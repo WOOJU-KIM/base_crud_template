@@ -84,10 +84,13 @@ export interface DutSpecTabProps {
   locks?: ApprovalLock[];
   processes?: ProcessRecord[];
   parts?: PartMasterRecord[];
-  /** 아래 테이블에 조회돼 있는 대상(applied) */
-  selectedPartId?: string;
-  /** 셀렉터의 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
-  pendingPartId?: string;
+  /** 아래 테이블에 조회돼 있는 대상(applied) — 조회 전이면 null, 표는 틀만 있고 비어 있다 */
+  selectedPartId?: string | null;
+  /** 셀렉터의 공법 조회 조건(pending) */
+  pendingProcessId?: string | null;
+  /** 셀렉터의 대상 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
+  pendingPartId?: string | null;
+  onPendingProcessChange?: (processId: string) => void;
   onPendingPartChange?: (partId: string) => void;
   onQueryScope?: () => void | Promise<void>;
   onCreatePartMaster?: (payload: {
@@ -122,8 +125,10 @@ export function DutSpecTab({
   locks,
   processes = [],
   parts = [],
-  selectedPartId = 'N2_LOGIC::__BASE__',
+  selectedPartId,
+  pendingProcessId,
   pendingPartId,
+  onPendingProcessChange,
   onPendingPartChange,
   onQueryScope,
   onCreatePartMaster,
@@ -177,11 +182,13 @@ export function DutSpecTab({
   const [undoDutsSnapshot, setUndoDutsSnapshot] = useState<TpDut[] | null>(null);
 
   // Process ID -> 기본 / Part Master 실제 DB 연동 상태 + 복제/생성/비교 모달
+  // 조회 전(selectedPartId 없음)에는 어떤 대상도 선택된 것으로 보지 않는다
+  const hasQueriedScope = !!selectedPartId;
   const selectedPart = useMemo(
-    () => parts.find((p) => p.part_id === selectedPartId) ?? parts[0],
+    () => parts.find((p) => p.part_id === selectedPartId) ?? null,
     [parts, selectedPartId]
   );
-  const selectedProcessId = selectedPart?.process_id ?? processes[0]?.process_id ?? 'N2_LOGIC';
+  const selectedProcessId = selectedPart?.process_id ?? pendingProcessId ?? '';
 
   const partsOfSelectedProcess = useMemo(
     () => parts.filter((p) => p.process_id === selectedProcessId),
@@ -312,7 +319,7 @@ export function DutSpecTab({
     setExtOnlyUnregistered(true);
     setExtSelectedKey('');
     const basePart = partsOfSelectedProcess.find((p) => p.is_base) ?? selectedPart ?? parts[0];
-    setExtCloneSourceId(basePart?.part_id ?? selectedPartId);
+    setExtCloneSourceId(basePart?.part_id ?? selectedPartId ?? parts[0]?.part_id ?? '');
     setAddMasterErr('');
     setAddMasterOpen(true);
   };
@@ -655,6 +662,8 @@ export function DutSpecTab({
   };
 
   const dutRows: DutRow[] = useMemo(() => {
+    // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
+    if (!hasQueriedScope) return [];
     const q = searchQuery.trim().toLowerCase();
     return state.duts
       .map((d, idx) => ({ ...d, rowNum: idx + 1 }))
@@ -673,25 +682,27 @@ export function DutSpecTab({
         }
         return true;
       });
-  }, [filterModule, filterType, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
+  }, [filterModule, filterType, hasQueriedScope, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
 
   const moduleCounts = useMemo(() => {
+    if (!hasQueriedScope) return [] as Array<[string, number]>;
     const m = new Map<string, number>();
     for (const d of state.duts) {
       const k = d.module || '(미지정)';
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     return Array.from(m.entries());
-  }, [state.duts]);
+  }, [hasQueriedScope, state.duts]);
 
   const typeCounts = useMemo(() => {
+    if (!hasQueriedScope) return [] as Array<[string, number]>;
     const m = new Map<string, number>();
     for (const d of state.duts) {
       const k = d.type || '(미지정)';
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     return Array.from(m.entries());
-  }, [state.duts]);
+  }, [hasQueriedScope, state.duts]);
 
   const dutErrorDetailsMap = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -720,11 +731,13 @@ export function DutSpecTab({
 
   const errorDutCount = useMemo(
     () =>
-      state.duts.filter((d) => {
-        const info = plan.dutInfoMap[d.id];
-        return Boolean(info && (info.errs.length > 0 || info.errorRowCount > 0));
-      }).length,
-    [plan.dutInfoMap, state.duts]
+      !hasQueriedScope
+        ? 0
+        : state.duts.filter((d) => {
+            const info = plan.dutInfoMap[d.id];
+            return Boolean(info && (info.errs.length > 0 || info.errorRowCount > 0));
+          }).length,
+    [hasQueriedScope, plan.dutInfoMap, state.duts]
   );
 
   const typeErrorSet = useMemo(() => {
@@ -739,8 +752,11 @@ export function DutSpecTab({
   }, [plan.dutInfoMap, state.duts]);
 
   const selectedDut = useMemo(
-    () => state.duts.find((d) => d.id === selectedDutId) ?? state.duts[0] ?? null,
-    [selectedDutId, state.duts]
+    () =>
+      hasQueriedScope
+        ? state.duts.find((d) => d.id === selectedDutId) ?? state.duts[0] ?? null
+        : null,
+    [hasQueriedScope, selectedDutId, state.duts]
   );
 
   const selectedDutPlanRows = useMemo(
@@ -767,8 +783,11 @@ export function DutSpecTab({
   };
 
   const specRows: SpecRow[] = useMemo(
-    () => state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 })),
-    [state.specs]
+    () =>
+      hasQueriedScope
+        ? state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 }))
+        : [],
+    [hasQueriedScope, state.specs]
   );
 
   const dutColumns: TableColumn<DutRow>[] = useMemo(() => {
@@ -1802,7 +1821,7 @@ export function DutSpecTab({
       </HStack>
       <HStack gap={1.5} vAlign="center">
         <Text type="supporting" color="secondary">
-          표시 {dutRows.length} / 전체 {state.duts.length} DUT
+          표시 {dutRows.length} / 전체 {hasQueriedScope ? state.duts.length : 0} DUT
         </Text>
         <Button
           size="sm"
@@ -1822,8 +1841,10 @@ export function DutSpecTab({
         <ScopeQueryBar
           processes={processes}
           parts={parts}
-          pendingPartId={pendingPartId ?? selectedPartId}
+          pendingProcessId={pendingProcessId}
+          pendingPartId={pendingPartId}
           appliedPartId={selectedPartId}
+          onPendingProcessChange={onPendingProcessChange}
           onPendingPartChange={onPendingPartChange}
           onQuery={() => {
             // 필터 초기화는 셀렉터 변경이 아니라 조회 시점에 한다
@@ -1840,20 +1861,29 @@ export function DutSpecTab({
         <div className="tp-section-head">
           <div>
             <div className="tp-section-title">DUT 스펙</div>
-            <div className="tp-section-desc">위 공법 · 대상 조회 결과입니다. Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다</div>
+            <div className="tp-section-desc">{hasQueriedScope ? '위 공법 · 대상 조회 결과입니다. Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다' : '공법과 대상을 선택하고 조회 버튼을 눌러 주세요. 조회하면 여기에 데이터가 채워집니다'}</div>
           </div>
           <div className="tp-result-metrics" aria-label="조회 결과 요약">
-            <span>전체 DUT<strong>{state.duts.length}</strong></span>
+            <span>전체 DUT<strong>{hasQueriedScope ? state.duts.length : 0}</strong></span>
             <span>표시<strong>{dutRows.length}</strong></span>
             <span>오류<strong className={errorDutCount > 0 ? 'is-bad' : undefined}>{errorDutCount}</strong></span>
-            <span>검증 통과율<strong className={plan.errCount > 0 ? 'is-bad' : undefined}>{passPct}%</strong></span>
+            <span>검증 통과율<strong className={hasQueriedScope && plan.errCount > 0 ? 'is-bad' : undefined}>{hasQueriedScope ? `${passPct}%` : '-'}</strong></span>
           </div>
         </div>
 
-        {toolbarBlock}
+        <div
+          aria-disabled={!hasQueriedScope}
+          style={hasQueriedScope ? undefined : { opacity: 0.55, pointerEvents: 'none' }}
+        >
+          {toolbarBlock}
+        </div>
 
         {/* type / module 필터 칩 */}
-        <div className="tp-filter-row">
+        <div
+          className="tp-filter-row"
+          aria-disabled={!hasQueriedScope}
+          style={hasQueriedScope ? undefined : { opacity: 0.55, pointerEvents: 'none' }}
+        >
           <span className="tp-filter-label">Type</span>
           <div className="tp-chip-row" aria-label="Type 필터">
           <button
@@ -1882,7 +1912,11 @@ export function DutSpecTab({
           </button>
           </div>
         </div>
-        <div className="tp-filter-row">
+        <div
+          className="tp-filter-row"
+          aria-disabled={!hasQueriedScope}
+          style={hasQueriedScope ? undefined : { opacity: 0.55, pointerEvents: 'none' }}
+        >
           <span className="tp-filter-label">Module</span>
           <div className="tp-chip-row" aria-label="Module 필터">
           <button
@@ -1936,7 +1970,7 @@ export function DutSpecTab({
             defaultIsOpen={false}
             trigger={
               <Text type="supporting" weight="semibold">
-                스펙 단위·기본값 ({state.specs.length})
+                스펙 단위·기본값 ({hasQueriedScope ? state.specs.length : 0})
               </Text>
             }
           >

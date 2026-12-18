@@ -7,11 +7,15 @@ import type { PartMasterRecord, ProcessRecord } from '../types';
 export interface ScopeQueryBarProps {
   processes?: ProcessRecord[];
   parts?: PartMasterRecord[];
-  /** 셀렉터에 표시되는 조회 조건 (아직 조회 전일 수 있음) */
-  pendingPartId?: string;
-  /** 아래 테이블에 실제로 조회돼 있는 대상 */
-  appliedPartId?: string;
-  /** 셀렉터 변경 — 조회 조건만 바꾸고 아래 결과는 건드리지 않는다 */
+  /** 셀렉터에 표시되는 공법 조회 조건 (미선택이면 null) */
+  pendingProcessId?: string | null;
+  /** 셀렉터에 표시되는 대상 조회 조건 (미선택이면 null) */
+  pendingPartId?: string | null;
+  /** 아래 테이블에 실제로 조회돼 있는 대상 (아직 조회 전이면 null) */
+  appliedPartId?: string | null;
+  /** 공법 셀렉터 변경 — 조회 조건만 바꾸고 아래 결과는 건드리지 않는다 */
+  onPendingProcessChange?: (processId: string) => void;
+  /** 대상 셀렉터 변경 — 조회 조건만 바꾸고 아래 결과는 건드리지 않는다 */
   onPendingPartChange?: (partId: string) => void;
   /** 조회 버튼 — pending 조건으로 한 번에 조회해 아래 결과를 갱신한다 */
   onQuery?: () => void | Promise<void>;
@@ -23,40 +27,47 @@ export interface ScopeQueryBarProps {
 
 /**
  * 공법 · 대상 조회 조건 — Test Plan의 최상위 구분.
- * 셀렉터를 바꿔도 아래 테이블은 그대로고, '조회' 버튼을 눌러야
- * 그 조건으로 한 번에 조회돼 하위 요소가 쭉 갱신된다.
+ * 처음 진입하면 아무것도 선택돼 있지 않고 아래 표도 비어 있다.
+ * 공법과 대상을 둘 다 고른 뒤 '조회' 버튼을 눌러야 그 조건으로
+ * 한 번에 조회돼 하위 요소가 쭉 채워진다.
  * Test Plan 탭과 최종 Test Plan 탭이 같은 자리·같은 모양으로 공유한다.
  */
 export function ScopeQueryBar({
   processes = [],
   parts = [],
+  pendingProcessId,
   pendingPartId,
   appliedPartId,
+  onPendingProcessChange,
   onPendingPartChange,
   onQuery,
   onOpenAddMaster,
   onOpenCompareWithBase,
 }: ScopeQueryBarProps) {
   const pendingPart = useMemo(
-    () => parts.find((p) => p.part_id === pendingPartId) ?? parts[0],
+    () => parts.find((p) => p.part_id === pendingPartId) ?? null,
     [parts, pendingPartId]
   );
   const appliedPart = useMemo(
-    () => parts.find((p) => p.part_id === appliedPartId) ?? parts[0],
+    () => parts.find((p) => p.part_id === appliedPartId) ?? null,
     [parts, appliedPartId]
   );
-  const isDirty =
-    !!pendingPart && !!appliedPart && pendingPart.part_id !== appliedPart.part_id;
-
-  const selectedProcessId =
-    pendingPart?.process_id ?? processes[0]?.process_id ?? '';
   const selectedProcess = processes.find(
-    (p) => p.process_id === selectedProcessId
+    (p) => p.process_id === pendingProcessId
   );
   const partsOfSelectedProcess = useMemo(
-    () => parts.filter((p) => p.process_id === selectedProcessId),
-    [parts, selectedProcessId]
+    () =>
+      pendingProcessId
+        ? parts.filter((p) => p.process_id === pendingProcessId)
+        : [],
+    [parts, pendingProcessId]
   );
+
+  const hasProcess = !!pendingProcessId;
+  const hasPart = !!pendingPart;
+  // 조회 가능: 공법·대상을 둘 다 골랐고, 아래 결과와 다른 조건일 때
+  const isDirty = hasPart && pendingPart.part_id !== appliedPartId;
+  const canQuery = hasProcess && isDirty;
 
   const processOptions = useMemo(
     () =>
@@ -77,18 +88,17 @@ export function ScopeQueryBar({
     [partsOfSelectedProcess]
   );
 
-  const handleSelectProcess = (procId: string) => {
-    const basePart =
-      parts.find((p) => p.process_id === procId && p.is_base) ??
-      parts.find((p) => p.process_id === procId);
-    if (basePart) {
-      onPendingPartChange?.(basePart.part_id);
-    }
-  };
-
-  const handleSelectPart = (partId: string) => {
-    onPendingPartChange?.(partId);
-  };
+  const stateText = !hasProcess
+    ? '공법과 대상을 선택하고 조회 버튼을 눌러 주세요'
+    : !hasPart
+      ? '대상을 선택하고 조회 버튼을 눌러 주세요'
+      : isDirty
+        ? appliedPart
+          ? `조회 조건이 변경됐어요. 아래는 아직 '${appliedPart.part_label}' 조회 결과입니다`
+          : '조회 버튼을 눌러 결과를 불러와 주세요'
+        : appliedPart
+          ? `아래는 '${appliedPart.part_label}' 조회 결과입니다`
+          : '';
 
   return (
     <div className="tp-scope-query" aria-label="공법 · 대상 조회 조건">
@@ -104,9 +114,10 @@ export function ScopeQueryBar({
           size="md"
           width="100%"
           hasSearch
-          value={selectedProcessId}
+          placeholder="공법을 선택해 주세요"
+          value={pendingProcessId ?? undefined}
           options={processOptions}
-          onChange={handleSelectProcess}
+          onChange={(procId) => onPendingProcessChange?.(procId)}
         />
         <div className="tp-scope-card-foot">
           <span className="tp-scope-sub">
@@ -140,9 +151,13 @@ export function ScopeQueryBar({
           size="md"
           width="100%"
           hasSearch
-          value={pendingPart?.part_id ?? ''}
+          placeholder={
+            hasProcess ? '대상을 선택해 주세요' : '공법을 먼저 선택해 주세요'
+          }
+          isDisabled={!hasProcess}
+          value={pendingPart?.part_id ?? undefined}
           options={partOptions}
-          onChange={handleSelectPart}
+          onChange={(partId) => onPendingPartChange?.(partId)}
         />
         <div className="tp-scope-card-foot">
           <span className="tp-scope-sub">
@@ -167,26 +182,24 @@ export function ScopeQueryBar({
       <div className="tp-scope-action">
         <Button
           size="md"
-          variant={isDirty ? 'primary' : 'secondary'}
+          variant={canQuery ? 'primary' : 'secondary'}
           icon={<Search size={14} />}
-          label={isDirty ? '조회 ●' : '조회'}
-          isDisabled={!isDirty}
+          label={canQuery ? '조회 ●' : '조회'}
+          isDisabled={!canQuery}
           tooltip={
-            isDirty
+            canQuery
               ? '선택한 공법 · 대상으로 아래 결과를 한 번에 조회합니다'
-              : '조회 조건이 바뀌면 조회할 수 있습니다'
+              : !hasProcess || !hasPart
+                ? '공법과 대상을 둘 다 선택하면 조회할 수 있습니다'
+                : '조회 조건이 바뀌면 조회할 수 있습니다'
           }
           onClick={() => void onQuery?.()}
         />
         <span
-          className={`tp-scope-state${isDirty ? ' is-dirty' : ''}`}
+          className={`tp-scope-state${canQuery ? ' is-dirty' : ''}`}
           role="status"
         >
-          {isDirty
-            ? `조회 조건이 변경됐어요. 아래는 아직 '${appliedPart?.part_label ?? ''}' 조회 결과입니다`
-            : appliedPart
-              ? `아래는 '${appliedPart.part_label}' 조회 결과입니다`
-              : ''}
+          {stateText}
         </span>
       </div>
     </div>
