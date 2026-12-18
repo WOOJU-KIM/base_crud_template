@@ -947,7 +947,7 @@ export function DutSpecTab({
       {
         key: 'module',
         header: 'module',
-        width: isClickEdit ? proportional(1, { minWidth: 84 }) : pixel(124),
+        width: isClickEdit ? proportional(1, { minWidth: 100 }) : pixel(124),
         renderCell: (item) => {
           if (isExcelD) return <Text type="code">{item.module}</Text>;
           if (isClickEdit) {
@@ -996,19 +996,19 @@ export function DutSpecTab({
       {
         key: 'dut',
         header: 'DUT 이름',
-        width: isClickEdit ? proportional(1.2, { minWidth: 88 }) : pixel(136),
+        width: isClickEdit ? proportional(1.2, { minWidth: 116 }) : pixel(136),
         renderCell: (item) => renderTextField(item, 'dut'),
       },
       {
         key: 'group',
         header: 'group',
-        width: isClickEdit ? proportional(0.9, { minWidth: 68 }) : pixel(108),
+        width: isClickEdit ? proportional(0.9, { minWidth: 80 }) : pixel(108),
         renderCell: (item) => renderTextField(item, 'group'),
       },
       {
         key: 'type',
         header: 'type',
-        width: isClickEdit ? proportional(1.1, { minWidth: 86 }) : pixel(148),
+        width: isClickEdit ? proportional(1.1, { minWidth: 108 }) : pixel(148),
         renderCell: (item) => {
           if (isExcelD) return <Text type="code">{item.type}</Text>;
           if (isClickEdit) {
@@ -1070,7 +1070,7 @@ export function DutSpecTab({
       {
         key: 'subtype',
         header: 'subtype',
-        width: isClickEdit ? proportional(1, { minWidth: 78 }) : pixel(136),
+        width: isClickEdit ? proportional(1, { minWidth: 100 }) : pixel(136),
         renderCell: (item) => {
           const subs = getSubtypeOptions(state, item.type);
           if (isExcelD) return <Text type="code">{item.subtype || 'DEFAULT'}</Text>;
@@ -1124,7 +1124,7 @@ export function DutSpecTab({
           ? '핀 번호'
           : `핀 번호 배정 (최대 ${maxPinCount})`,
         width: isClickEdit
-          ? proportional(1.5, { minWidth: 96 })
+          ? proportional(1.5, { minWidth: 160 })
           : pixel(pinsColWidth),
         renderCell: (item) => {
           const { slots, requiredCount } = getPinSlots(state, item.type);
@@ -1899,18 +1899,18 @@ export function DutSpecTab({
   return (
     <>
       <VStack gap={3} padding={3} height="100%" minHeight={0} width="100%">
-        {/* 통계 카드 4개 (미리보기 구성) */}
-        <div className="tp-stat-grid">
-          <div className="tp-stat-card">
-            <div className="tp-stat-label">전체 DUT</div>
-            <div className="tp-stat-value">{state.duts.length}</div>
-            <div className="tp-stat-sub">
+        {/* 요약 스트립: 전체/검증/공정/대상 컨텍스트 */}
+        <div className="tp-summary-strip">
+          <div className="tp-summary-cell">
+            <div className="tp-summary-label">전체 DUT</div>
+            <div className="tp-summary-value">{state.duts.length}</div>
+            <div className="tp-summary-sub">
               표시 {dutRows.length}건 · 오류 {errorDutCount}건
             </div>
           </div>
-          <div className="tp-stat-card">
-            <div className="tp-stat-label">검증 통과율</div>
-            <div className="tp-stat-value">{passPct}%</div>
+          <div className="tp-summary-cell">
+            <div className="tp-summary-label">검증 통과율</div>
+            <div className={`tp-summary-value${plan.errCount > 0 ? ' is-bad' : ''}`}>{passPct}%</div>
             <ProgressBar
               label="검증 통과율"
               isLabelHidden
@@ -1918,12 +1918,12 @@ export function DutSpecTab({
               max={100}
               variant={plan.errCount > 0 ? 'warning' : 'success'}
             />
-            <div className="tp-stat-sub">
+            <div className="tp-summary-sub">
               정상 {plan.okCount} / {plan.rows.length}행
             </div>
           </div>
-          <div className="tp-stat-card">
-            <div className="tp-stat-label">공정 Process ID</div>
+          <div className="tp-summary-cell">
+            <div className="tp-summary-label">공정 Process ID</div>
             <Selector
               label="공정 (Process ID)"
               isLabelHidden
@@ -1934,7 +1934,7 @@ export function DutSpecTab({
               options={processOptions}
               onChange={handleSelectProcess}
             />
-            <div className="tp-stat-sub">
+            <div className="tp-summary-sub">
               <Button
                 size="sm"
                 variant="ghost"
@@ -1944,8 +1944,8 @@ export function DutSpecTab({
               />
             </div>
           </div>
-          <div className="tp-stat-card">
-            <div className="tp-stat-label">대상 기본 / Part Master</div>
+          <div className="tp-summary-cell">
+            <div className="tp-summary-label">대상 기본 / Part Master</div>
             <Selector
               label="대상 (기본 / Part Master)"
               isLabelHidden
@@ -1956,7 +1956,7 @@ export function DutSpecTab({
               options={partOptions}
               onChange={handleSelectPart}
             />
-            <div className="tp-stat-sub">
+            <div className="tp-summary-sub">
               {selectedPart && !selectedPart.is_base ? (
                 <Button
                   size="sm"
@@ -1975,7 +1975,9 @@ export function DutSpecTab({
         {toolbarBlock}
 
         {/* type / module 필터 칩 */}
-        <div className="tp-chip-row" aria-label="Type 필터">
+        <div className="tp-filter-row">
+          <span className="tp-filter-label">Type</span>
+          <div className="tp-chip-row" aria-label="Type 필터">
           <button
             type="button"
             className={`tp-filter-chip${filterType === 'ALL' ? ' is-selected' : ''}`}
@@ -1990,7 +1992,7 @@ export function DutSpecTab({
               className={`tp-filter-chip${filterType === tp ? ' is-selected' : ''}`}
               onClick={() => setFilterType((cur) => (cur === tp ? 'ALL' : tp))}
             >
-              {tp} <Badge variant={filterType === tp ? 'blue' : 'neutral'} label={`${cnt}`} />
+              {tp} <span className="tp-chip-count">{cnt}</span>
             </button>
           ))}
           <button
@@ -1998,10 +2000,13 @@ export function DutSpecTab({
             className={`tp-filter-chip${onlyErrors ? ' is-selected' : ''}`}
             onClick={() => setOnlyErrors((v) => !v)}
           >
-            오류 DUT만 <Badge variant={errorDutCount > 0 ? 'red' : 'green'} label={`${errorDutCount}`} />
+            오류 DUT만 <span className="tp-chip-count">{errorDutCount}</span>
           </button>
+          </div>
         </div>
-        <div className="tp-chip-row" aria-label="Module 필터">
+        <div className="tp-filter-row">
+          <span className="tp-filter-label">Module</span>
+          <div className="tp-chip-row" aria-label="Module 필터">
           <button
             type="button"
             className={`tp-filter-chip${filterModule === 'ALL' ? ' is-selected' : ''}`}
@@ -2020,9 +2025,10 @@ export function DutSpecTab({
               {lockMap.has(lockMapKey('module', mod)) && (
                 <Badge variant="orange" label="결재중" />
               )}
-              <Badge variant={filterModule === mod ? 'blue' : 'neutral'} label={`${cnt}`} />
+              <span className="tp-chip-count">{cnt}</span>
             </button>
           ))}
+          </div>
         </div>
 
         {activeFilterStrip}
@@ -2052,19 +2058,21 @@ export function DutSpecTab({
             </div>
             <aside className="tp-inspector" aria-label="DUT 상세 인스펙터">
               {selectedDut ? (
-                <VStack gap={2}>
-                  <HStack hAlign="between" vAlign="center" gap={1}>
-                    <Text type="supporting" weight="semibold">
-                      {selectedDut.dut || '(새 DUT)'}
-                    </Text>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<PanelRightOpen size={13} />}
-                      label="상세 편집"
-                      onClick={() => setIsInspectorOpen(true)}
-                    />
-                  </HStack>
+                <>
+                  <div className="tp-inspector-head">
+                    <div className="tp-inspector-eyebrow">선택 DUT</div>
+                    <HStack hAlign="between" vAlign="center" gap={1}>
+                      <div className="tp-inspector-title">{selectedDut.dut || '(새 DUT)'}</div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<PanelRightOpen size={13} />}
+                        label="상세 편집"
+                        onClick={() => setIsInspectorOpen(true)}
+                      />
+                    </HStack>
+                  </div>
+                  <div className="tp-inspector-body">
                   <div>
                     {(
                       [
@@ -2083,32 +2091,32 @@ export function DutSpecTab({
                       </div>
                     ))}
                   </div>
-                  <Text type="supporting" weight="semibold">
-                    스펙 값
-                  </Text>
+                  <div className="tp-inspector-section">스펙 값</div>
                   {Object.entries(selectedDut.specValues).filter(([, v]) => v !== '').length === 0 ? (
                     <Text type="supporting" color="secondary">
                       입력된 스펙 값이 없습니다.
                     </Text>
                   ) : (
-                    <div className="tp-mini-grid">
+                    <div>
                       {Object.entries(selectedDut.specValues)
                         .filter(([, v]) => v !== '')
                         .map(([k, v]) => (
-                          <div className="tp-mini-card" key={k}>
-                            <div className="tp-stat-label">{k}</div>
-                            <Text type="supporting" weight="semibold">
-                              {String(v)}
-                            </Text>
+                          <div className="tp-kv-row" key={k}>
+                            <span className="tp-kv-key">{k}</span>
+                            <span className="tp-kv-val">{String(v)}</span>
                           </div>
                         ))}
                     </div>
                   )}
-                </VStack>
+                  </div>
+                </>
               ) : (
-                <Text type="supporting" color="secondary">
-                  행을 선택하면 DUT 상세가 여기에 표시됩니다.
-                </Text>
+                <div className="tp-inspector-body">
+                  <div className="tp-inspector-section" style={{ borderTop: 0, marginTop: 0 }}>선택 DUT</div>
+                  <Text type="supporting" color="secondary">
+                    행을 선택하면 DUT 상세가 여기에 표시됩니다.
+                  </Text>
+                </div>
               )}
             </aside>
           </div>

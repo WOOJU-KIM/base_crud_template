@@ -2509,44 +2509,44 @@ export function MasterCatalogTab({
       {/* 섹션별 연관 필터 칩 */}
       {activeSection === 'category' && (
         <>
-          <div className="tp-chip-row" aria-label="Type별 필터">
+          <div className="tp-filter-row"><span className="tp-filter-label">Type</span><div className="tp-chip-row" aria-label="Type별 필터">
             <button type="button" className={`tp-filter-chip${catFilterType === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterType('ALL')}>전체 Type</button>
             {state.types.map((t) => {
               const cnt = splitList(t.categories).length;
               if (cnt === 0) return null;
               return (
                 <button key={t.id} type="button" className={`tp-filter-chip${catFilterType === t.type ? ' is-selected' : ''}`} onClick={() => setCatFilterType((cur) => (cur === t.type ? 'ALL' : t.type))}>
-                  {t.type} <Badge variant={catFilterType === t.type ? 'blue' : 'neutral'} label={`${cnt}`} />
+                  {t.type} <span className="tp-chip-count">{cnt}</span>
                 </button>
               );
             })}
-          </div>
-          <div className="tp-chip-row" aria-label="Algorithm별 필터">
+          </div></div>
+          <div className="tp-filter-row"><span className="tp-filter-label">Algorithm</span><div className="tp-chip-row" aria-label="Algorithm별 필터">
             <button type="button" className={`tp-filter-chip${catFilterAlg === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg('ALL')}>전체 Algorithm</button>
             {state.algs.map((a) => {
               const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
               if (cnt === 0) return null;
               return (
                 <button key={a.id} type="button" className={`tp-filter-chip${catFilterAlg === a.algorithm ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg((cur) => (cur === a.algorithm ? 'ALL' : a.algorithm))}>
-                  {a.algorithm} <Badge variant={catFilterAlg === a.algorithm ? 'blue' : 'neutral'} label={`${cnt}`} />
+                  {a.algorithm} <span className="tp-chip-count">{cnt}</span>
                 </button>
               );
             })}
-          </div>
+          </div></div>
         </>
       )}
       {activeSection === 'algorithm' && (
-        <div className="tp-chip-row" aria-label="사용 상태 필터">
+        <div className="tp-filter-row"><span className="tp-filter-label">사용</span><div className="tp-chip-row" aria-label="사용 상태 필터">
           <button type="button" className={`tp-filter-chip${algUsedFilter === 'ALL' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('ALL')}>
-            전체 <Badge variant="neutral" label={`${state.algs.length}`} />
+            전체 <span className="tp-chip-count">{state.algs.length}</span>
           </button>
           <button type="button" className={`tp-filter-chip${algUsedFilter === 'USED' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('USED')}>
-            사용 중 <Badge variant="blue" label={`${algUsedCount}`} />
+            사용 중 <span className="tp-chip-count">{algUsedCount}</span>
           </button>
           <button type="button" className={`tp-filter-chip${algUsedFilter === 'UNUSED' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('UNUSED')}>
-            미사용 <Badge variant="neutral" label={`${state.algs.length - algUsedCount}`} />
+            미사용 <span className="tp-chip-count">{state.algs.length - algUsedCount}</span>
           </button>
-        </div>
+        </div></div>
       )}
       {/* 상단 1줄 툴바 */}
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">

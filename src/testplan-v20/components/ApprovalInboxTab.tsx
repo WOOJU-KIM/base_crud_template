@@ -132,16 +132,14 @@ export function ApprovalInboxTab({
   };
 
   return (
-    <div className="tp-approval-wrap">
-      <div className="tp-approval-split">
-        <div className="tp-approval-list tp-panel tp-panel-pad">
-          <VStack gap={3} height="100%" minHeight={0}>
-            <VStack gap={0.5}>
-              <Heading level={5}>결재 목록</Heading>
-              <Text type="supporting" color="secondary">
-                상태별로 상신된 변경 요청을 확인합니다
-              </Text>
-            </VStack>
+    <div className="tp-approval-split">
+        <div className="tp-approval-list">
+          <VStack gap={0} height="100%" minHeight={0}>
+            <div className="tp-approval-list-head">
+              <HStack hAlign="between" vAlign="center">
+                <Heading level={5}>결재 목록</Heading>
+                <Text type="supporting" color="secondary">대기 {pendingCount} / 전체 {requests.length}</Text>
+              </HStack>
             <SegmentedControl
               label="상태"
               size="sm"
@@ -156,6 +154,7 @@ export function ApprovalInboxTab({
               <SegmentedControlItem value="APPROVED" label="승인" />
               <SegmentedControlItem value="REJECTED" label="반려" />
             </SegmentedControl>
+            </div>
 
             <StackItem size="fill" isScrollable>
               <ScrollableArea label="결재 목록" axis="block" height="100%">
@@ -403,7 +402,6 @@ export function ApprovalInboxTab({
             )}
           </VStack>
         </div>
-      </div>
     </div>
   );
 }

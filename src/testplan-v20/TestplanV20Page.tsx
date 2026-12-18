@@ -3,10 +3,7 @@ import { Layout, LayoutHeader, LayoutContent } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
-import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
-import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import {
@@ -15,7 +12,7 @@ import {
 } from '@astryxdesign/core/SegmentedControl';
 import { useToast } from '@astryxdesign/core/Toast';
 import type { ThemeMode } from '@astryxdesign/core/theme';
-import './previewShell.css';
+import './consoleShell.css';
 import {
   Download,
   FileJson,
@@ -126,6 +123,24 @@ export function TestplanV20Page({
     return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undoStack]);
+  // Alt+1/2/3 섹션 이동 (입력 중에는 무시)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName?.toUpperCase() ?? '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+      const target: TestplanSection | null =
+        e.key === '1' ? 'dut-spec' : e.key === '2' ? 'master' : e.key === '3' ? 'approvals' : null;
+      if (target) {
+        e.preventDefault();
+        onSelectSection?.(target);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onSelectSection]);
+
   const [dutSubPane, setDutSubPane] = useState<DutSubPaneId>('p1');
   const [excelAll, setExcelAll] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<DbStatus>('loading');
@@ -424,13 +439,49 @@ export function TestplanV20Page({
     { id: 'approvals', label: '결재함', icon: Stamp },
   ];
 
+  const masterCount = state.types.length + state.items.length + state.algs.length;
+  const navCount = (id: TestplanSection) =>
+    id === 'dut-spec' ? state.duts.length : id === 'master' ? masterCount : pendingApprovals.length;
+  const sectionDesc =
+    section === 'master'
+      ? 'Type · Category · Algorithm 기준정보'
+      : section === 'approvals'
+      ? '상신된 변경 요청 검토 · 승인 · 반려'
+      : 'Module · DUT · Spec으로 최종 Test Plan 계산';
+  const dbLabel =
+    dbStatus === 'connected' ? 'DB 연결됨' : dbStatus === 'offline' ? '오프라인 (로컬 데이터)' : dbStatus === 'saving' ? '저장 중' : '불러오는 중';
+
   return (
-    <div className="tp-shell">
-      <div className="tp-frame">
-        <header className="tp-topnav">
-          <div>
-            <div className="tp-topnav-eyebrow">Testplan v20</div>
-            <div className="tp-topnav-title">{sectionLabel}</div>
+    <div className={`tp-shell${isNavCollapsed ? ' is-rail-collapsed' : ''}`}>
+      <aside className="tp-rail" aria-label="Testplan 섹션">
+        <div className="tp-rail-brand">
+          <div className="tp-rail-brand-name">Testplan</div>
+          <div className="tp-rail-brand-sub">기준정보 · DUT 스펙 · 결재<br />v20 콘솔</div>
+        </div>
+        <nav className="tp-rail-nav">
+          <div className="tp-rail-group-label">작업</div>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`tp-nav-item${section === item.id ? ' is-selected' : ''}`}
+                aria-current={section === item.id ? 'page' : undefined}
+                title={item.label}
+                onClick={() => onSelectSection?.(item.id)}
+              >
+                <Icon size={15} />
+                <span className="tp-nav-label">{item.label}</span>
+                <span className="tp-nav-count">{navCount(item.id)}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="tp-rail-foot">
+          <div className="tp-rail-status" title={dbLabel}>
+            <span className={`tp-status-dot${dbStatus === 'connected' ? ' is-ok' : dbStatus === 'offline' ? ' is-bad' : ''}`} />
+            <span className="tp-rail-status-text">{dbLabel}</span>
           </div>
           <SegmentedControl
             label="테마 전환"
@@ -438,133 +489,75 @@ export function TestplanV20Page({
             value={themeMode}
             onChange={(v) => onThemeModeChange?.(v as ThemeMode)}
           >
-            <SegmentedControlItem
-              value="light"
-              label="Light"
-              icon={<Sun size={13} />}
-            />
-            <SegmentedControlItem
-              value="dark"
-              label="Dark"
-              icon={<Moon size={13} />}
-            />
+            <SegmentedControlItem value="light" label="Light" icon={<Sun size={13} />} />
+            <SegmentedControlItem value="dark" label="Dark" icon={<Moon size={13} />} />
           </SegmentedControl>
-        </header>
-        <div className="tp-body">
-          <aside
-            className={`tp-sidenav${isNavCollapsed ? ' is-collapsed' : ''}`}
-            aria-label="Testplan 섹션"
+          <div className="tp-rail-hint">
+            <kbd>Alt</kbd>+<kbd>1</kbd> Plan · <kbd>Alt</kbd>+<kbd>2</kbd> 기준정보<br /><kbd>Alt</kbd>+<kbd>3</kbd> 결재함<br />
+            <kbd>Ctrl</kbd>+<kbd>Z</kbd> 되돌리기
+          </div>
+          <button
+            type="button"
+            className="tp-nav-item"
+            title={isNavCollapsed ? '메뉴 펼치기' : '메뉴 접기'}
+            onClick={() => setIsNavCollapsed((v) => !v)}
           >
-            <div className="tp-sidenav-head">
-              <div className="tp-sidenav-name">Testplan</div>
-              <div className="tp-sidenav-sub">기준정보 · DUT 스펙 · 결재</div>
-            </div>
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`tp-nav-item${
-                    section === item.id ? ' is-selected' : ''
-                  }`}
-                  aria-current={section === item.id ? 'page' : undefined}
-                  title={item.label}
-                  onClick={() => onSelectSection?.(item.id)}
-                >
-                  <Icon size={16} />
-                  <span className="tp-nav-label">{item.label}</span>
-                  {item.id === 'approvals' && pendingApprovals.length > 0 && (
-                    <Badge variant="blue" label={`${pendingApprovals.length}`} />
-                  )}
-                </button>
-              );
-            })}
-            <div className="tp-sidenav-foot">
-              <button
-                type="button"
-                className="tp-nav-item"
-                title={isNavCollapsed ? '메뉴 펼치기' : '메뉴 접기'}
-                onClick={() => setIsNavCollapsed((v) => !v)}
+            {isNavCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            <span className="tp-nav-label">접기</span>
+          </button>
+        </div>
+      </aside>
+      <div className="tp-work">
+        <header className="tp-topbar">
+          <div className="tp-breadcrumb">
+            <span className="tp-breadcrumb-root">Testplan</span>
+            <span className="tp-breadcrumb-sep">/</span>
+            <span className="tp-breadcrumb-current">{sectionLabel}</span>
+            <span className="tp-breadcrumb-desc">{sectionDesc}</span>
+          </div>
+          <div className="tp-topbar-actions">
+            {section === 'dut-spec' && (
+              <SegmentedControl
+                label="Test Plan 및 최종 Test Plan 전환"
+                size="sm"
+                value={dutSubPane}
+                onChange={(v) => setDutSubPane(v as DutSubPaneId)}
               >
-                {isNavCollapsed ? (
-                  <PanelLeftOpen size={16} />
-                ) : (
-                  <PanelLeftClose size={16} />
-                )}
-                <span className="tp-nav-label">접기</span>
-              </button>
-            </div>
-          </aside>
-          <main className="tp-main">
-            <div className="tp-panel tp-panel-fill">
+                <SegmentedControlItem value="p1" label={`Test Plan (${state.duts.length})`} />
+                <SegmentedControlItem value="p3" label={`최종 Test Plan (${plan.rows.length})`} />
+              </SegmentedControl>
+            )}
+          </div>
+        </header>
+        <div className="tp-statusbar" aria-label="현재 상태">
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">DUT</span><span className="tp-statusbar-val">{state.duts.length}</span></span>
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">최종 행</span><span className="tp-statusbar-val">{plan.rows.length}</span></span>
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">정상</span><span className="tp-statusbar-val">{plan.okCount}</span></span>
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">오류</span><span className={`tp-statusbar-val${plan.errCount > 0 ? ' is-warn' : ''}`}>{plan.errCount}</span></span>
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">미상신</span><span className={`tp-statusbar-val${unlockedChangeCount > 0 ? ' is-warn' : ''}`}>{unlockedChangeCount}</span></span>
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">결재 잠금</span><span className="tp-statusbar-val">{scopedLocks.length}</span></span>
+          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">결재 대기</span><span className="tp-statusbar-val">{pendingApprovals.length}</span></span>
+          <span className="tp-statusbar-spacer" />
+          <span className="tp-statusbar-cell" style={{ borderRight: 0 }}><span className="tp-statusbar-key">{dbLabel}</span></span>
+        </div>
+        {section !== 'approvals' && pendingApprovals.length > 0 && (
+          <div className="tp-alert-strip">
+            <strong>결재 대기 {pendingApprovals.length}건</strong>
+            <span className="tp-alert-strip-text">{pendingApprovals[0].title}</span>
+            <Button size="sm" variant="secondary" label="결재함 열기" onClick={() => onSelectSection?.('approvals')} />
+          </div>
+        )}
+        <main className="tp-content">
     <Layout
       defaultHasDividers
       header={
-        <LayoutHeader padding={3}>
+        <LayoutHeader padding={2}>
           <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
             {/* 좌측: 타이틀 + 섹션 설명 + 핵심 요약 */}
             <HStack gap={3} vAlign="center" wrap="wrap">
-              <VStack gap={0.5}>
-                <Heading level={2}>
-                  {section === 'master'
-                    ? 'Test 기준정보'
-                    : section === 'approvals'
-                    ? '결재함'
-                    : 'Test Plan'}
-                </Heading>
-                <Text type="supporting" color="secondary">
-                  {section === 'master'
-                    ? '타입 · 항목 · 알고리즘 기준정보를 관리합니다'
-                    : section === 'approvals'
-                    ? '상신된 변경 요청을 검토하고 승인·반려합니다'
-                    : '모듈 · DUT · 스펙으로 최종 Test Plan을 계산합니다'}
-                </Text>
-              </VStack>
-              {section === 'dut-spec' && (
-                <SegmentedControl
-                  label="Test Plan 및 최종 Test Plan 전환"
-                  size="sm"
-                  value={dutSubPane}
-                  onChange={(v) => setDutSubPane(v as DutSubPaneId)}
-                >
-                  <SegmentedControlItem
-                    value="p1"
-                    label={`Test Plan (${state.duts.length})`}
-                  />
-                  <SegmentedControlItem
-                    value="p3"
-                    label={`최종 Test Plan (${plan.rows.length})`}
-                  />
-                </SegmentedControl>
-              )}
-              {unlockedChangeCount > 0 && section !== 'approvals' && (
-                <Badge variant="orange" label={`미상신 ${unlockedChangeCount}건`} />
-              )}
-              {section !== 'approvals' && (
-                <Badge
-                  variant="blue"
-                  label={`결재 잠금 ${scopedLocks.length}건`}
-                />
-              )}
-              <Badge
-                variant={
-                  dbStatus === 'connected'
-                    ? 'green'
-                    : dbStatus === 'offline'
-                    ? 'red'
-                    : 'neutral'
-                }
-                label={
-                  dbStatus === 'connected'
-                    ? 'DB 연결됨'
-                    : dbStatus === 'offline'
-                    ? '오프라인'
-                    : dbStatus === 'saving'
-                    ? '저장 중'
-                    : '불러오는 중'
-                }
-              />
+              <Text type="supporting" color="secondary">
+                {section === 'approvals' ? '목록에서 결재를 선택하면 변경 내역이 표시됩니다' : '편집 내용은 결재 상신 전까지 미상신 상태로 유지됩니다'}
+              </Text>
             </HStack>
 
             {/* 우측: 되돌리기 + 결재 상신 + 내보내기 드롭다운 + 더보기 메뉴 */}
@@ -680,35 +673,11 @@ export function TestplanV20Page({
         <LayoutContent padding={0}>
           <VStack
             gap={0}
-            padding={
-              section === 'master' ||
-              section === 'approvals' ||
-              (section === 'dut-spec' && dutSubPane === 'p1')
-                ? 0
-                : 3
-            }
+            padding={0}
             height="100%"
             minHeight={0}
             width="100%"
           >
-            {section !== 'approvals' && pendingApprovals.length > 0 && (
-              <VStack paddingInline={3} paddingBlockStart={2}>
-                <Banner
-                  status="info"
-                  collapsible={false}
-                  title={`결재 대기 ${pendingApprovals.length}건 · ${pendingApprovals[0].title}`}
-                  endContent={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      label="결재함"
-                      onClick={() => onSelectSection?.('approvals')}
-                    />
-                  }
-                />
-              </VStack>
-            )}
-
             {/* 활성 섹션 본문: 남은 화면 높이를 100% 차지하며 내부 스프레드만 스크롤 */}
             <StackItem size="fill" isScrollable={false}>
               {section === 'approvals' ? (
@@ -771,9 +740,7 @@ export function TestplanV20Page({
         </LayoutContent>
       }
     />
-            </div>
-          </main>
-        </div>
+        </main>
       </div>
     <ApprovalSubmitDialog
       isOpen={approvalDialogOpen}

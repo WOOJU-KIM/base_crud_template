@@ -205,7 +205,7 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
   );
 
   return (
-    <VStack gap={3} height="100%" minHeight={0} width="100%">
+    <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <VStack gap={0.5}>
           <Heading level={5}>최종 Test Plan</Heading>
@@ -227,16 +227,28 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
         </HStack>
       </HStack>
 
-      <HStack gap={1.5} vAlign="center" wrap="wrap">
-        <Badge variant="neutral" label={`총 ${plan.rows.length}행`} />
-        <Badge variant="green" label={`정상 ${plan.okCount}`} />
-        {plan.errCount > 0 && (
-          <Badge variant="red" label={`오류 ${plan.errCount}`} />
-        )}
-        {plan.warnCount > 0 && (
-          <Badge variant="orange" label={`경고 ${plan.warnCount}`} />
-        )}
-      </HStack>
+      <div className="tp-summary-strip">
+        <div className="tp-summary-cell">
+          <div className="tp-summary-label">전체 행</div>
+          <div className="tp-summary-value">{plan.rows.length}</div>
+          <div className="tp-summary-sub">계산된 최종 Test Plan</div>
+        </div>
+        <div className="tp-summary-cell">
+          <div className="tp-summary-label">정상</div>
+          <div className="tp-summary-value">{plan.okCount}</div>
+          <div className="tp-summary-sub">검증 통과 행</div>
+        </div>
+        <div className="tp-summary-cell">
+          <div className="tp-summary-label">오류</div>
+          <div className={`tp-summary-value${plan.errCount > 0 ? ' is-bad' : ''}`}>{plan.errCount}</div>
+          <div className="tp-summary-sub">수정 후 재계산 필요</div>
+        </div>
+        <div className="tp-summary-cell">
+          <div className="tp-summary-label">경고</div>
+          <div className="tp-summary-value">{plan.warnCount}</div>
+          <div className="tp-summary-sub">확인 권장 행</div>
+        </div>
+      </div>
 
       <StackItem size="fill" isScrollable>
         <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
