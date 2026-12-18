@@ -103,7 +103,7 @@ export function ScopeQueryBar({
         <div className="tp-scope-card-head">
           <span className="tp-scope-step">1</span>
           <span className="tp-scope-label">공법</span>
-          <span className="tp-scope-desc">Process ID</span>
+          <span className="tp-scope-desc">Process Group</span>
           {onOpenAddMaster && (
             <span className="tp-scope-head-action">
               <Button
