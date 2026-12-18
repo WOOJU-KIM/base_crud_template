@@ -40,7 +40,7 @@ import { SpreadsheetCrudTemplate } from './templates/spreadsheet-crud';
 import { SpecWorkbenchCrudTemplate } from './templates/spec-workbench-crud';
 import { FlatTableCrudTemplate } from './templates/flat-table-crud';
 import { DesignMasterPage } from './design-master';
-import { TestplanV20Page } from './testplan-v20';
+import { TestplanV20Page, type TestplanShellStatus } from './testplan-v20';
 import {
   analysisSpecDomainConfig,
   analysisSpreadsheetDomainConfig,
@@ -89,6 +89,7 @@ export function App() {
   const [isNavExpanded, setIsNavExpanded] = useState<boolean>(false);
   const [isNavPinned, setIsNavPinned] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
+  const [testplanStatus, setTestplanStatus] = useState<TestplanShellStatus | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
@@ -159,7 +160,6 @@ export function App() {
         variant="section"
         contentPadding={0}
         topNav={
-          isTestplanTab ? undefined : (
           <TopNav
             label="통합 기준정보 & Wafer Shot Map 상단 내비게이션"
             heading={
@@ -201,7 +201,6 @@ export function App() {
               </HStack>
             }
           />
-          )
         }
       >
         <div
@@ -255,8 +254,7 @@ export function App() {
             {activeTab === 'design-master' && <DesignMasterPage />}
             {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
-                themeMode={themeMode}
-                onThemeModeChange={setThemeMode}
+                onStatusChange={setTestplanStatus}
                 section={
                   activeTab === 'testplan-master'
                     ? 'master'
@@ -281,6 +279,20 @@ export function App() {
 
       {/* 좌측 플로팅 번호 메뉴 (Base CRUD 1~4 + Wafer Shot Map 5~6) */}
       <FloatingNavMenu
+        itemBadges={
+          testplanStatus
+            ? {
+                'testplan-dut-spec': testplanStatus.dutCount,
+                'testplan-master': testplanStatus.masterCount,
+                'testplan-approvals': testplanStatus.pendingApprovalCount,
+              }
+            : undefined
+        }
+        footerStatus={
+          isTestplanTab && testplanStatus
+            ? { label: testplanStatus.dbLabel, tone: testplanStatus.dbTone }
+            : null
+        }
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         isExpanded={isNavExpanded}
