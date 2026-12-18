@@ -31,6 +31,7 @@ import {
   type TableColumn,
 } from '@astryxdesign/core/Table';
 import { VirtualTable } from './VirtualTable';
+import { useSelectedChipScroll } from './useSelectedChipScroll';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Plus,
@@ -174,6 +175,8 @@ export function DutSpecTab({
   const [filterType, setFilterType] = useState('ALL');
   const [filterModule, setFilterModule] = useState('ALL');
   const [onlyErrors, setOnlyErrors] = useState(false);
+  const typeFilterRowRef = useSelectedChipScroll([filterType, onlyErrors]);
+  const moduleFilterRowRef = useSelectedChipScroll([filterModule]);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
@@ -1880,7 +1883,7 @@ export function DutSpecTab({
           style={hasQueriedScope ? undefined : { opacity: 0.55, pointerEvents: 'none' }}
         >
           <span className="tp-filter-label">Type</span>
-          <div className="tp-chip-row" aria-label="Type 필터">
+          <div ref={typeFilterRowRef} className="tp-chip-row" aria-label="Type 필터">
           <button
             type="button"
             className={`tp-filter-chip${filterType === 'ALL' ? ' is-selected' : ''}`}
@@ -1913,7 +1916,7 @@ export function DutSpecTab({
           style={hasQueriedScope ? undefined : { opacity: 0.55, pointerEvents: 'none' }}
         >
           <span className="tp-filter-label">Module</span>
-          <div className="tp-chip-row" aria-label="Module 필터">
+          <div ref={moduleFilterRowRef} className="tp-chip-row" aria-label="Module 필터">
           <button
             type="button"
             className={`tp-filter-chip${filterModule === 'ALL' ? ' is-selected' : ''}`}

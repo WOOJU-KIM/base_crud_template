@@ -117,11 +117,33 @@
   text-transform: uppercase;
   color: var(--color-text-secondary, #737373);
 }
-.tp-chip-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.tp-chip-row {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+  height: 34px;
+  padding-bottom: 7px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-secondary, #a3a3a3) transparent;
+}
+.tp-chip-row::-webkit-scrollbar { height: 6px; }
+.tp-chip-row::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-text-secondary, #a3a3a3);
+}
+.tp-chip-row::-webkit-scrollbar-track { background: transparent; }
 .tp-filter-chip {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   padding: 4px 10px;
   border-radius: 999px;
   transition: background-color 120ms ease, border-color 120ms ease;
@@ -343,8 +365,8 @@
 .tp-subhead { font-size: var(--tp-h2); font-weight: 700; }
 
 /* ---------- 기준정보 종류 탭 (Type/Category/Algorithm 구분) ----------
- * 섹션 제목(Test 기준정보) 아래에 둔다 — 제목보다 위에 있으면 안 된다.
- * 카드 3개로 앉히고 선택은 틴트+인디케이터로 절제해 표시. */
+ * 전역 제목과 중복되는 섹션 제목 없이 카드 3개를 맨 위에 둔다.
+ * 선택은 틴트+인디케이터로 절제해 표시. */
 .tp-master-tabs {
   flex: 0 0 auto;
   display: grid;
