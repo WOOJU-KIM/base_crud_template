@@ -35,30 +35,6 @@
   min-height: 0;
 }
 
-/* 상태 스트립: 배지 나열 대신 한 줄 텍스트 상태판 */
-.tp-statusbar {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
-  background: var(--color-background-body, #fafafa);
-  font-size: 12px;
-}
-.tp-statusbar-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-right: 1px solid var(--color-border, #e5e5e5);
-  white-space: nowrap;
-}
-.tp-statusbar-key { color: var(--color-text-secondary, #737373); }
-.tp-statusbar-val { font-family: var(--tp-mono); font-weight: 700; }
-.tp-statusbar-val.is-warn { color: var(--color-error, #dc2626); }
-.tp-statusbar-spacer { flex: 1; }
-.tp-statusbar-action { padding: 2px 10px; }
-
 /* 결재 대기 알림 스트립 */
 .tp-alert-strip {
   display: flex;

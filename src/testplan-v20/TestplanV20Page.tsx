@@ -448,17 +448,6 @@ export function TestplanV20Page({
             ))}
           </div>
         )}
-        <div className="tp-statusbar" aria-label="현재 상태">
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">DUT</span><span className="tp-statusbar-val">{state.duts.length}</span></span>
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">최종 행</span><span className="tp-statusbar-val">{plan.rows.length}</span></span>
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">정상</span><span className="tp-statusbar-val">{plan.okCount}</span></span>
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">오류</span><span className={`tp-statusbar-val${plan.errCount > 0 ? ' is-warn' : ''}`}>{plan.errCount}</span></span>
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">미상신</span><span className={`tp-statusbar-val${unlockedChangeCount > 0 ? ' is-warn' : ''}`}>{unlockedChangeCount}</span></span>
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">결재 잠금</span><span className="tp-statusbar-val">{scopedLocks.length}</span></span>
-          <span className="tp-statusbar-cell"><span className="tp-statusbar-key">결재 대기</span><span className="tp-statusbar-val">{pendingApprovals.length}</span></span>
-          <span className="tp-statusbar-spacer" />
-          <span className="tp-statusbar-cell" style={{ borderRight: 0 }}><span className="tp-statusbar-key">{dbLabel}</span></span>
-        </div>
         {section !== 'approvals' && pendingApprovals.length > 0 && (
           <div className="tp-alert-strip">
             <strong>결재 대기 {pendingApprovals.length}건</strong>

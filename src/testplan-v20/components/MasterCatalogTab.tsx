@@ -59,7 +59,7 @@ export type MasterSectionId = 'type' | 'category' | 'algorithm';
 
 export interface MasterCatalogTabProps {
   state: TpState;
-  /** 종류 탭은 페이지 최상단(상태 스트립 위)에서 렌더링 — 상태는 페이지가 소유 */
+  /** 종류 탭은 페이지 최상단에서 렌더링 — 상태는 페이지가 소유 */
   activeSection: MasterSectionId;
   excelModeGlobal: boolean;
   locks?: ApprovalLock[];
