@@ -692,129 +692,137 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       }
     });
 
+    // FET + i_target 두 값("-100E-9 -10E-9")이면 VT 행을 값마다 복제한다.
+    const iTargetTokens = String(d.specValues.i_target ?? '').trim().split(/\s+/).filter(Boolean);
+    const iTargetNums = iTargetTokens.map((t) => toNum(t));
+    const iTargetVariants: Array<{ suffix: string; value: number } | null> =
+      typeName === 'FET' && iTargetTokens.length === 2 && iTargetNums.every((n) => n !== null)
+        ? iTargetTokens.map((t, i) => ({ suffix: `_${t.replace(/^-/, '')}`, value: iTargetNums[i] as number }))
+        : [null];
+
     selectedItems.forEach((it) => {
-      const re = [...errs];
-      const rw = [...warns];
-      const rn: string[] = [];
-      const measCode = it.item.trim();
-      const im = itemMetaCache.get(it.id);
+      const variants = it.item.trim() === 'VT' ? iTargetVariants : [null];
+      variants.forEach((variant) => {
+        const re = [...errs];
+        const rw = [...warns];
+        const rn: string[] = [];
+        const measCode = it.item.trim();
+        const variantSuffix = variant?.suffix ?? '';
+        const measCodeVariant = `${measCode}${variantSuffix}`;
+        const rowVars = variant ? { ...vars, i_target: variant.value } : vars;
+        const im = itemMetaCache.get(it.id);
 
-      const ipins = im?.usePins ?? pinOrderList;
-      const pmap = im?.pmap ?? {};
-      const rv: Record<string, string | number> = {};
-      const owners: Record<string, string> = {};
+        const ipins = im?.usePins ?? pinOrderList;
+        const pmap = im?.pmap ?? {};
+        const rv: Record<string, string | number> = {};
+        const owners: Record<string, string> = {};
 
-      ipins.forEach((pinName) => {
-        const algPinKey = pmap[pinName];
-        if (!algPinKey) {
-          re.push(`[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`);
-          return;
-        }
-        const si = slots.indexOf(pinName);
-        if (si < 0) {
-          re.push(
-            `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`
-          );
-          return;
-        }
-        const val = (d.pins[si] ?? '').trim();
-        if (!val) {
-          const pinMsg = `[DUT · Category:${measCode}] 옵션 핀 미입력 (${pinName})`;
-          if (si >= requiredCount && !re.includes(pinMsg)) {
-            re.push(pinMsg);
+        ipins.forEach((pinName) => {
+          const algPinKey = pmap[pinName];
+          if (!algPinKey) {
+            re.push(`[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`);
+            return;
           }
-          return;
-        }
-        rv[algPinKey] = val.replace(/_/g, ' ');
-      });
-
-      const alg = im?.alg ?? null;
-      const algLabel = it.algorithm.trim() || '(미지정)';
-      const plist = im?.plist ?? [];
-      if (plist.length === 0) {
-        Object.entries(d.specValues).forEach(([k, v]) => {
-          if (k === 'polarity' || !String(v).trim()) return;
-          const n = toNum(v);
-          rv[k] = n === null ? String(v).trim() : n;
-          owners[k] = 'device';
-        });
-        if (pol) {
-          rv.polarity = pol;
-          owners.polarity = 'device';
-        }
-        rn.push('기본 스펙 직접 전달');
-      } else {
-        const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
-
-        plist.forEach(([name, defExpr]) => {
-          const cp = cpMap.get(name);
-          const ptype = cp ? cp.type : 'STRING';
-          const sg = cp?.signed ? vars.sign : 1;
-          try {
-            if (ptype === 'REAL_LIST') {
-              rv[name] = splitList(defExpr)
-                .map((x) => {
-                  const n = toNum(x);
-                  const val = n !== null ? n : evalExpr(x, vars);
-                  return String(formatTyped('REAL', val * sg));
-                })
-                .join(',');
-            } else if (ptype === 'STRING') {
-              rv[name] = defExpr;
-            } else {
-              const n = toNum(defExpr);
-              const val = n !== null ? n : evalExpr(defExpr, vars);
-              rv[name] = formatTyped(ptype, val * sg);
-            }
-            owners[name] = cp ? cp.domain : 'test';
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : '계산 오류';
+          const si = slots.indexOf(pinName);
+          if (si < 0) {
             re.push(
-              `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`
+              `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`
             );
+            return;
           }
+          const val = (d.pins[si] ?? '').trim();
+          if (!val) return;
+          rv[algPinKey] = val.replace(/_/g, ' ');
         });
-      }
 
-      const outputs: PlanOutput[] = (im?.outputPairs ?? []).map(
-        ([sourceKey, code]) => ({
-          code,
-          name: makeOutputName(dutName, code, groupName),
-          source_key: sourceKey,
-          enabled: true,
-        })
-      );
+        const alg = im?.alg ?? null;
+        const algLabel = it.algorithm.trim() || '(미지정)';
+        const plist = im?.plist ?? [];
+        if (plist.length === 0) {
+          Object.entries(d.specValues).forEach(([k, v]) => {
+            if (k === 'polarity' || !String(v).trim()) return;
+            const n = toNum(v);
+            rv[k] = n === null ? String(v).trim() : n;
+            owners[k] = 'device';
+          });
+          if (pol) {
+            rv.polarity = pol;
+            owners.polarity = 'device';
+          }
+          rn.push('기본 스펙 직접 전달');
+        } else {
+          const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
 
-      if (outputs.length === 0) {
-        re.push(`[Category:${measCode}] 출력 맵핑(output_map) 없음`);
-      }
-      if (!alg) {
-        re.push(
-          `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`
+          plist.forEach(([name, defExpr]) => {
+            const cp = cpMap.get(name);
+            const ptype = cp ? cp.type : 'STRING';
+            const sg = cp?.signed ? vars.sign : 1;
+            try {
+              if (ptype === 'REAL_LIST') {
+                rv[name] = splitList(defExpr)
+                  .map((x) => {
+                    const n = toNum(x);
+                    const val = n !== null ? n : evalExpr(x, rowVars);
+                    return String(formatTyped('REAL', val * sg));
+                  })
+                  .join(',');
+              } else if (ptype === 'STRING') {
+                rv[name] = defExpr;
+              } else {
+                const n = toNum(defExpr);
+                const val = n !== null ? n : evalExpr(defExpr, rowVars);
+                rv[name] = formatTyped(ptype, val * sg);
+              }
+              owners[name] = cp ? cp.domain : 'test';
+            } catch (e) {
+              const msg = e instanceof Error ? e.message : '계산 오류';
+              re.push(
+                `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`
+              );
+            }
+          });
+        }
+
+        const outputs: PlanOutput[] = (im?.outputPairs ?? []).map(
+          ([sourceKey, code]) => ({
+            code: `${code}${variantSuffix}`,
+            name: makeOutputName(dutName, `${code}${variantSuffix}`, groupName),
+            source_key: sourceKey,
+            enabled: true,
+          })
         );
-      }
 
-      const sdkAlg = im?.sdkAlg ?? '';
+        if (outputs.length === 0) {
+          re.push(`[Category:${measCode}] 출력 맵핑(output_map) 없음`);
+        }
+        if (!alg) {
+          re.push(
+            `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`
+          );
+        }
 
-      rows.push({
-        id: `plan-${d.id}-${measCode}`,
-        seq: 0,
-        dutId: d.id,
-        item_key: `${moduleName}.${dutName}.${groupName}.${measCode}`,
-        module: moduleName,
-        dut: dutName,
-        group: groupName,
-        dut_type: typeName,
-        subtype: sub === 'DEFAULT' ? null : sub,
-        polarity: pol,
-        meas_code: measCode,
-        sdk_algorithm: sdkAlg,
-        outputs,
-        resolved_values: rv,
-        param_owners: owners,
-        errs: uniqStrings(re),
-        warns: uniqStrings(rw),
-        notes: rn,
+        const sdkAlg = im?.sdkAlg ?? '';
+
+        rows.push({
+          id: `plan-${d.id}-${measCodeVariant}`,
+          seq: 0,
+          dutId: d.id,
+          item_key: `${moduleName}.${dutName}.${groupName}.${measCodeVariant}`,
+          module: moduleName,
+          dut: dutName,
+          group: groupName,
+          dut_type: typeName,
+          subtype: sub === 'DEFAULT' ? null : sub,
+          polarity: pol,
+          meas_code: measCodeVariant,
+          sdk_algorithm: sdkAlg,
+          outputs,
+          resolved_values: rv,
+          param_owners: owners,
+          errs: uniqStrings(re),
+          warns: uniqStrings(rw),
+          notes: rn,
+        });
       });
     });
   });

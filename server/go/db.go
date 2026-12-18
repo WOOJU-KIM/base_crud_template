@@ -813,6 +813,26 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 	seq := seqStart
 	ts := nowISO()
 
+	// FET + i_target 두 값("-100E-9 -10E-9")이면 VT 행을 값마다 복제한다.
+	type iTargetVariant struct {
+		suffix string
+		value  float64
+		has    bool
+	}
+	iTargetVariants := []iTargetVariant{{}}
+	if d.TypeCode == "FET" {
+		if toks := strings.Fields(specsMap["i_target"]); len(toks) == 2 {
+			v1, ok1 := toNum(toks[0])
+			v2, ok2 := toNum(toks[1])
+			if ok1 && ok2 {
+				iTargetVariants = []iTargetVariant{
+					{suffix: "_" + strings.TrimPrefix(toks[0], "-"), value: v1, has: true},
+					{suffix: "_" + strings.TrimPrefix(toks[1], "-"), value: v2, has: true},
+				}
+			}
+		}
+	}
+
 	for _, cc := range mc.TypeCats[d.TypeCode] {
 		if !selSet[cc] {
 			continue
@@ -821,176 +841,191 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		if !ok {
 			continue
 		}
-		errs := append([]string{}, baseErrs...)
-		alg, hasAlg := mc.Algs[cat.AlgorithmID]
-
-		ipins := splitList(cat.UsePins)
-		if len(ipins) == 0 {
-			ipins = reqPins
+		variants := []iTargetVariant{{}}
+		if cc == "VT" {
+			variants = iTargetVariants
 		}
-		pmap := make(map[string]string)
-		for _, pair := range kvLines(cat.PinMap) {
-			pmap[pair[1]] = pair[0]
-		}
-
-		rv := make(map[string]any)
-		owners := make(map[string]string)
-
-		for _, pn := range ipins {
-			akey, ok := pmap[pn]
-			if !ok {
-				errs = append(errs, fmt.Sprintf("핀 맵핑 없음: %s", pn))
-				continue
-			}
-			if pv := strings.TrimSpace(pinsMap[pn]); pv != "" {
-				rv[akey] = strings.ReplaceAll(pv, "_", " ")
-			}
-		}
-
-		// Parse algorithm param metadata
-		type pmeta struct {
-			ptype  string
-			domain string
-			signed bool
-		}
-		algMeta := make(map[string]pmeta)
-		signedSet := make(map[string]bool, len(cat.SignedParams))
-		for _, sp := range cat.SignedParams {
-			signedSet[sp] = true
-		}
-		if hasAlg {
-			for _, p := range parseAlgParamsDef(alg.ParamsDef) {
-				algMeta[p.Name] = pmeta{
-					ptype:  p.Type,
-					domain: p.Domain,
-					signed: p.Signed || signedSet[p.Name],
+		for _, variant := range variants {
+			ccVariant := cc + variant.suffix
+			rowVars := varsEnv
+			if variant.has {
+				rowVars = make(map[string]float64, len(varsEnv)+1)
+				for k, v := range varsEnv {
+					rowVars[k] = v
 				}
+				rowVars["i_target"] = variant.value
 			}
-		}
+			errs := append([]string{}, baseErrs...)
+			alg, hasAlg := mc.Algs[cat.AlgorithmID]
 
-		plist := kvLines(cat.ParamsExpr)
-		if len(plist) == 0 {
-			for k, v := range specsMap {
-				if k == "polarity" || strings.TrimSpace(v) == "" {
+			ipins := splitList(cat.UsePins)
+			if len(ipins) == 0 {
+				ipins = reqPins
+			}
+			pmap := make(map[string]string)
+			for _, pair := range kvLines(cat.PinMap) {
+				pmap[pair[1]] = pair[0]
+			}
+
+			rv := make(map[string]any)
+			owners := make(map[string]string)
+
+			for _, pn := range ipins {
+				akey, ok := pmap[pn]
+				if !ok {
+					errs = append(errs, fmt.Sprintf("핀 맵핑 없음: %s", pn))
 					continue
 				}
-				if n, ok := toNum(v); ok {
-					rv[k] = n
-				} else {
-					rv[k] = strings.TrimSpace(v)
+				if pv := strings.TrimSpace(pinsMap[pn]); pv != "" {
+					rv[akey] = strings.ReplaceAll(pv, "_", " ")
 				}
-				owners[k] = "device"
 			}
-		} else {
-			for _, pair := range plist {
-				pname, expr := pair[0], pair[1]
-				meta, ok := algMeta[pname]
-				if !ok {
-					meta = pmeta{ptype: "STRING", domain: "test", signed: signedSet[pname]}
-				}
-				sg := 1.0
-				if meta.signed {
-					sg = varsEnv["sign"]
-				}
-				switch meta.ptype {
-				case "REAL_LIST":
-					var vals []string
-					var evalErr error
-					for _, tok := range splitList(expr) {
-						v0, ok := toNum(tok)
-						if !ok {
-							v0, evalErr = evalExpr(tok, varsEnv)
-							if evalErr != nil {
-								break
-							}
-						}
-						vals = append(vals, fmt.Sprint(formatTyped("REAL", v0*sg)))
+
+			// Parse algorithm param metadata
+			type pmeta struct {
+				ptype  string
+				domain string
+				signed bool
+			}
+			algMeta := make(map[string]pmeta)
+			signedSet := make(map[string]bool, len(cat.SignedParams))
+			for _, sp := range cat.SignedParams {
+				signedSet[sp] = true
+			}
+			if hasAlg {
+				for _, p := range parseAlgParamsDef(alg.ParamsDef) {
+					algMeta[p.Name] = pmeta{
+						ptype:  p.Type,
+						domain: p.Domain,
+						signed: p.Signed || signedSet[p.Name],
 					}
-					if evalErr != nil {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%v)", pname, evalErr))
+				}
+			}
+
+			plist := kvLines(cat.ParamsExpr)
+			if len(plist) == 0 {
+				for k, v := range specsMap {
+					if k == "polarity" || strings.TrimSpace(v) == "" {
+						continue
+					}
+					if n, ok := toNum(v); ok {
+						rv[k] = n
 					} else {
-						rv[pname] = strings.Join(vals, ",")
-						owners[pname] = meta.domain
+						rv[k] = strings.TrimSpace(v)
 					}
-				case "STRING":
-					rv[pname] = expr
-					owners[pname] = meta.domain
-				default:
-					v0, ok := toNum(expr)
-					var evalErr error
+					owners[k] = "device"
+				}
+			} else {
+				for _, pair := range plist {
+					pname, expr := pair[0], pair[1]
+					meta, ok := algMeta[pname]
 					if !ok {
-						v0, evalErr = evalExpr(expr, varsEnv)
+						meta = pmeta{ptype: "STRING", domain: "test", signed: signedSet[pname]}
 					}
-					if evalErr != nil {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%v)", pname, evalErr))
-					} else {
-						rv[pname] = formatTyped(meta.ptype, v0*sg)
+					sg := 1.0
+					if meta.signed {
+						sg = varsEnv["sign"]
+					}
+					switch meta.ptype {
+					case "REAL_LIST":
+						var vals []string
+						var evalErr error
+						for _, tok := range splitList(expr) {
+							v0, ok := toNum(tok)
+							if !ok {
+								v0, evalErr = evalExpr(tok, rowVars)
+								if evalErr != nil {
+									break
+								}
+							}
+							vals = append(vals, fmt.Sprint(formatTyped("REAL", v0*sg)))
+						}
+						if evalErr != nil {
+							errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%v)", pname, evalErr))
+						} else {
+							rv[pname] = strings.Join(vals, ",")
+							owners[pname] = meta.domain
+						}
+					case "STRING":
+						rv[pname] = expr
 						owners[pname] = meta.domain
+					default:
+						v0, ok := toNum(expr)
+						var evalErr error
+						if !ok {
+							v0, evalErr = evalExpr(expr, rowVars)
+						}
+						if evalErr != nil {
+							errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%v)", pname, evalErr))
+						} else {
+							rv[pname] = formatTyped(meta.ptype, v0*sg)
+							owners[pname] = meta.domain
+						}
 					}
 				}
 			}
-		}
 
-		type outObj struct {
-			Code      string `json:"code"`
-			Name      string `json:"name"`
-			SourceKey string `json:"source_key"`
-			Enabled   bool   `json:"enabled"`
-		}
-		var outputs []outObj
-		for _, pair := range kvLines(cat.OutputMap) {
-			sk, ocode := pair[0], pair[1]
-			oname := fmt.Sprintf("%s~%s_%s", d.DutName, ocode, d.GrpName)
-			if d.GrpName == "DEFAULT" {
-				oname = fmt.Sprintf("%s~%s", d.DutName, ocode)
+			type outObj struct {
+				Code      string `json:"code"`
+				Name      string `json:"name"`
+				SourceKey string `json:"source_key"`
+				Enabled   bool   `json:"enabled"`
 			}
-			outputs = append(outputs, outObj{Code: ocode, Name: oname, SourceKey: sk, Enabled: true})
-		}
-		if outputs == nil {
-			outputs = []outObj{}
-		}
-		if errs == nil {
-			errs = []string{}
-		}
+			var outputs []outObj
+			for _, pair := range kvLines(cat.OutputMap) {
+				sk, ocode := pair[0], pair[1]+variant.suffix
+				oname := fmt.Sprintf("%s~%s_%s", d.DutName, ocode, d.GrpName)
+				if d.GrpName == "DEFAULT" {
+					oname = fmt.Sprintf("%s~%s", d.DutName, ocode)
+				}
+				outputs = append(outputs, outObj{Code: ocode, Name: oname, SourceKey: sk, Enabled: true})
+			}
+			if outputs == nil {
+				outputs = []outObj{}
+			}
+			if errs == nil {
+				errs = []string{}
+			}
 
-		outJSON, _ := json.Marshal(outputs)
-		rvJSON, _ := json.Marshal(rv)
-		ownJSON, _ := json.Marshal(owners)
-		errJSON, _ := json.Marshal(errs)
+			outJSON, _ := json.Marshal(outputs)
+			rvJSON, _ := json.Marshal(rv)
+			ownJSON, _ := json.Marshal(owners)
+			errJSON, _ := json.Marshal(errs)
 
-		var subPtr *string
-		if d.Subtype != "DEFAULT" && d.Subtype != "" {
-			subVal := d.Subtype
-			subPtr = &subVal
-		}
-		sdkAlg := ""
-		if hasAlg {
-			sdkAlg = alg.SDKName
-		}
+			var subPtr *string
+			if d.Subtype != "DEFAULT" && d.Subtype != "" {
+				subVal := d.Subtype
+				subPtr = &subVal
+			}
+			sdkAlg := ""
+			if hasAlg {
+				sdkAlg = alg.SDKName
+			}
 
-		outRows = append(outRows, PlanItemRow{
-			PlanItemID:         fmt.Sprintf("r%d__%s__%s", d.RevID, d.DutID, cc),
-			RevID:              d.RevID,
-			DutID:              d.DutID,
-			SeqNo:              seq,
-			ItemKey:            fmt.Sprintf("%s.%s.%s.%s", d.ModuleName, d.DutName, d.GrpName, cc),
-			ModuleName:         d.ModuleName,
-			DutName:            d.DutName,
-			GrpName:            d.GrpName,
-			DutType:            d.TypeCode,
-			Subtype:            subPtr,
-			Polarity:           pol,
-			MeasCode:           cc,
-			SdkAlgorithm:       sdkAlg,
-			OutputsJSON:        string(outJSON),
-			ResolvedValuesJSON: string(rvJSON),
-			ParamOwnersJSON:    string(ownJSON),
-			ErrCnt:             len(errs),
-			ErrsJSON:           string(errJSON),
-			WarnsJSON:          "[]",
-			CreatedAt:          ts,
-		})
-		seq++
+			outRows = append(outRows, PlanItemRow{
+				PlanItemID:         fmt.Sprintf("r%d__%s__%s", d.RevID, d.DutID, ccVariant),
+				RevID:              d.RevID,
+				DutID:              d.DutID,
+				SeqNo:              seq,
+				ItemKey:            fmt.Sprintf("%s.%s.%s.%s", d.ModuleName, d.DutName, d.GrpName, ccVariant),
+				ModuleName:         d.ModuleName,
+				DutName:            d.DutName,
+				GrpName:            d.GrpName,
+				DutType:            d.TypeCode,
+				Subtype:            subPtr,
+				Polarity:           pol,
+				MeasCode:           ccVariant,
+				SdkAlgorithm:       sdkAlg,
+				OutputsJSON:        string(outJSON),
+				ResolvedValuesJSON: string(rvJSON),
+				ParamOwnersJSON:    string(ownJSON),
+				ErrCnt:             len(errs),
+				ErrsJSON:           string(errJSON),
+				WarnsJSON:          "[]",
+				CreatedAt:          ts,
+			})
+			seq++
+		}
 	}
 	return outRows
 }

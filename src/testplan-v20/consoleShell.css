@@ -117,11 +117,35 @@
   text-transform: uppercase;
   color: var(--color-text-secondary, #737373);
 }
-.tp-chip-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.tp-chip-row {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+  height: 34px;
+  padding-bottom: 7px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-secondary, #a3a3a3) transparent;
+}
+.tp-chip-row::-webkit-scrollbar { height: 6px; }
+.tp-chip-row::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-text-secondary, #a3a3a3);
+}
+.tp-chip-row::-webkit-scrollbar-track { background: transparent; }
+.tp-module-filter-row { align-items: center; min-height: 34px; }
+.tp-module-filter-row .tp-filter-label { padding-top: 0; }
 .tp-filter-chip {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   padding: 4px 10px;
   border-radius: 999px;
   transition: background-color 120ms ease, border-color 120ms ease;
@@ -342,15 +366,15 @@
 .tp-detail-card { border: 1px solid var(--color-border, #e5e5e5); border-radius: var(--tp-radius); padding: 14px; background: var(--color-background-surface, #fff); }
 .tp-subhead { font-size: var(--tp-h2); font-weight: 700; }
 
-/* ---------- 기준정보 종류 탭 (Type/Category/Algorithm 최상단 구분) ----------
- * 가장 상위 구분이므로 페이지 최상단에 두되, 검정 블록으로 압도하지 않는다.
- * 페이지 여백 안에 카드 3개로 앉히고 선택은 틴트+인디케이터로 절제해 표시. */
+/* ---------- 기준정보 종류 탭 (Type/Category/Algorithm 구분) ----------
+ * 전역 제목과 중복되는 섹션 제목 없이 카드 3개를 맨 위에 둔다.
+ * 선택은 틴트+인디케이터로 절제해 표시. */
 .tp-master-tabs {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin: 12px var(--tp-page-pad) 0;
+  margin: 0;
   background: transparent;
 }
 .tp-master-tab {
@@ -415,7 +439,7 @@
 }
 
 /* ---------- 공법 · 대상 조회 조건 (Test Plan 최상위) ----------
- * 기준정보 최상단 카드 탭과 같은 패턴: 여백 안 카드, 옅은 틴트, 검정 반전 금지.
+ * 기준정보 카드 탭과 같은 패턴: 여백 안 카드, 옅은 틴트, 검정 반전 금지.
  * 공법 → 대상 순서로 조회한 결과가 아래 테이블이라는 흐름을 화살표로 표시. */
 .tp-scope-query {
   flex: 0 0 auto;

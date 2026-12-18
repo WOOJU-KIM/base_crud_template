@@ -29,6 +29,7 @@ import {
   type TableColumn,
 } from '@astryxdesign/core/Table';
 import { VirtualTable } from './VirtualTable';
+import { useSelectedChipScroll } from './useSelectedChipScroll';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Plus,
@@ -58,8 +59,9 @@ export type MasterSectionId = 'type' | 'category' | 'algorithm';
 
 export interface MasterCatalogTabProps {
   state: TpState;
-  /** 종류 탭은 페이지 최상단에서 렌더링 — 상태는 페이지가 소유 */
+  /** 종류 카드 탭은 본문 맨 위에서 렌더링 — 상태는 페이지가 소유 */
   activeSection: MasterSectionId;
+  onSectionChange: (section: MasterSectionId) => void;
   excelModeGlobal: boolean;
   locks?: ApprovalLock[];
   onOpenApprovalRequest?: (requestId: number) => void;
@@ -932,6 +934,7 @@ function CategoryOutputMapPopover({
 export function MasterCatalogTab({
   state,
   activeSection,
+  onSectionChange,
   excelModeGlobal,
   onUpdateTypes,
   onUpdateItems,
@@ -956,6 +959,9 @@ export function MasterCatalogTab({
   const [catFilterType, setCatFilterType] = useState('ALL');
   const [catFilterAlg, setCatFilterAlg] = useState('ALL');
   const [algUsedFilter, setAlgUsedFilter] = useState<'ALL' | 'USED' | 'UNUSED'>('ALL');
+  const catTypeFilterRowRef = useSelectedChipScroll([activeSection, catFilterType]);
+  const catAlgFilterRowRef = useSelectedChipScroll([activeSection, catFilterAlg]);
+  const algUsedFilterRowRef = useSelectedChipScroll([activeSection, algUsedFilter]);
   const [importOpen, setImportOpen] = useState(false);
   const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
   const [importPasteText, setImportPasteText] = useState('');
@@ -2414,7 +2420,7 @@ export function MasterCatalogTab({
     setAlgUsedFilter('ALL');
   };
 
-  // 종류 탭 전환 시 검색·필터 초기화 (탭 UI는 페이지 최상단)
+  // 종류 탭 전환 시 검색·필터 초기화 (탭 UI는 본문 맨 위)
   useEffect(() => {
     clearFilters();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2488,18 +2494,33 @@ export function MasterCatalogTab({
       minHeight={0}
       width="100%"
     >
-      <div className="tp-section-head">
-        <div><div className="tp-section-title">Test 기준정보</div><div className="tp-section-desc">Type · Category · Algorithm 기준정보를 관리합니다</div></div>
-        <div className="tp-section-actions">
-          <Text type="supporting" color="secondary">
-            표시 {activeVisibleCount} / 전체 {activeTotalCount}건
-          </Text>
-        </div>
+      {/* 종류 선택 카드: 전역 제목과 중복되는 섹션 제목 없이 맨 위에 둔다 */}
+      <div className="tp-master-tabs" role="tablist" aria-label="Test 기준정보 종류">
+        {([
+          { id: 'type', label: 'Type', count: state.types.length, desc: '소자 타입 기준정보' },
+          { id: 'category', label: 'Category', count: state.items.length, desc: '측정 항목 기준정보' },
+          { id: 'algorithm', label: 'Algorithm', count: state.algs.length, desc: 'SDK 알고리즘 기준정보' },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeSection === tab.id}
+            className={`tp-master-tab${activeSection === tab.id ? ' is-selected' : ''}`}
+            onClick={() => onSectionChange(tab.id)}
+          >
+            <span className="tp-master-tab-main">
+              <span className="tp-master-tab-label">{tab.label}</span>
+              <span className="tp-master-tab-count">{tab.count}</span>
+            </span>
+            <span className="tp-master-tab-desc">{tab.desc}</span>
+          </button>
+        ))}
       </div>
       {/* 섹션별 연관 필터 칩 */}
       {activeSection === 'category' && (
         <>
-          <div className="tp-filter-row"><span className="tp-filter-label">Type</span><div className="tp-chip-row" aria-label="Type별 필터">
+          <div className="tp-filter-row"><span className="tp-filter-label">Type</span><div ref={catTypeFilterRowRef} className="tp-chip-row" aria-label="Type별 필터">
             <button type="button" className={`tp-filter-chip${catFilterType === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterType('ALL')}>전체 Type</button>
             {state.types.map((t) => {
               const cnt = splitList(t.categories).length;
@@ -2511,7 +2532,7 @@ export function MasterCatalogTab({
               );
             })}
           </div></div>
-          <div className="tp-filter-row"><span className="tp-filter-label">Algorithm</span><div className="tp-chip-row" aria-label="Algorithm별 필터">
+          <div className="tp-filter-row"><span className="tp-filter-label">Algorithm</span><div ref={catAlgFilterRowRef} className="tp-chip-row" aria-label="Algorithm별 필터">
             <button type="button" className={`tp-filter-chip${catFilterAlg === 'ALL' ? ' is-selected' : ''}`} onClick={() => setCatFilterAlg('ALL')}>전체 Algorithm</button>
             {state.algs.map((a) => {
               const cnt = algUsageMap.get(a.algorithm.trim()) ?? 0;
@@ -2526,7 +2547,7 @@ export function MasterCatalogTab({
         </>
       )}
       {activeSection === 'algorithm' && (
-        <div className="tp-filter-row"><span className="tp-filter-label">사용</span><div className="tp-chip-row" aria-label="사용 상태 필터">
+        <div className="tp-filter-row"><span className="tp-filter-label">사용</span><div ref={algUsedFilterRowRef} className="tp-chip-row" aria-label="사용 상태 필터">
           <button type="button" className={`tp-filter-chip${algUsedFilter === 'ALL' ? ' is-selected' : ''}`} onClick={() => setAlgUsedFilter('ALL')}>
             전체 <span className="tp-chip-count">{state.algs.length}</span>
           </button>
