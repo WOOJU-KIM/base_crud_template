@@ -124,8 +124,8 @@
   gap: 4px;
   align-items: flex-start;
   min-width: 0;
-  height: 34px;
-  padding-bottom: 7px;
+  height: 40px;
+  padding-bottom: 11px;
   box-sizing: border-box;
   overflow-x: auto;
   overflow-y: hidden;
@@ -473,7 +473,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 16px 14px;
+  padding: 10px 16px 12px;
   border: 1px solid color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
   border-radius: 10px;
   background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 18%, var(--color-background-surface, #fff));
@@ -490,7 +490,8 @@
   border-radius: 0 0 10px 10px;
   background: var(--color-accent, #2563eb);
 }
-.tp-scope-card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tp-scope-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tp-scope-head-action { margin-left: auto; flex: 0 0 auto; }
 .tp-scope-step {
   align-self: center;
   display: inline-flex;
@@ -508,20 +509,6 @@
 }
 .tp-scope-label { font-size: 16px; font-weight: 750; line-height: 1.25; letter-spacing: -0.01em; color: var(--color-accent, #1d4ed8); }
 .tp-scope-desc { font-size: 11.5px; color: var(--color-text-secondary, #737373); }
-.tp-scope-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 24px;
-}
-.tp-scope-sub {
-  font-size: 11.5px;
-  color: var(--color-text-secondary, #737373);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .tp-scope-arrow {
   display: flex;
   align-items: center;

@@ -693,15 +693,29 @@ export function buildTestplan(state: TpState): BuildPlanResult {
     });
 
     // FET + i_target 두 값("-100E-9 -10E-9")이면 VT 행을 값마다 복제한다.
-    const iTargetTokens = String(d.specValues.i_target ?? '').trim().split(/\s+/).filter(Boolean);
+    // 입력 변형도 받는다: 스펙 키 대소문자(I_TARGET), 구분자(공백/쉼표/세미콜론/슬래시).
+    const iTargetEntry = Object.entries(d.specValues).find(
+      ([k]) => k.trim().toLowerCase() === 'i_target'
+    );
+    const iTargetTokens = String(iTargetEntry?.[1] ?? '')
+      .trim()
+      .split(/[\s,;\/]+/)
+      .filter(Boolean);
     const iTargetNums = iTargetTokens.map((t) => toNum(t));
     const iTargetVariants: Array<{ suffix: string; value: number } | null> =
-      typeName === 'FET' && iTargetTokens.length === 2 && iTargetNums.every((n) => n !== null)
+      typeName.toUpperCase() === 'FET' && iTargetTokens.length === 2 && iTargetNums.every((n) => n !== null)
         ? iTargetTokens.map((t, i) => ({ suffix: `_${t.replace(/^-/, '')}`, value: iTargetNums[i] as number }))
         : [null];
+    if (vars.i_target !== undefined && vars.I_TARGET === undefined) {
+      vars.I_TARGET = vars.i_target;
+    }
 
     selectedItems.forEach((it) => {
-      const variants = it.item.trim() === 'VT' ? iTargetVariants : [null];
+      const imForVariant = itemMetaCache.get(it.id);
+      const referencesITarget =
+        it.item.trim().toUpperCase() === 'VT' ||
+        (imForVariant?.plist ?? []).some(([, expr]) => /\bi_target\b/i.test(expr));
+      const variants = referencesITarget ? iTargetVariants : [null];
       variants.forEach((variant) => {
         const re = [...errs];
         const rw = [...warns];
@@ -709,7 +723,9 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         const measCode = it.item.trim();
         const variantSuffix = variant?.suffix ?? '';
         const measCodeVariant = `${measCode}${variantSuffix}`;
-        const rowVars = variant ? { ...vars, i_target: variant.value } : vars;
+        const rowVars = variant
+          ? { ...vars, i_target: variant.value, I_TARGET: variant.value }
+          : vars;
         const im = itemMetaCache.get(it.id);
 
         const ipins = im?.usePins ?? pinOrderList;

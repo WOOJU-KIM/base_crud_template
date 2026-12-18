@@ -46,8 +46,33 @@ export function useSelectedChipScroll(
       if (chip) scrollChipIntoRow(row, chip);
     };
 
+    // 세로 휠을 가로 스크롤로 변환한다. 끝에 닿으면 막지 않고
+    // 페이지 스크롤로 전파되게 둔다.
+    const handleWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const maxScrollLeft = row.scrollWidth - row.clientWidth;
+      if (maxScrollLeft <= 0) return;
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? row.clientWidth
+            : 1;
+      const delta = event.deltaY * unit;
+      const canScroll =
+        (delta > 0 && row.scrollLeft < maxScrollLeft - 1) ||
+        (delta < 0 && row.scrollLeft > 1);
+      if (!canScroll) return;
+      event.preventDefault();
+      row.scrollLeft += delta;
+    };
+
     row.addEventListener('click', handleClick);
-    return () => row.removeEventListener('click', handleClick);
+    row.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      row.removeEventListener('click', handleClick);
+      row.removeEventListener('wheel', handleWheel);
+    };
   }, [row]);
 
   useEffect(() => {
