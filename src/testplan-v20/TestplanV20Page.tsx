@@ -148,7 +148,10 @@ export function TestplanV20Page({
       module_count: 0,
     },
   ]);
+  // selectedPartId = 아래 테이블에 조회돼 있는 대상(applied),
+  // pendingPartId = 셀렉터의 조회 조건. '조회' 버튼을 눌러야 applied로 넘어간다.
   const [selectedPartId, setSelectedPartId] = useState<string>(DEFAULT_BASE_PART_ID);
+  const [pendingPartId, setPendingPartId] = useState<string>(DEFAULT_BASE_PART_ID);
 
   const refreshApprovalsAndLocks = async (): Promise<void> => {
     try {
@@ -186,6 +189,7 @@ export function TestplanV20Page({
       }
       if (typeof data?.part_id === 'string' && data.part_id) {
         setSelectedPartId(data.part_id);
+        setPendingPartId(data.part_id);
       }
       if (data?.state) {
         const st = data.state as TpState;
@@ -218,10 +222,11 @@ export function TestplanV20Page({
     [publishedState, state, scopedLocks]
   );
 
-  const handleSelectPartId = async (nextPartId: string) => {
-    if (!nextPartId || nextPartId === selectedPartId) return;
-    setSelectedPartId(nextPartId);
-    await reloadPublishedState(true, nextPartId);
+  // 조회 버튼: pending 조건으로 한 번에 조회해 하위 요소 전체를 갱신한다.
+  const handleQueryScope = async () => {
+    if (!pendingPartId || pendingPartId === selectedPartId) return;
+    setSelectedPartId(pendingPartId);
+    await reloadPublishedState(true, pendingPartId);
   };
 
   const handleCreatePartMaster = async (payload: {
@@ -638,7 +643,9 @@ export function TestplanV20Page({
                   processes={processes}
                   parts={parts}
                   selectedPartId={selectedPartId}
-                  onSelectPartId={handleSelectPartId}
+                  pendingPartId={pendingPartId}
+                  onPendingPartChange={setPendingPartId}
+                  onQueryScope={handleQueryScope}
                   onCreatePartMaster={handleCreatePartMaster}
                   onCreateProcess={handleCreateProcess}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
@@ -659,7 +666,9 @@ export function TestplanV20Page({
                   processes={processes}
                   parts={parts}
                   selectedPartId={selectedPartId}
-                  onSelectPartId={handleSelectPartId}
+                  pendingPartId={pendingPartId}
+                  onPendingPartChange={setPendingPartId}
+                  onQueryScope={handleQueryScope}
                 />
               )}
             </StackItem>

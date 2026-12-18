@@ -24,8 +24,12 @@ export interface FinalPlanTabProps {
   excelModeGlobal: boolean;
   processes?: ProcessRecord[];
   parts?: PartMasterRecord[];
+  /** 아래 표에 조회돼 있는 대상(applied) */
   selectedPartId?: string;
-  onSelectPartId?: (partId: string) => void | Promise<void>;
+  /** 셀렉터의 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
+  pendingPartId?: string;
+  onPendingPartChange?: (partId: string) => void;
+  onQueryScope?: () => void | Promise<void>;
 }
 
 type PlanTableRow = PlanRow & Record<string, unknown>;
@@ -34,7 +38,7 @@ type PlanTableRow = PlanRow & Record<string, unknown>;
  * ③ 최종 테스트플랜 (원본 testplan_v20_final.html 양식 그대로 — Pure Astryx)
  * - ① + ② → ③ 읽기 전용 전체 계산 테이블 (핀, 계산 인자 resolved_values, 출력 outputs 모두 직접 표시)
  */
-export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, onSelectPartId }: FinalPlanTabProps) {
+export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, pendingPartId, onPendingPartChange, onQueryScope }: FinalPlanTabProps) {
   const [excelLocalP, setExcelLocalP] = useState(false);
   const isExcelP = excelModeGlobal || excelLocalP;
 
@@ -211,8 +215,13 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
       <ScopeQueryBar
         processes={processes}
         parts={parts}
-        selectedPartId={selectedPartId}
-        onSelectPartId={onSelectPartId}
+        pendingPartId={pendingPartId ?? selectedPartId}
+        appliedPartId={selectedPartId}
+        onPendingPartChange={onPendingPartChange}
+        onQuery={() => {
+          setPlanPage(1);
+          return onQueryScope?.();
+        }}
       />
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <VStack gap={0.5}>

@@ -86,8 +86,12 @@ export interface DutSpecTabProps {
   locks?: ApprovalLock[];
   processes?: ProcessRecord[];
   parts?: PartMasterRecord[];
+  /** 아래 테이블에 조회돼 있는 대상(applied) */
   selectedPartId?: string;
-  onSelectPartId?: (partId: string) => void | Promise<void>;
+  /** 셀렉터의 조회 조건(pending) — 조회 버튼을 눌러야 applied가 된다 */
+  pendingPartId?: string;
+  onPendingPartChange?: (partId: string) => void;
+  onQueryScope?: () => void | Promise<void>;
   onCreatePartMaster?: (payload: {
     process_id: string;
     part_code: string;
@@ -121,7 +125,9 @@ export function DutSpecTab({
   processes = [],
   parts = [],
   selectedPartId = 'N2_LOGIC::__BASE__',
-  onSelectPartId,
+  pendingPartId,
+  onPendingPartChange,
+  onQueryScope,
   onCreatePartMaster,
   onCreateProcess,
   onOpenApprovalRequest,
@@ -1865,11 +1871,16 @@ export function DutSpecTab({
         <ScopeQueryBar
           processes={processes}
           parts={parts}
-          selectedPartId={selectedPartId}
-          onSelectPartId={onSelectPartId}
-          onBeforeSelect={() => {
+          pendingPartId={pendingPartId ?? selectedPartId}
+          appliedPartId={selectedPartId}
+          onPendingPartChange={onPendingPartChange}
+          onQuery={() => {
+            // 필터 초기화는 셀렉터 변경이 아니라 조회 시점에 한다
             setFilterModule('ALL');
             setFilterType('ALL');
+            setSearchQuery('');
+            setOnlyErrors(false);
+            return onQueryScope?.();
           }}
           onOpenAddMaster={handleOpenAddMaster}
           onOpenCompareWithBase={() => void handleOpenCompareWithBase()}
