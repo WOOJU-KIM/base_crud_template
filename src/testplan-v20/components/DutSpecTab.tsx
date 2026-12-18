@@ -1929,7 +1929,7 @@ export function DutSpecTab({
         {/* DUT 테이블 (전체 폭) */}
         <StackItem size="fill" isScrollable>
           <div className="tp-table-scroll">
-            <Card padding={0} variant="default" width="100%">
+            <Card padding={0} variant="default" height="100%" width="100%">
               <Table
                 idKey="id"
                 data={dutRows}
@@ -1948,7 +1948,7 @@ export function DutSpecTab({
         </StackItem>
 
         {/* 하단 스펙 기본값 카드 */}
-        <Card padding={3} variant="default">
+        <Card padding={3} variant="default" className="tp-spec-defaults">
           <Collapsible
             defaultIsOpen={false}
             trigger={
