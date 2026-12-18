@@ -814,14 +814,25 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 	ts := nowISO()
 
 	// FET + i_target 두 값("-100E-9 -10E-9")이면 VT 행을 값마다 복제한다.
+	// 입력 변형도 받는다: 스펙 키 대소문자(I_TARGET), 구분자(공백/쉼표/세미콜론/슬래시).
 	type iTargetVariant struct {
 		suffix string
 		value  float64
 		has    bool
 	}
 	iTargetVariants := []iTargetVariant{{}}
-	if d.TypeCode == "FET" {
-		if toks := strings.Fields(specsMap["i_target"]); len(toks) == 2 {
+	if strings.EqualFold(d.TypeCode, "FET") {
+		iTargetRaw := ""
+		for k, v := range specsMap {
+			if strings.EqualFold(strings.TrimSpace(k), "i_target") {
+				iTargetRaw = v
+				break
+			}
+		}
+		toks := strings.FieldsFunc(iTargetRaw, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == ';' || r == '/'
+		})
+		if len(toks) == 2 {
 			v1, ok1 := toNum(toks[0])
 			v2, ok2 := toNum(toks[1])
 			if ok1 && ok2 {
@@ -830,6 +841,11 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					{suffix: "_" + strings.TrimPrefix(toks[1], "-"), value: v2, has: true},
 				}
 			}
+		}
+	}
+	if v, ok := varsEnv["i_target"]; ok {
+		if _, exists := varsEnv["I_TARGET"]; !exists {
+			varsEnv["I_TARGET"] = v
 		}
 	}
 
@@ -842,7 +858,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 			continue
 		}
 		variants := []iTargetVariant{{}}
-		if cc == "VT" {
+		if strings.EqualFold(cc, "VT") || strings.Contains(strings.ToLower(cat.ParamsExpr), "i_target") {
 			variants = iTargetVariants
 		}
 		for _, variant := range variants {
@@ -854,6 +870,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					rowVars[k] = v
 				}
 				rowVars["i_target"] = variant.value
+				rowVars["I_TARGET"] = variant.value
 			}
 			errs := append([]string{}, baseErrs...)
 			alg, hasAlg := mc.Algs[cat.AlgorithmID]

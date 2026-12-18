@@ -52,9 +52,6 @@ export function ScopeQueryBar({
     () => parts.find((p) => p.part_id === appliedPartId) ?? null,
     [parts, appliedPartId]
   );
-  const selectedProcess = processes.find(
-    (p) => p.process_id === pendingProcessId
-  );
   const partsOfSelectedProcess = useMemo(
     () =>
       pendingProcessId
@@ -107,6 +104,17 @@ export function ScopeQueryBar({
           <span className="tp-scope-step">1</span>
           <span className="tp-scope-label">공법</span>
           <span className="tp-scope-desc">Process ID</span>
+          {onOpenAddMaster && (
+            <span className="tp-scope-head-action">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Plus size={13} />}
+                label="공법+대상 추가"
+                onClick={onOpenAddMaster}
+              />
+            </span>
+          )}
         </div>
         <Selector
           label="공법 (Process ID)"
@@ -119,20 +127,6 @@ export function ScopeQueryBar({
           options={processOptions}
           onChange={(procId) => onPendingProcessChange?.(procId)}
         />
-        <div className="tp-scope-card-foot">
-          <span className="tp-scope-sub">
-            {selectedProcess?.process_desc || '조회할 공법을 먼저 선택합니다'}
-          </span>
-          {onOpenAddMaster && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Plus size={13} />}
-              label="공법+대상 추가"
-              onClick={onOpenAddMaster}
-            />
-          )}
-        </div>
       </div>
 
       <div className="tp-scope-arrow" aria-hidden="true">
@@ -144,6 +138,17 @@ export function ScopeQueryBar({
           <span className="tp-scope-step">2</span>
           <span className="tp-scope-label">대상</span>
           <span className="tp-scope-desc">기본 / Part Master</span>
+          {onOpenCompareWithBase && appliedPart && !appliedPart.is_base && !isDirty && (
+            <span className="tp-scope-head-action">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<GitCompare size={13} />}
+                label="기본과 비교"
+                onClick={onOpenCompareWithBase}
+              />
+            </span>
+          )}
         </div>
         <Selector
           label="대상 (기본 / Part Master)"
@@ -159,24 +164,6 @@ export function ScopeQueryBar({
           options={partOptions}
           onChange={(partId) => onPendingPartChange?.(partId)}
         />
-        <div className="tp-scope-card-foot">
-          <span className="tp-scope-sub">
-            {pendingPart
-              ? pendingPart.is_base
-                ? `기본 (표준) 대상 · rev ${pendingPart.rev_id}`
-                : `${pendingPart.part_code} · rev ${pendingPart.rev_id} · ${pendingPart.dut_count} DUT`
-              : '공법 안에서 조회할 대상을 선택합니다'}
-          </span>
-          {onOpenCompareWithBase && appliedPart && !appliedPart.is_base && !isDirty && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<GitCompare size={13} />}
-              label="기본과 비교"
-              onClick={onOpenCompareWithBase}
-            />
-          )}
-        </div>
       </div>
 
       <div className="tp-scope-action">
