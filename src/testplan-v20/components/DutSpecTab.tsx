@@ -167,7 +167,7 @@ export function DutSpecTab({
   const [filterType, setFilterType] = useState('ALL');
   const [filterModule, setFilterModule] = useState('ALL');
   const [onlyErrors, setOnlyErrors] = useState(false);
-  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
   const [importPasteText, setImportPasteText] = useState('');
@@ -1801,10 +1801,10 @@ export function DutSpecTab({
       <HStack gap={1.5} vAlign="center" wrap="wrap">
         <Button
           size="sm"
-          variant={isInspectorOpen ? 'primary' : 'secondary'}
+          variant={isEditOpen ? 'primary' : 'secondary'}
           icon={<PanelRightOpen size={13} />}
-          label="상세 인스펙터"
-          onClick={() => setIsInspectorOpen((v) => !v)}
+          label="상세 편집"
+          onClick={() => setIsEditOpen((v) => !v)}
         />
         <SegmentedControl
           label="DUT 테이블 편집 모드"
@@ -2034,91 +2034,27 @@ export function DutSpecTab({
 
         {activeFilterStrip}
 
-        {/* DUT 테이블 + 우측 272px 인라인 인스펙터 */}
+        {/* DUT 테이블 (전체 폭) */}
         <StackItem size="fill" isScrollable>
-          <div className="tp-split">
-            <div className="tp-split-main tp-table-scroll">
-              <Card padding={0} variant="default" width="100%">
-                <Table
-                  idKey="id"
-                  data={pagedDutRows}
-                  columns={dutColumns}
-                  density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
-                  dividers={isExcelD ? 'grid' : 'rows'}
-                  textOverflow="truncate"
-                  plugins={
-                    isClickEdit
-                      ? { pagination: dutPaginationPlugin }
-                      : {
-                          stickyColumns: dutStickyPlugin,
-                          pagination: dutPaginationPlugin,
-                        }
-                  }
-                />
-              </Card>
-            </div>
-            <aside className="tp-inspector" aria-label="DUT 상세 인스펙터">
-              {selectedDut ? (
-                <>
-                  <div className="tp-inspector-head">
-                    <div className="tp-inspector-eyebrow">선택 DUT</div>
-                    <HStack hAlign="between" vAlign="center" gap={1}>
-                      <div className="tp-inspector-title">{selectedDut.dut || '(새 DUT)'}</div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<PanelRightOpen size={13} />}
-                        label="상세 편집"
-                        onClick={() => setIsInspectorOpen(true)}
-                      />
-                    </HStack>
-                  </div>
-                  <div className="tp-inspector-body">
-                  <div>
-                    {(
-                      [
-                        ['module', selectedDut.module],
-                        ['type', selectedDut.type],
-                        ['subtype', selectedDut.subtype || 'DEFAULT'],
-                        ['group', selectedDut.group],
-                        ['버전', selectedDut.rev_no === 0 ? '신규' : `v${selectedDut.rev_no ?? 1}`],
-                        ['category', selectedDut.items || '-'],
-                        ['생성 플랜', `${selectedDutPlanRows.length}행`],
-                      ] as Array<[string, string]>
-                    ).map(([k, v]) => (
-                      <div className="tp-kv-row" key={k}>
-                        <span className="tp-kv-key">{k}</span>
-                        <span className="tp-kv-val">{v}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="tp-inspector-section">스펙 값</div>
-                  {Object.entries(selectedDut.specValues).filter(([, v]) => v !== '').length === 0 ? (
-                    <Text type="supporting" color="secondary">
-                      입력된 스펙 값이 없습니다.
-                    </Text>
-                  ) : (
-                    <div>
-                      {Object.entries(selectedDut.specValues)
-                        .filter(([, v]) => v !== '')
-                        .map(([k, v]) => (
-                          <div className="tp-kv-row" key={k}>
-                            <span className="tp-kv-key">{k}</span>
-                            <span className="tp-kv-val">{String(v)}</span>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                  </div>
-                </>
-              ) : (
-                <><div className="tp-inspector-head"><div className="tp-inspector-eyebrow">선택 DUT</div><div className="tp-inspector-title">선택 없음</div></div><div className="tp-inspector-body">
-                  <Text type="supporting" color="secondary">
-                    행을 선택하면 DUT 상세가 여기에 표시됩니다.
-                  </Text>
-                </div></>
-              )}
-            </aside>
+          <div className="tp-table-scroll">
+            <Card padding={0} variant="default" width="100%">
+              <Table
+                idKey="id"
+                data={pagedDutRows}
+                columns={dutColumns}
+                density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
+                dividers={isExcelD ? 'grid' : 'rows'}
+                textOverflow="truncate"
+                plugins={
+                  isClickEdit
+                    ? { pagination: dutPaginationPlugin }
+                    : {
+                        stickyColumns: dutStickyPlugin,
+                        pagination: dutPaginationPlugin,
+                      }
+                }
+              />
+            </Card>
           </div>
         </StackItem>
 
@@ -2168,28 +2104,45 @@ export function DutSpecTab({
         </Card>
       </VStack>
 
-      {/* 우측 상세 인스펙터 Drawer (선택 DUT 빠른 편집 + 실시간 생성 플랜 미리보기) */}
+      {/* 우측 상세 편집 Drawer (선택 DUT 빠른 편집 + 실시간 생성 플랜 미리보기) */}
       {selectedDut && (
         <Drawer
-          isOpen={isInspectorOpen}
-          onOpenChange={setIsInspectorOpen}
+          isOpen={isEditOpen}
+          onOpenChange={setIsEditOpen}
           side="end"
-          width={440}
+          width={460}
           hasScrim={false}
-          label="DUT 상세 인스펙터"
+          label="DUT 상세 편집"
         >
           <Layout
             defaultHasDividers
             header={
               <DrawerHeader
-                title={`${selectedDut.dut || '(새 DUT)'} 상세 인스펙터`}
+                title={`${selectedDut.dut || '(새 DUT)'} 상세 편집`}
                 subtitle={`${selectedDut.module} · ${selectedDut.type} / ${selectedDut.subtype || 'DEFAULT'}`}
-                onOpenChange={setIsInspectorOpen}
+                onOpenChange={setIsEditOpen}
               />
             }
             content={
               <LayoutContent>
+                <div className="tp-edit-panel">
                 <VStack gap={3}>
+                  {/* 선택 DUT 요약 (기존 인라인 인스펙터 정보 흡수) */}
+                  <div className="tp-edit-summary">
+                    {([
+                      ['module', selectedDut.module],
+                      ['type / subtype', `${selectedDut.type} / ${selectedDut.subtype || 'DEFAULT'}`],
+                      ['group', selectedDut.group],
+                      ['버전', selectedDut.rev_no === 0 ? '신규' : `v${selectedDut.rev_no ?? 1}`],
+                      ['category', selectedDut.items || '-'],
+                      ['생성 플랜', `${selectedDutPlanRows.length}행`],
+                    ] as Array<[string, string]>).map(([k, v]) => (
+                      <div className="tp-kv-row" key={k}>
+                        <span className="tp-kv-key">{k}</span>
+                        <span className="tp-kv-val">{v}</span>
+                      </div>
+                    ))}
+                  </div>
                   {/* 기본 상태 요약 */}
                   <HStack gap={1.5} wrap="wrap">
                     <Badge variant="blue" label={selectedDut.type} />
@@ -2213,9 +2166,7 @@ export function DutSpecTab({
 
                   {/* 핀 번호 빠른 편집 */}
                   <VStack gap={1.5}>
-                    <Text type="supporting" weight="semibold">
-                      핀 번호 배정
-                    </Text>
+                    <div className="tp-edit-section-title">핀 번호 배정</div>
                     {(() => {
                       const { slots, requiredCount } = getPinSlots(
                         state,
@@ -2256,9 +2207,7 @@ export function DutSpecTab({
                   {/* 스펙 빠른 편집 */}
                   <VStack gap={1.5}>
                     <HStack hAlign="between" vAlign="center">
-                      <Text type="supporting" weight="semibold">
-                        소자 스펙 값
-                      </Text>
+                      <div className="tp-edit-section-title">소자 스펙 값</div>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -2336,9 +2285,7 @@ export function DutSpecTab({
 
                   {/* 실시간 생성 테스트플랜 미리보기 */}
                   <VStack gap={1.5}>
-                    <Text type="supporting" weight="semibold">
-                      실시간 생성 테스트플랜 ({selectedDutPlanRows.length}행)
-                    </Text>
+                    <div className="tp-edit-section-title">실시간 생성 테스트플랜 ({selectedDutPlanRows.length}행)</div>
                     {selectedDutPlanRows.length === 0 ? (
                       <Text type="supporting" color="secondary">
                         생성된 플랜 항목이 없습니다.
@@ -2396,7 +2343,16 @@ export function DutSpecTab({
                     )}
                   </VStack>
                 </VStack>
+                </div>
               </LayoutContent>
+            }
+            footer={
+              <LayoutFooter>
+                <HStack hAlign="between" vAlign="center" gap={2}>
+                  <Text type="supporting" color="secondary">변경은 즉시 반영됩니다</Text>
+                  <Button size="sm" variant="primary" label="닫기" onClick={() => setIsEditOpen(false)} />
+                </HStack>
+              </LayoutFooter>
             }
           />
         </Drawer>
