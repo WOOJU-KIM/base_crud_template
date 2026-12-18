@@ -135,9 +135,6 @@ export function ApprovalInboxTab({
   const rejectedCount = requests.filter((r) => r.status === 'REJECTED').length;
   return (
     <div className="tp-page">
-      <div className="tp-section-head">
-        <div><div className="tp-section-title">결재함</div><div className="tp-section-desc">상신된 변경 요청을 검토하고 승인·반려합니다</div></div>
-      </div>
       <div className="tp-summary-strip">
         <div className="tp-summary-cell"><div className="tp-summary-label">전체 결재</div><div className="tp-summary-value">{requests.length}</div><div className="tp-summary-sub">상신된 변경 요청</div></div>
         <div className="tp-summary-cell"><div className="tp-summary-label">결재 대기</div><div className="tp-summary-value">{pendingCount}</div><div className="tp-summary-sub">검토가 필요한 요청</div></div>
