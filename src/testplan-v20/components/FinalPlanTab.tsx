@@ -16,11 +16,16 @@ import {
   useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
-import type { BuildPlanResult, PlanRow } from '../types';
+import type { BuildPlanResult, PartMasterRecord, PlanRow, ProcessRecord } from '../types';
+import { ScopeQueryBar } from './ScopeQueryBar';
 
 export interface FinalPlanTabProps {
   plan: BuildPlanResult;
   excelModeGlobal: boolean;
+  processes?: ProcessRecord[];
+  parts?: PartMasterRecord[];
+  selectedPartId?: string;
+  onSelectPartId?: (partId: string) => void | Promise<void>;
 }
 
 type PlanTableRow = PlanRow & Record<string, unknown>;
@@ -29,7 +34,7 @@ type PlanTableRow = PlanRow & Record<string, unknown>;
  * ③ 최종 테스트플랜 (원본 testplan_v20_final.html 양식 그대로 — Pure Astryx)
  * - ① + ② → ③ 읽기 전용 전체 계산 테이블 (핀, 계산 인자 resolved_values, 출력 outputs 모두 직접 표시)
  */
-export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
+export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, onSelectPartId }: FinalPlanTabProps) {
   const [excelLocalP, setExcelLocalP] = useState(false);
   const isExcelP = excelModeGlobal || excelLocalP;
 
@@ -202,11 +207,18 @@ export function FinalPlanTab({ plan, excelModeGlobal }: FinalPlanTabProps) {
 
   return (
     <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
+      {/* 최상위 조회 조건: Test Plan 탭과 같은 자리·같은 모양 */}
+      <ScopeQueryBar
+        processes={processes}
+        parts={parts}
+        selectedPartId={selectedPartId}
+        onSelectPartId={onSelectPartId}
+      />
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <VStack gap={0.5}>
           <Heading level={5}>최종 Test Plan</Heading>
           <Text type="supporting" color="secondary">
-            기준정보와 DUT 스펙으로 계산한 읽기 전용 결과입니다
+            위 공법 · 대상 조회 결과로 계산한 읽기 전용 결과입니다
           </Text>
         </VStack>
         <HStack gap={1.5} vAlign="center">

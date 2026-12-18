@@ -6,7 +6,6 @@ import { Grid } from '@astryxdesign/core/Grid';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Card } from '@astryxdesign/core/Card';
-import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Token } from '@astryxdesign/core/Token';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -48,7 +47,6 @@ import {
   FileSpreadsheet,
   Undo2,
   Lock,
-  GitCompare,
 } from 'lucide-react';
 import { buildLockMap, lockMapKey } from '../changeSetEngine';
 import { computeMultiRowSelection } from '../rowSelection';
@@ -59,6 +57,7 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
+import { ScopeQueryBar } from './ScopeQueryBar';
 import {
   fillMissingSpecDefaults,
   getItemsOfType,
@@ -302,23 +301,6 @@ export function DutSpecTab({
     }));
     return list;
   }, [parts]);
-
-  const handleSelectProcess = (procId: string) => {
-    const basePart =
-      parts.find((p) => p.process_id === procId && p.is_base) ??
-      parts.find((p) => p.process_id === procId);
-    if (basePart) {
-      setFilterModule('ALL');
-      setFilterType('ALL');
-      void onSelectPartId?.(basePart.part_id);
-    }
-  };
-
-  const handleSelectPart = (partId: string) => {
-    setFilterModule('ALL');
-    setFilterType('ALL');
-    void onSelectPartId?.(partId);
-  };
 
   const handleOpenAddMaster = () => {
     setExtSearch('');
@@ -1876,100 +1858,33 @@ export function DutSpecTab({
     </HStack>
   ) : null;
 
-  const processOptions = useMemo(
-    () =>
-      processes.map((p) => ({
-        value: p.process_id,
-        label: p.process_desc ? `${p.process_id} · ${p.process_desc}` : p.process_id,
-      })),
-    [processes]
-  );
-
-  const partOptions = useMemo(
-    () =>
-      partsOfSelectedProcess.map((p) => ({
-        value: p.part_id,
-        label: p.is_base
-          ? `${p.part_label} (${p.dut_count} DUT)`
-          : `${p.part_label} (${p.dut_count} DUT)`,
-      })),
-    [partsOfSelectedProcess]
-  );
-
   return (
     <>
       <VStack gap={2} padding={3} height="100%" minHeight={0} width="100%">
-        <div className="tp-section-head"><div><div className="tp-section-title">DUT 스펙</div><div className="tp-section-desc">Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다</div></div></div>
-        {/* 요약 스트립: 전체/검증/공정/대상 컨텍스트 */}
-        <div className="tp-summary-strip">
-          <div className="tp-summary-cell">
-            <div className="tp-summary-label">전체 DUT</div>
-            <div className="tp-summary-value">{state.duts.length}</div>
-            <div className="tp-summary-sub">
-              표시 {dutRows.length}건 · 오류 {errorDutCount}건
-            </div>
+        {/* 최상위 조회 조건: 공법 → 대상. 아래 테이블은 이 조회 결과 */}
+        <ScopeQueryBar
+          processes={processes}
+          parts={parts}
+          selectedPartId={selectedPartId}
+          onSelectPartId={onSelectPartId}
+          onBeforeSelect={() => {
+            setFilterModule('ALL');
+            setFilterType('ALL');
+          }}
+          onOpenAddMaster={handleOpenAddMaster}
+          onOpenCompareWithBase={() => void handleOpenCompareWithBase()}
+        />
+
+        <div className="tp-section-head">
+          <div>
+            <div className="tp-section-title">DUT 스펙</div>
+            <div className="tp-section-desc">위 공법 · 대상 조회 결과입니다. Module · DUT · Spec을 편집하면 최종 Test Plan이 다시 계산됩니다</div>
           </div>
-          <div className="tp-summary-cell">
-            <div className="tp-summary-label">검증 통과율</div>
-            <div className={`tp-summary-value${plan.errCount > 0 ? ' is-bad' : ''}`}>{passPct}%</div>
-            <ProgressBar
-              label="검증 통과율"
-              isLabelHidden
-              value={passPct}
-              max={100}
-              variant={plan.errCount > 0 ? 'warning' : 'success'}
-            />
-            <div className="tp-summary-sub">
-              정상 {plan.okCount} / {plan.rows.length}행
-            </div>
-          </div>
-          <div className="tp-summary-cell">
-            <div className="tp-summary-label">공정 Process ID</div>
-            <Selector
-              label="공정 (Process ID)"
-              isLabelHidden
-              size="sm"
-              width="100%"
-              hasSearch
-              value={selectedProcessId}
-              options={processOptions}
-              onChange={handleSelectProcess}
-            />
-            <div className="tp-summary-sub">
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Plus size={13} />}
-                label="공법+대상 추가"
-                onClick={handleOpenAddMaster}
-              />
-            </div>
-          </div>
-          <div className="tp-summary-cell">
-            <div className="tp-summary-label">대상 기본 / Part Master</div>
-            <Selector
-              label="대상 (기본 / Part Master)"
-              isLabelHidden
-              size="sm"
-              width="100%"
-              hasSearch
-              value={selectedPart?.part_id ?? ''}
-              options={partOptions}
-              onChange={handleSelectPart}
-            />
-            <div className="tp-summary-sub">
-              {selectedPart && !selectedPart.is_base ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<GitCompare size={13} />}
-                  label="기본과 비교"
-                  onClick={() => void handleOpenCompareWithBase()}
-                />
-              ) : (
-                '기본 (표준) 대상'
-              )}
-            </div>
+          <div className="tp-result-metrics" aria-label="조회 결과 요약">
+            <span>전체 DUT<strong>{state.duts.length}</strong></span>
+            <span>표시<strong>{dutRows.length}</strong></span>
+            <span>오류<strong className={errorDutCount > 0 ? 'is-bad' : undefined}>{errorDutCount}</strong></span>
+            <span>검증 통과율<strong className={plan.errCount > 0 ? 'is-bad' : undefined}>{passPct}%</strong></span>
           </div>
         </div>
 

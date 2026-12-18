@@ -653,7 +653,14 @@ export function TestplanV20Page({
                   }
                 />
               ) : (
-                <FinalPlanTab plan={plan} excelModeGlobal={excelAll} />
+                <FinalPlanTab
+                  plan={plan}
+                  excelModeGlobal={excelAll}
+                  processes={processes}
+                  parts={parts}
+                  selectedPartId={selectedPartId}
+                  onSelectPartId={handleSelectPartId}
+                />
               )}
             </StackItem>
           </VStack>
