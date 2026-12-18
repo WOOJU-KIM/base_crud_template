@@ -184,9 +184,6 @@
   text-align: right;
   word-break: break-all;
 }
-/* 표(스프레드시트) 영역만 내부 스크롤: 페이지 높이는 고정하고 표가 남은 높이를 채운다 */
-.tp-table-scroll { height: 100%; min-height: 120px; overflow: auto; }
-
 /* ---------- 가상 스크롤 표 (VirtualTable) ----------
  * 보이는 행만 마운트하고 위/아래 스페이서로 전체 높이를 만든다.
  * 컨테이너 안에서만 세로/가로 스크롤, 헤더 sticky, 왼쪽 고정 열 지원. */
@@ -263,9 +260,11 @@
   border-bottom: 0 !important;
   background: transparent !important;
 }
-/* 하단 접이식(스펙 단위·기본값): 펼치면 표 높이를 밀어내지 않고 자체 내부 스크롤 */
+/* 하단 접이식(스펙 단위·기본값): 펼치면 표 높이를 밀어내지 않고 자체 내부 스크롤.
+ * VirtualTable은 스페이서로 전체 높이를 만들므로 height:auto + max-height로
+ * 행이 적으면 내용만큼, 많으면 140px에서 잘려 내부 스크롤+가상화가 걸린다. */
 .tp-spec-defaults { flex: 0 0 auto; }
-.tp-spec-defaults .tp-table-scroll { height: auto; min-height: 0; max-height: 140px; overflow: auto; }
+.tp-spec-defaults .tp-vtable-scroll { height: auto; min-height: 0; max-height: 140px; }
 
 /* ---------- 결재함 ---------- */
 .tp-approval-split {

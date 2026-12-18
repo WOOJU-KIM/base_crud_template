@@ -26,7 +26,6 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import {
-  Table,
   pixel,
   proportional,
   type TableColumn,
@@ -1996,15 +1995,14 @@ export function DutSpecTab({
                   />
                 </HStack>
               </HStack>
-              <div className="tp-table-scroll">
-                <Table
-                  idKey="id"
-                  data={specRows}
-                  columns={specColumns}
-                  density={isExcelS ? 'compact' : 'balanced'}
-                  dividers={isExcelS ? 'grid' : 'rows'}
-                />
-              </div>
+              <VirtualTable
+                idKey="id"
+                data={specRows}
+                columns={specColumns}
+                density={isExcelS ? 'compact' : 'balanced'}
+                dividers={isExcelS ? 'grid' : 'rows'}
+                ariaLabel="스펙 단위·기본값 표"
+              />
             </VStack>
           </Collapsible>
         </Card>
@@ -2329,7 +2327,7 @@ export function DutSpecTab({
 
                 {/* DISTINCT 목록 테이블 */}
                 <Card padding={0} variant="default" height={280} width="100%">
-                  <Table
+                  <VirtualTable
                     idKey="id"
                     data={extFilteredRows}
                     columns={[
@@ -2384,7 +2382,7 @@ export function DutSpecTab({
                     ]}
                     density="compact"
                     dividers="rows"
-                    textOverflow="truncate"
+                    ariaLabel="외부 공법·대상 DISTINCT 목록 표"
                   />
                 </Card>
 
@@ -2496,7 +2494,7 @@ export function DutSpecTab({
                       </Card>
                     ) : (
                       <Card padding={0} variant="default" height={340} width="100%">
-                        <Table
+                        <VirtualTable
                           idKey="id"
                           data={compareResult.entries.map((e, i) => ({
                             id: `cmp-${i}`,
@@ -2566,7 +2564,7 @@ export function DutSpecTab({
                           ]}
                           density="compact"
                           dividers="rows"
-                          textOverflow="truncate"
+                          ariaLabel="기본·대상 비교 결과 표"
                         />
                       </Card>
                     )}
