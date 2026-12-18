@@ -425,7 +425,7 @@ export function TestplanV20Page({
     <div className="tp-shell">
       <div className="tp-work">
         {section === 'master' && (
-          <div className="tp-master-tabs tp-master-tabs--top" role="tablist" aria-label="Test 기준정보 종류">
+          <div className="tp-master-tabs" role="tablist" aria-label="Test 기준정보 종류">
             {([
               { id: 'type', label: 'Type', count: state.types.length, desc: '소자 타입 기준정보' },
               { id: 'category', label: 'Category', count: state.items.length, desc: '측정 항목 기준정보' },

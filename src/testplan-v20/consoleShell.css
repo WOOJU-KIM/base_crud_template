@@ -11,7 +11,7 @@
   --tp-layer-gap: 12px;
   --tp-edit-w: 460px;
   --tp-list-w: 360px;
-  --tp-h1: 15px;
+  --tp-h1: 16px;
   --tp-h2: 13px;
   --tp-label: 10.5px;
   --tp-radius: 6px;
@@ -49,7 +49,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 14px;
+  padding: 7px 14px;
   border-right: 1px solid var(--color-border, #e5e5e5);
   white-space: nowrap;
 }
@@ -92,12 +92,12 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 1px solid var(--color-border, #e5e5e5);
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--color-background-surface, #fff);
 }
 .tp-summary-cell {
-  padding: 10px 14px;
+  padding: 12px 16px;
   min-width: 0;
   border-right: 1px solid var(--color-border, #e5e5e5);
 }
@@ -143,8 +143,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
-  border-radius: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: background-color 120ms ease, border-color 120ms ease;
   border: 1px solid var(--color-border, #e5e5e5);
   background: var(--color-background-surface, #fff);
   color: inherit;
@@ -160,10 +161,11 @@
   outline-offset: 1px;
 }
 .tp-filter-chip.is-selected {
-  background: var(--color-text-primary, #171717);
-  border-color: var(--color-text-primary, #171717);
-  color: var(--color-background-surface, #fff);
+  background: var(--color-accent-muted, #dbeafe);
+  border-color: var(--color-accent, #2563eb);
+  color: var(--color-text-primary, #171717);
   font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-accent, #2563eb);
 }
 .tp-chip-count { opacity: 0.65; font-size: 10.5px; }
 
@@ -249,7 +251,9 @@
   color: var(--color-text-secondary, #737373);
   border-bottom: 1px solid var(--color-border-emphasized, #d4d4d4) !important;
 }
-.tp-shell tbody td { font-size: 12.5px; }
+.tp-shell thead th { padding-top: 9px !important; padding-bottom: 9px !important; }
+.tp-shell tbody td { font-size: 12.5px; padding-top: 7px; padding-bottom: 7px; }
+.tp-shell tbody tr { transition: background-color 100ms ease; }
 .tp-shell tbody tr:hover td { background: var(--color-background-muted, #f7f7f7); }
 .tp-shell [class*="Card"], .tp-shell [class*="card"] { box-shadow: none !important; }
 
@@ -279,57 +283,74 @@
 .tp-detail-card { border: 1px solid var(--color-border, #e5e5e5); border-radius: var(--tp-radius); padding: 14px; background: var(--color-background-surface, #fff); }
 .tp-subhead { font-size: var(--tp-h2); font-weight: 700; }
 
-/* ---------- 기준정보 종류 탭 (Type/Category/Algorithm 최상단 구분) ---------- */
+/* ---------- 기준정보 종류 탭 (Type/Category/Algorithm 최상단 구분) ----------
+ * 가장 상위 구분이므로 페이지 최상단에 두되, 검정 블록으로 압도하지 않는다.
+ * 페이지 여백 안에 카드 3개로 앉히고 선택은 틴트+인디케이터로 절제해 표시. */
 .tp-master-tabs {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--color-border, #e5e5e5);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--color-background-surface, #fff);
+  gap: 8px;
+  margin: 12px var(--tp-page-pad) 0;
+  background: transparent;
 }
 .tp-master-tab {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  padding: 12px 16px;
-  border: 0;
-  border-right: 1px solid var(--color-border, #e5e5e5);
-  background: transparent;
+  gap: 2px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--color-background-surface, #fff);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
-.tp-master-tab:last-child { border-right: 0; }
-.tp-master-tab:hover { background: var(--color-background-muted, #f5f5f5); }
+.tp-master-tab:hover {
+  background: var(--color-background-muted, #f7f7f7);
+  border-color: var(--color-border-emphasized, #d4d4d4);
+}
 .tp-master-tab:focus-visible {
   outline: 2px solid var(--color-accent, #2563eb);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 .tp-master-tab.is-selected {
-  background: var(--color-text-primary, #171717);
-  color: var(--color-background-surface, #fff);
+  background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 32%, var(--color-background-surface, #fff));
+  border-color: color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
 }
-.tp-master-tab-main { display: inline-flex; align-items: baseline; gap: 10px; }
-.tp-master-tab-label { font-size: 17px; font-weight: 800; line-height: 1.2; letter-spacing: 0.01em; }
+.tp-master-tab.is-selected::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--color-accent, #2563eb);
+}
+.tp-master-tab-main { display: inline-flex; align-items: baseline; gap: 8px; }
+.tp-master-tab-label { font-size: 16px; font-weight: 750; line-height: 1.25; letter-spacing: -0.01em; }
+.tp-master-tab.is-selected .tp-master-tab-label { color: var(--color-accent, #1d4ed8); }
 .tp-master-tab-count {
   font-family: var(--tp-mono);
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-background-muted, #f0f0f0);
+  color: var(--color-text-secondary, #737373);
+}
+.tp-master-tab.is-selected .tp-master-tab-count {
+  background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 55%, var(--color-background-surface, #fff));
+  color: var(--color-text-primary, #171717);
 }
 .tp-master-tab-desc { font-size: 11.5px; color: var(--color-text-secondary, #737373); }
-.tp-master-tab.is-selected .tp-master-tab-desc { color: inherit; opacity: 0.75; }
-
-/* 기준정보 종류 탭: 페이지 최상단(상태 스트립 위) 전체 폭 스트립 */
-.tp-master-tabs--top {
-  border: 0;
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
-  border-radius: 0;
+@media (max-width: 860px) {
+  .tp-master-tabs { grid-template-columns: minmax(0, 1fr); }
 }
-.tp-master-tabs--top .tp-master-tab { padding: 14px 18px; }
-.tp-master-tabs--top .tp-master-tab-label { font-size: 18px; }
