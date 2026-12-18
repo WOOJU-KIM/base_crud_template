@@ -17,11 +17,11 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import {
-  Table,
   pixel,
   proportional,
   type TableColumn,
 } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import {
   Upload,
   ClipboardPaste,
@@ -694,13 +694,13 @@ export function SmartImportDialog({
                 </Card>
               ) : (
                 <Card padding={0} variant="default" height={280} width="100%">
-                  <Table
+                  <VirtualTable
                     idKey="id"
                     data={previewRows}
                     columns={previewColumns}
                     density="compact"
                     dividers="rows"
-                    textOverflow="truncate"
+                    ariaLabel="가져오기 미리보기 표"
                   />
                 </Card>
               )}

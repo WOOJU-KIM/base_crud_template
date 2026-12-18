@@ -24,12 +24,11 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import {
-  Table,
   pixel,
   proportional,
-  useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Plus,
@@ -1102,15 +1101,6 @@ export function MasterCatalogTab({
   const isExcelA = effectiveAlgMode === 'excel';
   const isClickEditA = effectiveAlgMode === 'click-edit';
 
-  const typeStickyPlugin = useTableStickyColumns<TypeRow>({
-    startKeys: ['rowNum', 'type'],
-  });
-  const itemStickyPlugin = useTableStickyColumns<ItemRow>({
-    startKeys: ['rowNum', 'item'],
-  });
-  const algStickyPlugin = useTableStickyColumns<AlgRow>({
-    startKeys: ['rowNum', 'algorithm'],
-  });
 
   const algOptions = useMemo(
     () => state.algs.map((a) => ({ value: a.algorithm, label: a.algorithm })),
@@ -2833,49 +2823,43 @@ export function MasterCatalogTab({
 
       {/* 풀 높이 단일 스프레드 (내부 세로 스크롤만, 클릭 편집 시 가로 스크롤 0) */}
       <StackItem size="fill" isScrollable>
-        <div className="tp-table-scroll">
-        <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
+        <Card padding={0} variant="default" height="100%" width="100%">
           {activeSection === 'type' && (
-            <Table
+            <VirtualTable
               idKey="id"
               data={typeRows}
               columns={typeColumns}
               density={isExcelT || isClickEditT ? 'compact' : 'balanced'}
               dividers={isExcelT ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={
-                isClickEditT ? undefined : { stickyColumns: typeStickyPlugin }
-              }
+              stickyStartKeys={isClickEditT ? undefined : ['rowNum', 'type']}
+              ariaLabel="Type 기준정보 표"
             />
           )}
           {activeSection === 'category' && (
-            <Table
+            <VirtualTable
               idKey="id"
               data={itemRows}
               columns={itemColumns}
               density={isExcelI || isClickEditI ? 'compact' : 'balanced'}
               dividers={isExcelI ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={
-                isClickEditI ? undefined : { stickyColumns: itemStickyPlugin }
-              }
+              stickyStartKeys={isClickEditI ? undefined : ['rowNum', 'item']}
+              ariaLabel="Category 기준정보 표"
             />
           )}
           {activeSection === 'algorithm' && (
-            <Table
+            <VirtualTable
               idKey="id"
               data={algRows}
               columns={algColumns}
               density={isExcelA || isClickEditA ? 'compact' : 'balanced'}
               dividers={isExcelA ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={
-                isClickEditA ? undefined : { stickyColumns: algStickyPlugin }
+              stickyStartKeys={
+                isClickEditA ? undefined : ['rowNum', 'algorithm']
               }
+              ariaLabel="Algorithm 기준정보 표"
             />
           )}
         </Card>
-        </div>
       </StackItem>
     </VStack>
   );

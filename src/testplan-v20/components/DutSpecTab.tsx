@@ -29,9 +29,9 @@ import {
   Table,
   pixel,
   proportional,
-  useTableStickyColumns,
   type TableColumn,
 } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
   Plus,
@@ -426,9 +426,6 @@ export function DutSpecTab({
   const isClickEdit = effectiveMode === 'click-edit';
   const isExcelS = excelModeGlobal || excelLocalS;
 
-  const dutStickyPlugin = useTableStickyColumns<DutRow>({
-    startKeys: ['rowNum', 'module', 'dut', 'group', 'type', 'subtype'],
-  });
 
   // Dynamic column widths & uniform label-safe input widths for inline-form mode
   const { pinsColWidth, specsColWidth, catsColWidth, maxPinCount, inlinePinW, inlineSpecW } = useMemo(() => {
@@ -1928,23 +1925,21 @@ export function DutSpecTab({
 
         {/* DUT 테이블 (전체 폭) */}
         <StackItem size="fill" isScrollable>
-          <div className="tp-table-scroll">
-            <Card padding={0} variant="default" height="100%" width="100%">
-              <Table
-                idKey="id"
-                data={dutRows}
-                columns={dutColumns}
-                density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
-                dividers={isExcelD ? 'grid' : 'rows'}
-                textOverflow="truncate"
-                plugins={
-                  isClickEdit
-                    ? undefined
-                    : { stickyColumns: dutStickyPlugin }
-                }
-              />
-            </Card>
-          </div>
+          <Card padding={0} variant="default" height="100%" width="100%">
+            <VirtualTable
+              idKey="id"
+              data={dutRows}
+              columns={dutColumns}
+              density={isExcelD || isClickEdit ? 'compact' : 'balanced'}
+              dividers={isExcelD ? 'grid' : 'rows'}
+              stickyStartKeys={
+                isClickEdit
+                  ? undefined
+                  : ['rowNum', 'module', 'dut', 'group', 'type', 'subtype']
+              }
+              ariaLabel="DUT 스펙 표"
+            />
+          </Card>
         </StackItem>
 
         {/* 하단 스펙 기본값 카드 */}

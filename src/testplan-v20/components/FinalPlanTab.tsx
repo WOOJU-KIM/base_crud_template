@@ -8,12 +8,8 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Switch } from '@astryxdesign/core/Switch';
-import {
-  Table,
-  pixel,
-  useTableStickyColumns,
-  type TableColumn,
-} from '@astryxdesign/core/Table';
+import { pixel, type TableColumn } from '@astryxdesign/core/Table';
+import { VirtualTable } from './VirtualTable';
 import type { BuildPlanResult, PartMasterRecord, PlanRow, ProcessRecord } from '../types';
 import { ScopeQueryBar } from './ScopeQueryBar';
 
@@ -39,10 +35,6 @@ type PlanTableRow = PlanRow & Record<string, unknown>;
 export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, pendingPartId, onPendingPartChange, onQueryScope }: FinalPlanTabProps) {
   const [excelLocalP, setExcelLocalP] = useState(false);
   const isExcelP = excelModeGlobal || excelLocalP;
-
-  const planStickyPlugin = useTableStickyColumns<PlanTableRow>({
-    startKeys: ['seq', 'item_key', 'module', 'dut', 'group', 'dut_type'],
-  });
 
   const rows: PlanTableRow[] = useMemo(
     () => plan.rows.map((r) => ({ ...r })),
@@ -238,23 +230,28 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
       </div>
 
       <StackItem size="fill" isScrollable>
-        <Card padding={0} variant="default" height="100%" width="100%" className="tp-table-scroll">
+        <Card padding={0} variant="default" height="100%" width="100%">
           {rows.length === 0 ? (
             <EmptyState
               title="계산된 Test Plan이 없습니다"
               description="DUT와 스펙을 입력하면 최종 Test Plan이 여기에 표시됩니다."
             />
           ) : (
-            <Table
+            <VirtualTable
               idKey="id"
               data={rows}
               columns={columns}
               density={isExcelP ? 'compact' : 'balanced'}
               dividers={isExcelP ? 'grid' : 'rows'}
-              textOverflow="truncate"
-              plugins={{
-                stickyColumns: planStickyPlugin,
-              }}
+              stickyStartKeys={[
+                'seq',
+                'item_key',
+                'module',
+                'dut',
+                'group',
+                'dut_type',
+              ]}
+              ariaLabel="최종 Test Plan 표"
             />
           )}
         </Card>
