@@ -1434,6 +1434,7 @@ export function MasterCatalogTab({
               aria-pressed={isSel}
               label={`${item.rowNum}`}
               onClick={(e) => {
+                e.stopPropagation();
                 const { nextIds, nextAnchorId } = computeMultiRowSelection(
                   typeRows.map((r) => r.id),
                   selTypeIdsRef.current,
@@ -1464,7 +1465,7 @@ export function MasterCatalogTab({
                 aria-label="삭제예정"
                 label="삭제"
                 tooltip="삭제 예정 (클릭하여 취소)"
-                onClick={() => patchType(item.id, { _pendingDelete: false })}
+                onClick={(e) => { e.stopPropagation(); patchType(item.id, { _pendingDelete: false }); }}
               />
             );
           }
@@ -1478,7 +1479,7 @@ export function MasterCatalogTab({
                 label="결재중"
                 isIconOnly
                 tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
-                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+                onClick={(e) => { e.stopPropagation(); onOpenApprovalRequest?.(lk.request_id); }}
               />
             );
           }
@@ -1774,6 +1775,7 @@ export function MasterCatalogTab({
               aria-pressed={isSel}
               label={`${item.rowNum}`}
               onClick={(e) => {
+                e.stopPropagation();
                 const { nextIds, nextAnchorId } = computeMultiRowSelection(
                   itemRows.map((r) => r.id),
                   selItemIdsRef.current,
@@ -1804,7 +1806,7 @@ export function MasterCatalogTab({
                 aria-label="삭제예정"
                 label="삭제"
                 tooltip="삭제 예정 (클릭하여 취소)"
-                onClick={() => patchItem(item.id, { _pendingDelete: false })}
+                onClick={(e) => { e.stopPropagation(); patchItem(item.id, { _pendingDelete: false }); }}
               />
             );
           }
@@ -1818,7 +1820,7 @@ export function MasterCatalogTab({
                 label="결재중"
                 isIconOnly
                 tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
-                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+                onClick={(e) => { e.stopPropagation(); onOpenApprovalRequest?.(lk.request_id); }}
               />
             );
           }
@@ -2189,6 +2191,7 @@ export function MasterCatalogTab({
               aria-pressed={isSel}
               label={`${item.rowNum}`}
               onClick={(e) => {
+                e.stopPropagation();
                 const { nextIds, nextAnchorId } = computeMultiRowSelection(
                   algRows.map((r) => r.id),
                   selAlgIdsRef.current,
@@ -2219,7 +2222,7 @@ export function MasterCatalogTab({
                 aria-label="삭제예정"
                 label="삭제"
                 tooltip="삭제 예정 (클릭하여 취소)"
-                onClick={() => patchAlg(item.id, { _pendingDelete: false })}
+                onClick={(e) => { e.stopPropagation(); patchAlg(item.id, { _pendingDelete: false }); }}
               />
             );
           }
@@ -2233,7 +2236,7 @@ export function MasterCatalogTab({
                 label="결재중"
                 isIconOnly
                 tooltip={`결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
-                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+                onClick={(e) => { e.stopPropagation(); onOpenApprovalRequest?.(lk.request_id); }}
               />
             );
           }
@@ -2854,6 +2857,20 @@ export function MasterCatalogTab({
               dividers={isExcelT ? 'grid' : 'rows'}
               stickyStartKeys={isClickEditT ? undefined : ['rowNum', 'type']}
               ariaLabel="Type 기준정보 표"
+              isRowSelected={(item) => selTypeIds.has(item.id)}
+              onRowClick={(item, e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  typeRows.map((r) => r.id),
+                  selTypeIdsRef.current,
+                  selTypeIdRef.current,
+                  item.id,
+                  e
+                );
+                selTypeIdsRef.current = nextIds;
+                selTypeIdRef.current = nextAnchorId;
+                setSelTypeIds(nextIds);
+                setSelTypeId(nextAnchorId);
+              }}
             />
           )}
           {activeSection === 'category' && (
@@ -2865,6 +2882,20 @@ export function MasterCatalogTab({
               dividers={isExcelI ? 'grid' : 'rows'}
               stickyStartKeys={isClickEditI ? undefined : ['rowNum', 'item']}
               ariaLabel="Category 기준정보 표"
+              isRowSelected={(item) => selItemIds.has(item.id)}
+              onRowClick={(item, e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  itemRows.map((r) => r.id),
+                  selItemIdsRef.current,
+                  selItemIdRef.current,
+                  item.id,
+                  e
+                );
+                selItemIdsRef.current = nextIds;
+                selItemIdRef.current = nextAnchorId;
+                setSelItemIds(nextIds);
+                setSelItemId(nextAnchorId);
+              }}
             />
           )}
           {activeSection === 'algorithm' && (
@@ -2878,6 +2909,20 @@ export function MasterCatalogTab({
                 isClickEditA ? undefined : ['rowNum', 'algorithm']
               }
               ariaLabel="Algorithm 기준정보 표"
+              isRowSelected={(item) => selAlgIds.has(item.id)}
+              onRowClick={(item, e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  algRows.map((r) => r.id),
+                  selAlgIdsRef.current,
+                  selAlgIdRef.current,
+                  item.id,
+                  e
+                );
+                selAlgIdsRef.current = nextIds;
+                selAlgIdRef.current = nextAnchorId;
+                setSelAlgIds(nextIds);
+                setSelAlgId(nextAnchorId);
+              }}
             />
           )}
         </Card>

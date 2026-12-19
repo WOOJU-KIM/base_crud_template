@@ -256,6 +256,12 @@
 .tp-vtable tbody tr[data-vrow]:hover td {
   background: var(--color-background-muted, #f7f7f7);
 }
+.tp-vtable tbody tr[data-vrow].is-selected td {
+  background: var(--color-accent-muted, #dbeafe);
+}
+.tp-vtable tbody tr[data-vrow].is-selected:hover td {
+  background: var(--color-accent-muted, #dbeafe);
+}
 .tp-vtable-cell {
   display: flex;
   align-items: center;
@@ -278,6 +284,9 @@
 }
 .tp-vtable tbody tr[data-vrow]:hover td.is-sticky-col {
   background: var(--color-background-muted, #f7f7f7);
+}
+.tp-vtable tbody tr[data-vrow].is-selected td.is-sticky-col {
+  background: var(--color-accent-muted, #dbeafe);
 }
 .tp-vtable-spacer td {
   padding: 0 !important;

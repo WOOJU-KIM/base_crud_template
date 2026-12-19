@@ -863,6 +863,7 @@ export function DutSpecTab({
               aria-pressed={isSel}
               label={`${item.rowNum}`}
               onClick={(e) => {
+                e.stopPropagation();
                 const { nextIds, nextAnchorId } = computeMultiRowSelection(
                   dutRows.map((r) => r.id),
                   selectedDutIdsRef.current,
@@ -893,7 +894,7 @@ export function DutSpecTab({
                 aria-label="삭제예정"
                 label="삭제"
                 tooltip="삭제 예정 (클릭하여 취소)"
-                onClick={() => patchDut(item.id, { _pendingDelete: false })}
+                onClick={(e) => { e.stopPropagation(); patchDut(item.id, { _pendingDelete: false }); }}
               />
             );
           }
@@ -907,7 +908,7 @@ export function DutSpecTab({
                 label="결재중"
                 isIconOnly
                 tooltip={`'${item.module}' 모듈 결재중 (#${lk.request_id} · ${lk.locked_by}) — 클릭하여 확인`}
-                onClick={() => onOpenApprovalRequest?.(lk.request_id)}
+                onClick={(e) => { e.stopPropagation(); onOpenApprovalRequest?.(lk.request_id); }}
               />
             );
           }
@@ -1979,6 +1980,20 @@ export function DutSpecTab({
                   : ['rowNum', 'module', 'dut', 'group', 'type', 'subtype']
               }
               ariaLabel="Test Plan 표"
+              isRowSelected={(item) => selectedDutIds.has(item.id)}
+              onRowClick={(item, e) => {
+                const { nextIds, nextAnchorId } = computeMultiRowSelection(
+                  dutRows.map((r) => r.id),
+                  selectedDutIdsRef.current,
+                  selectedDutIdRef.current,
+                  item.id,
+                  e
+                );
+                selectedDutIdsRef.current = nextIds;
+                selectedDutIdRef.current = nextAnchorId;
+                setSelectedDutIds(nextIds);
+                setSelectedDutId(nextAnchorId);
+              }}
             />
           </Card>
         </StackItem>
