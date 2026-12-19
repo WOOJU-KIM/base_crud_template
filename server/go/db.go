@@ -895,6 +895,11 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				if meta.signed {
 					sg = varsEnv["sign"]
 				}
+				if meta.ptype != "STRING" && meta.ptype != "REAL_LIST" && twoNumRe.MatchString(expr) {
+					// 두 값 상수는 뺄셈 식으로 조용히 해석하지 않고 계산 실패로 잡는다.
+					errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (두 값 입력은 허용되지 않음)", pname))
+					continue
+				}
 				switch meta.ptype {
 				case "REAL_LIST":
 					var vals []string

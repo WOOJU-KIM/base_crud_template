@@ -835,6 +835,16 @@ export function buildTestplan(state: TpState): BuildPlanResult {
           const ptype = cp ? cp.type : 'STRING';
           const sg = cp?.signed ? vars.sign : 1;
           try {
+            if (
+              ptype !== 'STRING' &&
+              ptype !== 'REAL_LIST' &&
+              /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(
+                defExpr
+              )
+            ) {
+              // 두 값 상수는 뺄셈 식으로 조용히 해석하지 않고 계산 실패로 잡는다.
+              throw new Error('두 값 입력은 허용되지 않음');
+            }
             if (ptype === 'REAL_LIST') {
               rv[name] = splitList(defExpr)
                 .map((x) => {

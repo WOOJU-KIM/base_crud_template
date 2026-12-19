@@ -43,3 +43,32 @@ func TestITargetTwoValuesError(t *testing.T) {
 		t.Fatalf("outputs must not carry i_target suffixes: %s", rows[0].OutputsJSON)
 	}
 }
+
+func TestITargetParamsConstantTwoValuesError(t *testing.T) {
+	mc := &masterCache{
+		Types:    map[string]bool{"FET": true},
+		TypePins: map[string][]masterPinDef{"FET": {{Name: "DRAIN", Required: true}}},
+		TypeCats: map[string][]string{"FET": {"VT"}},
+		Cats: map[string]masterCatRow{
+			"VT": {
+				CategoryCode: "VT", AlgorithmID: "alg1", UsePins: "DRAIN",
+				PinMap: "DRAIN_PIN=DRAIN", ParamsExpr: "I_TARGET=-10E-9 -100E-9",
+				OutputMap: "VTLIN_OUT=VTLIN",
+			},
+		},
+		Algs: map[string]masterAlgRow{
+			"alg1": {AlgorithmID: "alg1", SDKName: "threshold_search_fet8", ParamsDef: "[소자]\nI_TARGET:REAL"},
+		},
+	}
+	d := dutDBRow{
+		DutID: "d1", RevID: 1, ModuleName: "M1", DutName: "NFET_01", GrpName: "NOM",
+		TypeCode: "FET", Subtype: "DEFAULT", Polarity: "N",
+		PinsJSON: `{"DRAIN":"1"}`, SpecsJSON: `{"width":"1.0","length":"0.1"}`,
+		SelectedCats: `["VT"]`,
+	}
+	rows := computePlanRowsForDut(d, mc, 1)
+	if len(rows) != 1 || rows[0].MeasCode != "VT" || rows[0].ErrCnt == 0 ||
+		!strings.Contains(rows[0].ErrsJSON, "두 값 입력은 허용되지 않음") {
+		t.Fatalf("expected params constant two-values error: %+v", rows)
+	}
+}

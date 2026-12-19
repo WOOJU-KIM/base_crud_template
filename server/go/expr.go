@@ -14,6 +14,7 @@ var (
 	identRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	ptypeRe    = regexp.MustCompile(`\b(REAL_LIST|REAL|INTEGER|NUM_STRING|STRING)\b`)
 	domainRe   = regexp.MustCompile(`(?i)\b(device|test)\b`)
+	twoNumRe   = regexp.MustCompile(`^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s+[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$`)
 )
 
 func splitList(s string) []string {
