@@ -338,23 +338,6 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
   const typeMeta = metaFor('type');
   const dutProblemFields = fieldSet(dutMeta);
   const typeProblemFields = fieldSet(typeMeta);
-  // 형변환/계산 실패 오류는 식이 참조한 스펙까지 연결한다.
-  // 엔진 메타(specFields)가 있으면 그걸 쓰고, 없으면 오류 문장의 식에서 뽑는다.
-  const linkedSpecFields = Array.from(
-    new Set(
-      errMeta.flatMap((meta) => {
-        if (meta.specFields && meta.specFields.length > 0) return meta.specFields;
-        const expr = meta.message.match(/식='([^']*)'/)?.[1] ?? '';
-        return (expr.match(/[A-Za-z_]\w*/g) ?? []).filter(
-          (token) => token.toLowerCase() !== 'sign'
-        );
-      })
-    )
-  );
-  const linkedSpecLower = new Set(
-    linkedSpecFields.map((field) => field.trim().toLowerCase())
-  );
-  const specProblemFields = new Set([...dutProblemFields, ...linkedSpecLower]);
   const pinProblemFields = new Set([
     ...dutProblemFields,
     ...typeProblemFields,
@@ -371,20 +354,10 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
   const pinFixFields = dutFieldNames.filter((field) =>
     slotLower.has(field.toLowerCase())
   );
-  const specFixFields = Array.from(
-    new Set([
-      ...dutFieldNames.filter(
-        (field) =>
-          !['module', 'dut', 'polarity'].includes(field.toLowerCase()) &&
-          !slotLower.has(field.toLowerCase())
-      ),
-      // 형변환 오류에 연결된 Test Plan 스펙 값도 모달에서 바로 수정한다.
-      ...linkedSpecFields.filter(
-        (field) =>
-          !['module', 'dut', 'polarity'].includes(field.toLowerCase()) &&
-          !slotLower.has(field.toLowerCase())
-      ),
-    ])
+  const specFixFields = dutFieldNames.filter(
+    (field) =>
+      !['module', 'dut', 'polarity'].includes(field.toLowerCase()) &&
+      !slotLower.has(field.toLowerCase())
   );
   const specValueOf = (field: string): string => {
     if (!dut) return '';
@@ -718,35 +691,13 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                               label="specs"
                               value={
                                 <ChipList
-                                  values={[
-                                    ...splitList(typeDef.specs),
-                                    ...linkedSpecFields
-                                      .filter(
-                                        (field) =>
-                                          !splitList(typeDef.specs).some(
-                                            (spec) =>
-                                              spec.trim().toLowerCase() ===
-                                              field.trim().toLowerCase()
-                                          )
-                                      )
-                                      .map((field) => `${field} (선언 없음)`),
-                                  ]}
-                                  problemValues={
-                                    new Set([
-                                      ...specProblemFields,
-                                      ...linkedSpecFields.map(
-                                        (field) =>
-                                          `${field} (선언 없음)`.toLowerCase()
-                                      ),
-                                    ])
-                                  }
+                                  values={splitList(typeDef.specs)}
+                                  problemValues={dutProblemFields}
                                 />
                               }
-                              isProblem={
-                                splitList(typeDef.specs).some((spec) =>
-                                  specProblemFields.has(spec.toLowerCase())
-                                ) || linkedSpecFields.length > 0
-                              }
+                              isProblem={splitList(typeDef.specs).some((spec) =>
+                                dutProblemFields.has(spec.toLowerCase())
+                              )}
                             />
                             <FieldRow
                               label="Test Plan spec 값"
@@ -768,7 +719,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                           [field, '(미입력)'] as [string, string]
                                       ),
                                   ]}
-                                  problemKeys={specProblemFields}
+                                  problemKeys={dutProblemFields}
                                 />
                               }
                               isProblem={specFixFields.length > 0}
@@ -875,11 +826,11 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                   value={
                                     <ChipList
                                       values={splitList(item.required_specs)}
-                                      problemValues={specProblemFields}
+                                      problemValues={dutProblemFields}
                                     />
                                   }
                                   isProblem={splitList(item.required_specs).some(
-                                    (spec) => specProblemFields.has(spec.toLowerCase())
+                                    (spec) => dutProblemFields.has(spec.toLowerCase())
                                   )}
                                 />
                                 <FieldRow
@@ -901,7 +852,6 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                     <KvList
                                       entries={kvLines(item.params)}
                                       problemKeys={algorithmFields}
-                                      problemValues={linkedSpecLower}
                                     />
                                   }
                                   isProblem={kvLines(item.params).some(([key]) =>
