@@ -19,7 +19,6 @@ import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Divider } from '@astryxdesign/core/Divider';
-import { Collapsible } from '@astryxdesign/core/Collapsible';
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -74,7 +73,6 @@ import type {
   PlanErrorMeta,
   ProcessRecord,
   TpDut,
-  TpSpec,
   TpState,
 } from '../types';
 
@@ -111,12 +109,10 @@ export interface DutSpecTabProps {
     key: string
   ) => void;
   onUpdateDuts: (updater: (prev: TpDut[]) => TpDut[]) => void;
-  onUpdateSpecs: (updater: (prev: TpSpec[]) => TpSpec[]) => void;
 }
 
 type DutViewMode = 'click-edit' | 'inline-form' | 'excel';
 type DutRow = TpDut & { rowNum: number } & Record<string, unknown>;
-type SpecRow = TpSpec & { rowNum: number } & Record<string, unknown>;
 
 /**
  * ① 모듈·DUT·스펙 (Pure Meta Astryx)
@@ -142,7 +138,6 @@ export function DutSpecTab({
   onOpenApprovalRequest,
   onOpenMaster,
   onUpdateDuts,
-  onUpdateSpecs,
 }: DutSpecTabProps) {
   const toast = useToast();
   const lockMap = useMemo(() => buildLockMap(locks ?? []), [locks]);
@@ -175,7 +170,6 @@ export function DutSpecTab({
   }, [state.duts, selectedDutId]);
   const [viewMode, setViewMode] = useState<DutViewMode>('click-edit');
   const [activeCell, setActiveCell] = useState<string | null>(null);
-  const [excelLocalS, setExcelLocalS] = useState(false);
 
   // Filters & variant UI states
   const [searchQuery, setSearchQuery] = useState('');
@@ -458,7 +452,6 @@ export function DutSpecTab({
   const effectiveMode: DutViewMode = excelModeGlobal ? 'excel' : viewMode;
   const isExcelD = effectiveMode === 'excel';
   const isClickEdit = effectiveMode === 'click-edit';
-  const isExcelS = excelModeGlobal || excelLocalS;
 
 
   // Dynamic column widths & uniform label-safe input widths for inline-form mode
@@ -694,15 +687,6 @@ export function DutSpecTab({
     });
   };
 
-  const handleAddSpec = () => {
-    const rec: TpSpec = {
-      id: nextUid('spec'),
-      name: `spec_${state.specs.length + 1}`,
-      unit: 'V',
-      def: '1',
-    };
-    onUpdateSpecs((prev) => [...prev, rec]);
-  };
 
   const dutRows: DutRow[] = useMemo(() => {
     // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
@@ -881,13 +865,6 @@ export function DutSpecTab({
     setSearchQuery('');
   };
 
-  const specRows: SpecRow[] = useMemo(
-    () =>
-      hasQueriedScope
-        ? state.specs.map((s, idx) => ({ ...s, rowNum: idx + 1 }))
-        : [],
-    [hasQueriedScope, state.specs]
-  );
 
   const dutColumns: TableColumn<DutRow>[] = useMemo(() => {
     const renderTextField = (
@@ -1604,85 +1581,6 @@ export function DutSpecTab({
     typeOptions,
   ]);
 
-  const specColumns: TableColumn<SpecRow>[] = useMemo(
-    () => [
-      {
-        key: 'rowNum',
-        header: '#',
-        width: pixel(60),
-        align: 'center',
-        renderCell: (item) => (
-          <Text type="supporting" color="secondary">
-            {item.rowNum}
-          </Text>
-        ),
-      },
-      {
-        key: 'name',
-        header: 'spec 이름',
-        width: pixel(180),
-        renderCell: (item) =>
-          isExcelS ? (
-            <Text type="code">{item.name}</Text>
-          ) : (
-            <TextInput
-              label="spec 이름"
-              isLabelHidden
-              size="sm"
-              value={item.name}
-              onChange={(v) =>
-                onUpdateSpecs((prev) =>
-                  prev.map((s) => (s.id === item.id ? { ...s, name: v } : s))
-                )
-              }
-            />
-          ),
-      },
-      {
-        key: 'unit',
-        header: '단위',
-        width: pixel(120),
-        renderCell: (item) =>
-          isExcelS ? (
-            <Text type="code">{item.unit}</Text>
-          ) : (
-            <TextInput
-              label="단위"
-              isLabelHidden
-              size="sm"
-              value={item.unit}
-              onChange={(v) =>
-                onUpdateSpecs((prev) =>
-                  prev.map((s) => (s.id === item.id ? { ...s, unit: v } : s))
-                )
-              }
-            />
-          ),
-      },
-      {
-        key: 'def',
-        header: '기본값',
-        width: pixel(160),
-        renderCell: (item) =>
-          isExcelS ? (
-            <Text type="code">{item.def}</Text>
-          ) : (
-            <TextInput
-              label="기본값"
-              isLabelHidden
-              size="sm"
-              value={item.def}
-              onChange={(v) =>
-                onUpdateSpecs((prev) =>
-                  prev.map((s) => (s.id === item.id ? { ...s, def: v } : s))
-                )
-              }
-            />
-          ),
-      },
-    ],
-    [isExcelS, onUpdateSpecs]
-  );
 
   const toolbarBlock = (
     <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
@@ -2072,49 +1970,6 @@ export function DutSpecTab({
           </Card>
         </StackItem>
 
-        {/* 하단 스펙 기본값 카드 */}
-        <Card padding={3} variant="default" className="tp-spec-defaults">
-          <Collapsible
-            defaultIsOpen={false}
-            trigger={
-              <Text type="supporting" weight="semibold">
-                스펙 단위·기본값 ({hasQueriedScope ? state.specs.length : 0})
-              </Text>
-            }
-          >
-            <VStack gap={2} padding={2}>
-              <HStack hAlign="between" vAlign="center">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Plus size={13} />}
-                  label="스펙 추가"
-                  onClick={handleAddSpec}
-                />
-                <HStack gap={1.5} vAlign="center">
-                  <Text type="supporting" color="secondary">
-                    엑셀 보기
-                  </Text>
-                  <Switch
-                    label="스펙 엑셀 보기"
-                    isLabelHidden
-                    size="sm"
-                    value={isExcelS}
-                    onChange={setExcelLocalS}
-                  />
-                </HStack>
-              </HStack>
-              <VirtualTable
-                idKey="id"
-                data={specRows}
-                columns={specColumns}
-                density={isExcelS ? 'compact' : 'balanced'}
-                dividers={isExcelS ? 'grid' : 'rows'}
-                ariaLabel="스펙 단위·기본값 표"
-              />
-            </VStack>
-          </Collapsible>
-        </Card>
       </VStack>
 
       {/* 우측 상세 편집 Drawer (선택 DUT 빠른 편집 + 실시간 생성 플랜 미리보기) */}
