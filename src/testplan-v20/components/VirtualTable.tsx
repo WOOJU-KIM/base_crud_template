@@ -225,7 +225,14 @@ export function VirtualTable<T extends Record<string, unknown>>({
                 data-vrow={rowIndex}
                 aria-rowindex={rowIndex + 2}
                 aria-selected={onRowClick ? selected : undefined}
-                className={selected ? 'is-selected' : undefined}
+                className={
+                  [
+                    selected ? 'is-selected' : null,
+                    onRowClick ? 'is-clickable' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 style={{ height: rowHeight }}
                 onClick={
                   onRowClick
