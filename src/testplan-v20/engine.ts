@@ -1,6 +1,7 @@
 import rawSeedData from './seedData.json';
 import type {
   BuildPlanResult,
+  FinalPlanRow,
   DutValidationInfo,
   PlanErrorMeta,
   PlanOutput,
@@ -754,6 +755,8 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         meas_code: '',
         sdk_algorithm: '',
         outputs: [],
+        pins: {},
+        params: {},
         resolved_values: {},
         param_owners: {},
         errs: [...errs],
@@ -784,7 +787,8 @@ export function buildTestplan(state: TpState): BuildPlanResult {
 
       const ipins = im?.usePins ?? pinOrderList;
       const pmap = im?.pmap ?? {};
-      const rv: Record<string, string | number> = {};
+      const rvPins: Record<string, string | number> = {};
+      const rvParams: Record<string, string | number> = {};
       const owners: Record<string, string> = {};
 
       ipins.forEach((pinName) => {
@@ -814,7 +818,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         }
         const val = (d.pins[si] ?? '').trim();
         if (!val) return;
-        rv[algPinKey] = val.replace(/_/g, ' ');
+        rvPins[algPinKey] = val.replace(/_/g, ' ');
       });
 
       const alg = im?.alg ?? null;
@@ -825,11 +829,11 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         Object.entries(d.specValues).forEach(([k, v]) => {
           if (k === 'polarity' || !String(v).trim()) return;
           const n = toNum(v);
-          rv[k] = n === null ? String(v).trim() : n;
+          rvParams[k] = n === null ? String(v).trim() : n;
           owners[k] = 'device';
         });
         if (pol) {
-          rv.polarity = pol;
+          rvParams.polarity = pol;
           owners.polarity = 'device';
         }
         rn.push('기본 스펙 직접 전달');
@@ -850,7 +854,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
               throw new Error('두 값 입력은 허용되지 않음');
             }
             if (ptype === 'REAL_LIST') {
-              rv[name] = splitList(defExpr)
+              rvParams[name] = splitList(defExpr)
                 .map((x) => {
                   const n = toNum(x);
                   const val = n !== null ? n : evalExpr(x, rowVars);
@@ -858,11 +862,11 @@ export function buildTestplan(state: TpState): BuildPlanResult {
                 })
                 .join(',');
             } else if (ptype === 'STRING') {
-              rv[name] = defExpr;
+              rvParams[name] = defExpr;
             } else {
               const n = toNum(defExpr);
               const val = n !== null ? n : evalExpr(defExpr, rowVars);
-              rv[name] = formatTyped(ptype, val * sg);
+              rvParams[name] = formatTyped(ptype, val * sg);
             }
             owners[name] = cp ? cp.domain : 'test';
           } catch (e) {
@@ -917,7 +921,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         if (
           !/^[A-Za-z_]\w*$/.test(name) ||
           explicitParams.has(key) ||
-          Object.prototype.hasOwnProperty.call(rv, name)
+          Object.prototype.hasOwnProperty.call(rvParams, name)
         ) {
           return;
         }
@@ -928,18 +932,18 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         const sg = cp.signed ? vars.sign : 1;
         if (cp.type === 'STRING') {
           if (!specEntry) return;
-          rv[name] = String(specEntry[1]).trim();
+          rvParams[name] = String(specEntry[1]).trim();
         } else if (cp.type === 'REAL_LIST') {
           if (!specEntry) return;
           const nums = splitList(String(specEntry[1])).map((x) => toNum(x));
           if (nums.length === 0 || nums.some((n) => n === null)) return;
-          rv[name] = nums
+          rvParams[name] = nums
             .map((n) => String(formatTyped('REAL', (n as number) * sg)))
             .join(',');
         } else {
           const val = rowVars[key];
           if (val === undefined) return;
-          rv[name] = formatTyped(cp.type, val * sg);
+          rvParams[name] = formatTyped(cp.type, val * sg);
         }
         owners[name] = cp.domain;
       });
@@ -991,7 +995,9 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         meas_code: measCode,
         sdk_algorithm: sdkAlg,
         outputs,
-        resolved_values: rv,
+        pins: rvPins,
+        params: rvParams,
+        resolved_values: { ...rvPins, ...rvParams },
         param_owners: owners,
         errs: uniqErrors.errs,
         errMeta: uniqErrors.errMeta,
@@ -1020,22 +1026,63 @@ export function buildTestplan(state: TpState): BuildPlanResult {
   return { rows, dutInfoMap, okCount, errCount, warnCount };
 }
 
-export function buildItemsJsonPayload(plan: BuildPlanResult) {
-  return {
-    schema: 'testplan_items/1',
-    items: plan.rows.map((r) => ({
-      item_key: r.item_key,
-      seq: r.seq,
+/** k=v, k=v 표기 (최종 Test Plan pins/params 컬럼·CSV 공용) */
+export function formatKvMap(map: Record<string, string | number>): string {
+  return Object.entries(map)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
+}
+
+/**
+ * 최종 Test Plan 행 펼침: 내부 계산 행(DUT × Category)은 그대로 두고,
+ * 표시·내보내기 경계에서 outputs 1개당 1행으로 펼친다.
+ * outputs가 비어 오류인 행은 item_out/output_slot 빈칸으로 1행 남긴다.
+ */
+export function expandFinalPlanRows(plan: BuildPlanResult): FinalPlanRow[] {
+  const out: FinalPlanRow[] = [];
+  for (const r of plan.rows) {
+    const base = {
       module: r.module,
       dut: r.dut,
       group: r.group,
-      dut_type: r.dut_type,
-      subtype: r.subtype,
-      meas_code: r.meas_code,
-      sdk_algorithm: r.sdk_algorithm,
-      outputs: r.outputs,
-      resolved_values: r.resolved_values,
-      param_owners: r.param_owners,
+      type: r.dut_type,
+      category: r.meas_code,
+      algorithm: r.sdk_algorithm,
+      variant: '',
+      pins: r.pins,
+      params: r.params,
+    };
+    if (r.outputs.length === 0) {
+      out.push({ id: `${r.id}-out-none`, ...base, item_out: '', output_slot: '' });
+    } else {
+      r.outputs.forEach((o, i) => {
+        out.push({
+          id: `${r.id}-out-${i}-${o.source_key}`,
+          ...base,
+          item_out: o.name,
+          output_slot: o.source_key,
+        });
+      });
+    }
+  }
+  return out;
+}
+
+export function buildItemsJsonPayload(plan: BuildPlanResult) {
+  return {
+    schema: 'testplan_items/2',
+    items: expandFinalPlanRows(plan).map((r) => ({
+      module: r.module,
+      dut: r.dut,
+      group: r.group,
+      type: r.type,
+      category: r.category,
+      algorithm: r.algorithm,
+      item_out: r.item_out,
+      output_slot: r.output_slot,
+      variant: r.variant,
+      pins: r.pins,
+      params: r.params,
     })),
   };
 }
@@ -1052,7 +1099,7 @@ export function buildBundleJsonPayload(state: TpState, plan: BuildPlanResult) {
     };
   });
   return {
-    schema: 'testplan_items_bundle/1',
+    schema: 'testplan_items_bundle/2',
     testplan_items: buildItemsJsonPayload(plan),
     type_catalog: {
       schema: 'type_catalog/1',
@@ -1067,33 +1114,31 @@ export function buildPlanCsv(plan: BuildPlanResult): string {
     return /[",\r\n]/.test(s) ? `"${s}"` : s;
   };
   const header = [
-    'seq',
-    'item_key',
     'module',
     'dut',
     'group',
-    'dut_type',
-    'meas_code',
-    'sdk_algorithm',
-    'outputs',
-    'resolved_values',
-    'status',
+    'type',
+    'category',
+    'algorithm',
+    'item_out',
+    'output_slot',
+    'variant',
+    'pins',
+    'params',
   ].join(',');
-  const body = plan.rows.map((r) =>
+  const body = expandFinalPlanRows(plan).map((r) =>
     [
-      r.seq,
-      r.item_key,
       r.module,
       r.dut,
       r.group,
-      r.dut_type,
-      r.meas_code,
-      r.sdk_algorithm,
-      r.outputs.map((o) => `${o.code}=${o.source_key}`).join('; '),
-      Object.entries(r.resolved_values)
-        .map(([k, v]) => `${k}=${v}`)
-        .join('; '),
-      r.errs.length > 0 ? `ERR: ${r.errs.join('; ')}` : 'OK',
+      r.type,
+      r.category,
+      r.algorithm,
+      r.item_out,
+      r.output_slot,
+      r.variant,
+      formatKvMap(r.pins),
+      formatKvMap(r.params),
     ]
       .map(esc)
       .join(',')

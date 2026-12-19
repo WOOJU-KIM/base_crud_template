@@ -109,6 +109,11 @@ export interface PlanRow {
   meas_code: string;
   sdk_algorithm: string;
   outputs: PlanOutput[];
+  /** pin_map 매핑 결과만 (알고리즘 핀 키 = DUT 핀 번호) */
+  pins: Record<string, string | number>;
+  /** params 식 평가 + 변수 연결 결과만 */
+  params: Record<string, string | number>;
+  /** pins + params 합본 (기존 화면·오류 모달용, params 우선) */
   resolved_values: Record<string, string | number>;
   param_owners: Record<string, string>;
   errs: string[];
@@ -258,4 +263,20 @@ export interface PartCompareResponse {
   modified_count: number;
   deleted_count: number;
   entries: PartDiffEntry[];
+}
+
+/** 최종 Test Plan 표시·내보내기 행: outputs 1개당 1행으로 펼친 형태 */
+export interface FinalPlanRow {
+  id: string;
+  module: string;
+  dut: string;
+  group: string;
+  type: string;
+  category: string;
+  algorithm: string;
+  item_out: string;
+  output_slot: string;
+  variant: string;
+  pins: Record<string, string | number>;
+  params: Record<string, string | number>;
 }
