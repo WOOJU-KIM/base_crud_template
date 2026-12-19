@@ -9,7 +9,8 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { Switch } from '@astryxdesign/core/Switch';
 import { pixel, type TableColumn } from '@astryxdesign/core/Table';
 import { VirtualTable } from './VirtualTable';
-import type { BuildPlanResult, PartMasterRecord, PlanRow, ProcessRecord } from '../types';
+import type { BuildPlanResult, FinalPlanRow, PartMasterRecord, ProcessRecord } from '../types';
+import { expandFinalPlanRows, formatKvMap } from '../engine';
 import { ScopeQueryBar } from './ScopeQueryBar';
 
 export interface FinalPlanTabProps {
@@ -28,11 +29,13 @@ export interface FinalPlanTabProps {
   onQueryScope?: () => void | Promise<void>;
 }
 
-type PlanTableRow = PlanRow & Record<string, unknown>;
+type PlanTableRow = FinalPlanRow & Record<string, unknown>;
 
 /**
- * ③ 최종 테스트플랜 (원본 testplan_v20_final.html 양식 그대로 — Pure Astryx)
- * - ① + ② → ③ 읽기 전용 전체 계산 테이블 (핀, 계산 인자 resolved_values, 출력 outputs 모두 직접 표시)
+ * ③ 최종 테스트플랜 — 읽기 전용 결과 테이블
+ * - 내부 계산 행(DUT × Category)을 outputs 1개당 1행으로 펼쳐 표시
+ * - 최종 컬럼: module, dut, group, type, category, algorithm,
+ *   item_out, output_slot, variant(빈칸), pins, params
  */
 export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selectedPartId, pendingProcessId, pendingPartId, onPendingProcessChange, onPendingPartChange, onQueryScope }: FinalPlanTabProps) {
   const [excelLocalP, setExcelLocalP] = useState(false);
@@ -41,141 +44,86 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
   // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
   const hasQueriedScope = !!selectedPartId;
   const rows: PlanTableRow[] = useMemo(
-    () => (hasQueriedScope ? plan.rows.map((r) => ({ ...r })) : []),
-    [hasQueriedScope, plan.rows]
+    () => (hasQueriedScope ? expandFinalPlanRows(plan).map((r) => ({ ...r })) : []),
+    [hasQueriedScope, plan]
   );
 
   const columns: TableColumn<PlanTableRow>[] = useMemo(
     () => [
       {
-        key: 'seq',
-        header: '#',
-        width: pixel(60),
-        align: 'center',
-        renderCell: (item) => <Text type="code">{item.seq}</Text>,
-      },
-      {
-        key: 'item_key',
-        header: 'item_key',
-        width: pixel(210),
-        renderCell: (item) => <Text type="code">{item.item_key}</Text>,
-      },
-      {
         key: 'module',
         header: 'module',
-        width: pixel(82),
+        width: pixel(110),
         renderCell: (item) => <Text type="code">{item.module}</Text>,
       },
       {
         key: 'dut',
         header: 'dut',
-        width: pixel(104),
+        width: pixel(150),
         renderCell: (item) => <Text type="code">{item.dut}</Text>,
       },
       {
         key: 'group',
         header: 'group',
-        width: pixel(74),
+        width: pixel(84),
         renderCell: (item) => <Badge variant="neutral" label={item.group} />,
       },
       {
-        key: 'dut_type',
+        key: 'type',
         header: 'type',
         width: pixel(100),
-        renderCell: (item) => <Badge variant="teal" label={item.dut_type} />,
+        renderCell: (item) => <Badge variant="teal" label={item.type} />,
       },
       {
-        key: 'meas_code',
-        header: 'meas_code',
-        width: pixel(96),
+        key: 'category',
+        header: 'category',
+        width: pixel(110),
         renderCell: (item) => (
           <Text type="supporting" weight="semibold">
-            {item.meas_code || '-'}
+            {item.category || '-'}
           </Text>
         ),
       },
       {
-        key: 'sdk_algorithm',
-        header: 'sdk_algorithm',
-        width: pixel(190),
+        key: 'algorithm',
+        header: 'algorithm',
+        width: pixel(210),
         renderCell: (item) => (
-          <Text type="code">{item.sdk_algorithm || '-'}</Text>
+          <Text type="code">{item.algorithm || '-'}</Text>
         ),
       },
       {
-        key: 'resolved_values',
-        header: 'resolved_values (핀 · 인자)',
-        width: pixel(640),
-        renderCell: (item) => {
-          const entries = Object.entries(item.resolved_values);
-          if (isExcelP) {
-            return (
-              <Text type="code">
-                {entries.map(([k, v]) => `${k}=${v}`).join('; ')}
-              </Text>
-            );
-          }
-          return (
-            <HStack gap={1.5} vAlign="center">
-              {entries.map(([k, v]) => (
-                <HStack key={k} gap={0.5} vAlign="center">
-                  <Text type="code">
-                    {k}={String(v)}
-                  </Text>
-                  {item.param_owners[k] && (
-                    <Badge
-                      variant={
-                        item.param_owners[k] === 'device' ? 'orange' : 'neutral'
-                      }
-                      label={item.param_owners[k]}
-                    />
-                  )}
-                </HStack>
-              ))}
-            </HStack>
-          );
-        },
+        key: 'item_out',
+        header: 'item_out',
+        width: pixel(240),
+        renderCell: (item) => <Text type="code">{item.item_out}</Text>,
       },
       {
-        key: 'outputs',
-        header: 'outputs',
-        width: pixel(460),
-        renderCell: (item) => {
-          if (isExcelP) {
-            return (
-              <Text type="code">
-                {item.outputs.map((o) => `${o.name}=${o.source_key}`).join('; ')}
-              </Text>
-            );
-          }
-          return (
-            <HStack gap={1.5} vAlign="center">
-              {item.outputs.map((o) => (
-                <Badge
-                  key={`${o.source_key}-${o.code}`}
-                  variant="neutral"
-                  label={`${o.name} ← ${o.source_key}`}
-                />
-              ))}
-            </HStack>
-          );
-        },
+        key: 'output_slot',
+        header: 'output_slot',
+        width: pixel(130),
+        renderCell: (item) => <Text type="code">{item.output_slot}</Text>,
       },
       {
-        key: 'status',
-        header: '상태',
-        width: pixel(160),
-        renderCell: (item) =>
-          item.errs.length > 0 ? (
-            <Badge variant="red" label={item.errs.join(', ')} />
-          ) : item.warns.length > 0 ? (
-            <Badge variant="orange" label={item.warns.join(', ')} />
-          ) : (
-            <Badge variant="green" label="OK" />
-          ),
+        key: 'variant',
+        header: 'variant',
+        width: pixel(100),
+        renderCell: (item) => <Text type="code">{item.variant}</Text>,
+      },
+      {
+        key: 'pins',
+        header: 'pins',
+        width: pixel(320),
+        renderCell: (item) => <Text type="code">{formatKvMap(item.pins)}</Text>,
+      },
+      {
+        key: 'params',
+        header: 'params',
+        width: pixel(420),
+        renderCell: (item) => <Text type="code">{formatKvMap(item.params)}</Text>,
       },
     ],
-    [isExcelP]
+    []
   );
 
   return (
@@ -245,14 +193,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
             columns={columns}
             density={isExcelP ? 'compact' : 'balanced'}
             dividers={isExcelP ? 'grid' : 'rows'}
-            stickyStartKeys={[
-              'seq',
-              'item_key',
-              'module',
-              'dut',
-              'group',
-              'dut_type',
-            ]}
+            stickyStartKeys={['module', 'dut', 'group', 'type', 'category']}
             ariaLabel="최종 Test Plan 표"
           />
         </Card>
