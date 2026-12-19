@@ -683,6 +683,12 @@ export function TestplanV20Page({
                   onUpdateDuts={(updater) =>
                     updateWorkingState((prev) => ({ ...prev, duts: updater(prev.duts) }))
                   }
+                  onUpdateSpecs={(updater) =>
+                    updateWorkingState((prev) => ({
+                      ...prev,
+                      specs: updater(prev.specs),
+                    }))
+                  }
                 />
               ) : (
                 <FinalPlanTab
