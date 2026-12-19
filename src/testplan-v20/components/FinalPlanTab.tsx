@@ -10,7 +10,7 @@ import { Switch } from '@astryxdesign/core/Switch';
 import { pixel, type TableColumn } from '@astryxdesign/core/Table';
 import { VirtualTable } from './VirtualTable';
 import type { BuildPlanResult, FinalPlanRow, PartMasterRecord, ProcessRecord } from '../types';
-import { expandFinalPlanRows, formatKvMap } from '../engine';
+import { expandFinalPlanRows, formatKvMap, formatPinsMap } from '../engine';
 import { ScopeQueryBar } from './ScopeQueryBar';
 
 export interface FinalPlanTabProps {
@@ -114,7 +114,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
         key: 'pins',
         header: 'pins',
         width: pixel(320),
-        renderCell: (item) => <Text type="code">{formatKvMap(item.pins)}</Text>,
+        renderCell: (item) => <Text type="code">{formatPinsMap(item.pins)}</Text>,
       },
       {
         key: 'params',
