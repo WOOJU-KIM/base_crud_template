@@ -203,11 +203,19 @@ export function DutSpecTab({
   );
   const selectedProcessId = selectedPart?.process_id ?? pendingProcessId ?? '';
   const isBaseTarget = !!selectedPart?.is_base;
-  // 기본 대상은 Module을 직접 입력하고, 그 외 대상은 Selector로 고른다.
-  // 입력값은 앞뒤 공백만 정리해 조회·필터·DUT 추가 대상 Module로 그대로 쓴다.
+  // 기본 대상은 Module을 직접 입력해 부분 검색(부분 일치·대소문자 무시)하고,
+  // 그 외 대상은 Selector로 고른다. 입력값 자체를 DUT 추가 대상 Module로
+  // 쓰지는 않는다 — 정확히 일치하는 기존 모듈이 있을 때만 그 모듈에 추가한다.
   const effectiveFilterModule = isBaseTarget
     ? moduleText.trim() || 'ALL'
     : filterModule;
+
+  // 공법·대상을 바꿔 재조회하면(applied 대상 변경) Module 필터는 초기화한다.
+  // 같은 대상 재조회는 ScopeQueryBar onQuery에서 초기화한다.
+  useEffect(() => {
+    setFilterModule('ALL');
+    setModuleText('');
+  }, [selectedPartId]);
 
   const partsOfSelectedProcess = useMemo(
     () => parts.filter((p) => p.process_id === selectedProcessId),
@@ -541,11 +549,27 @@ export function DutSpecTab({
     const defaultType = fetType?.type ?? 'FET';
     const defaultCats = fetType?.categories ?? '';
 
-    let targetMod = '';
-    if (effectiveFilterModule !== 'ALL') {
+    // 추가 대상 Module: Selector로 고른 모듈, 또는 기본 대상 입력값과
+    // 정확히 일치(trim·대소문자 무시)하는 기존 모듈이 있을 때만 그 모듈.
+    // 부분 검색어만으로는 새 모듈을 만들지 않고 아래 폴백(선택/마지막 행)을 쓴다.
+    let targetMod: string | null = null;
+    if (isBaseTarget) {
+      const needle = moduleText.trim().toLowerCase();
+      if (needle) {
+        const exact = state.duts
+          .map((d) => (d.module ?? '').trim())
+          .find((m) => m && m.toLowerCase() === needle);
+        if (exact) targetMod = exact;
+      }
+    } else if (filterModule === '(미지정)') {
+      targetMod = '';
+    } else if (filterModule !== 'ALL') {
+      targetMod = filterModule;
+    }
+
+    if (targetMod !== null) {
       // 특정 모듈 필터 선택/입력 중: 해당 모듈이 결재중이면 추가 차단
-      if (checkModuleLock(effectiveFilterModule, 'DUT 추가')) return;
-      targetMod = effectiveFilterModule;
+      if (targetMod && checkModuleLock(targetMod, 'DUT 추가')) return;
     } else if (position === 'below') {
       const refDut = state.duts.find((d) => d.id === selectedDutId);
       const refMod = (refDut?.module ?? '').trim();
@@ -684,11 +708,20 @@ export function DutSpecTab({
     // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
     if (!hasQueriedScope) return [];
     const q = searchQuery.trim().toLowerCase();
+    const moduleNeedle = moduleText.trim().toLowerCase();
     return state.duts
       .map((d, idx) => ({ ...d, rowNum: idx + 1 }))
       .filter((d) => {
         if (filterType !== 'ALL' && d.type !== filterType) return false;
-        if (effectiveFilterModule !== 'ALL' && d.module !== effectiveFilterModule) return false;
+        const mod = (d.module ?? '').trim();
+        if (isBaseTarget) {
+          // 기본 대상: 부분 일치·대소문자 무시
+          if (moduleNeedle && !mod.toLowerCase().includes(moduleNeedle)) return false;
+        } else if (filterModule === '(미지정)') {
+          if (mod !== '') return false;
+        } else if (filterModule !== 'ALL' && mod !== filterModule.trim()) {
+          return false;
+        }
         if (onlyErrors) {
           const info = plan.dutInfoMap[d.id];
           if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
@@ -701,13 +734,13 @@ export function DutSpecTab({
         }
         return true;
       });
-  }, [effectiveFilterModule, filterType, hasQueriedScope, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
+  }, [filterModule, filterType, hasQueriedScope, isBaseTarget, moduleText, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
 
   const moduleCounts = useMemo(() => {
     if (!hasQueriedScope) return [] as Array<[string, number]>;
     const m = new Map<string, number>();
     for (const d of state.duts) {
-      const k = d.module || '(미지정)';
+      const k = (d.module ?? '').trim() || '(미지정)';
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     return Array.from(m.entries());
@@ -1975,7 +2008,7 @@ export function DutSpecTab({
               isLabelHidden
               size="sm"
               width={240}
-              placeholder="Module 입력"
+              placeholder="Module 부분 검색"
               value={moduleText}
               isDisabled={!hasQueriedScope}
               onChange={setModuleText}

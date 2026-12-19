@@ -84,6 +84,8 @@ export interface PlanErrorMeta {
   category?: string;
   algorithm?: string;
   field?: string;
+  /** 계산 실패 식이 참조한 Test Plan 스펙 이름들 (Type specs·스펙 값 연결 강조용) */
+  specFields?: string[];
 }
 
 export interface PlanOutput {

@@ -184,9 +184,14 @@ function KvList({
   return (
     <span className="tp-error-kv-list">
       {entries.map(([key, value], idx) => {
+        // 값 쪽은 식(예: abc*2) 안 변수 토큰까지 매칭한다
+        const valueTokens = (value.match(/(?<![\w.])[A-Za-z_]\w*/g) ?? []).map(
+          (token) => token.toLowerCase()
+        );
         const isProblem =
           (problemKeys?.has(key.trim().toLowerCase()) ?? false) ||
-          (problemValues?.has(value.trim().toLowerCase()) ?? false);
+          (problemValues?.has(value.trim().toLowerCase()) ?? false) ||
+          valueTokens.some((token) => problemValues?.has(token));
         return (
           <span
             key={`${key}-${idx}`}
@@ -258,11 +263,18 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
     onClose();
   };
   // 모달을 열 때마다 스크롤은 맨 위에서 시작한다 (닫을 때 위치를 기억하지 않음)
+  // 실제 스크롤러는 본문을 감싼 LayoutContent 하나뿐이다.
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!target) return;
     const reset = () => {
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      const body = bodyRef.current;
+      if (!body) return;
+      body.scrollTop = 0;
+      const scroller = body.closest('.astryx-layout-content');
+      if (scroller) scroller.scrollTop = 0;
+      const dialog = body.closest('dialog');
+      if (dialog) dialog.scrollTop = 0;
     };
     reset();
     const raf = requestAnimationFrame(reset);
@@ -338,6 +350,25 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
   const typeMeta = metaFor('type');
   const dutProblemFields = fieldSet(dutMeta);
   const typeProblemFields = fieldSet(typeMeta);
+  // 형변환/계산 실패 오류는 식이 참조한 스펙까지 연결해 강조한다.
+  // 엔진 메타(specFields)가 있으면 그걸 쓰고, 없으면 오류 문장의 식에서 뽑는다.
+  // 강조·연결 표시만 하고, 스펙 값 수정 UI는 여기서 열지 않는다(scope 규칙 유지).
+  const linkedSpecFields = Array.from(
+    new Set(
+      errMeta.flatMap((meta) => {
+        if (meta.specFields && meta.specFields.length > 0) return meta.specFields;
+        if (!meta.message.includes('계산 실패')) return [];
+        const expr = meta.message.match(/식='([^']*)'/)?.[1] ?? '';
+        return (expr.match(/(?<![\w.])[A-Za-z_]\w*/g) ?? []).filter(
+          (token) => token.toLowerCase() !== 'sign'
+        );
+      })
+    )
+  );
+  const linkedSpecLower = new Set(
+    linkedSpecFields.map((field) => field.trim().toLowerCase())
+  );
+  const specProblemFields = new Set([...dutProblemFields, ...linkedSpecLower]);
   const pinProblemFields = new Set([
     ...dutProblemFields,
     ...typeProblemFields,
@@ -691,13 +722,36 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                               label="specs"
                               value={
                                 <ChipList
-                                  values={splitList(typeDef.specs)}
-                                  problemValues={dutProblemFields}
+                                  values={[
+                                    ...splitList(typeDef.specs),
+                                    // 식이 참조했지만 Type specs에 선언이 없는 스펙도
+                                    // 사슬이 끊기지 않게 '(선언 없음)'으로 강조해 보여준다
+                                    ...linkedSpecFields
+                                      .filter(
+                                        (field) =>
+                                          !splitList(typeDef.specs).some(
+                                            (spec) =>
+                                              spec.trim().toLowerCase() ===
+                                              field.trim().toLowerCase()
+                                          )
+                                      )
+                                      .map((field) => `${field} (선언 없음)`),
+                                  ]}
+                                  problemValues={
+                                    new Set([
+                                      ...specProblemFields,
+                                      ...linkedSpecFields.map((field) =>
+                                        `${field} (선언 없음)`.toLowerCase()
+                                      ),
+                                    ])
+                                  }
                                 />
                               }
-                              isProblem={splitList(typeDef.specs).some((spec) =>
-                                dutProblemFields.has(spec.toLowerCase())
-                              )}
+                              isProblem={
+                                splitList(typeDef.specs).some((spec) =>
+                                  specProblemFields.has(spec.toLowerCase())
+                                ) || linkedSpecFields.length > 0
+                              }
                             />
                             <FieldRow
                               label="Test Plan spec 값"
@@ -705,7 +759,11 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                 <KvList
                                   entries={[
                                     ...Object.entries(dut.specValues),
-                                    ...specFixFields
+                                    // 값이 없어도 연결된 스펙은 '(미입력)'으로 강조해 보여준다
+                                    // (표시만 — 수정 입력칸은 열지 않는다)
+                                    ...Array.from(
+                                      new Set([...specFixFields, ...linkedSpecFields])
+                                    )
                                       .filter(
                                         (field) =>
                                           !Object.keys(dut.specValues).some(
@@ -719,10 +777,13 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                           [field, '(미입력)'] as [string, string]
                                       ),
                                   ]}
-                                  problemKeys={dutProblemFields}
+                                  problemKeys={specProblemFields}
                                 />
                               }
-                              isProblem={specFixFields.length > 0}
+                              isProblem={
+                                specFixFields.length > 0 ||
+                                linkedSpecFields.length > 0
+                              }
                             />
                             {onPatchDut &&
                               specFixFields.map((field) => (
@@ -826,11 +887,11 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                   value={
                                     <ChipList
                                       values={splitList(item.required_specs)}
-                                      problemValues={dutProblemFields}
+                                      problemValues={specProblemFields}
                                     />
                                   }
                                   isProblem={splitList(item.required_specs).some(
-                                    (spec) => dutProblemFields.has(spec.toLowerCase())
+                                    (spec) => specProblemFields.has(spec.toLowerCase())
                                   )}
                                 />
                                 <FieldRow
@@ -838,8 +899,12 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                   value={
                                     <ChipList
                                       values={splitList(item.optional_specs)}
+                                      problemValues={specProblemFields}
                                     />
                                   }
+                                  isProblem={splitList(item.optional_specs).some(
+                                    (spec) => specProblemFields.has(spec.toLowerCase())
+                                  )}
                                 />
                                 <FieldRow
                                   label="algorithm"
@@ -851,11 +916,23 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                   value={
                                     <KvList
                                       entries={kvLines(item.params)}
-                                      problemKeys={algorithmFields}
+                                      problemKeys={
+                                        new Set([
+                                          ...algorithmFields,
+                                          ...linkedSpecLower,
+                                        ])
+                                      }
+                                      problemValues={linkedSpecLower}
                                     />
                                   }
-                                  isProblem={kvLines(item.params).some(([key]) =>
-                                    algorithmFields.has(key.toLowerCase())
+                                  isProblem={kvLines(item.params).some(
+                                    ([key, value]) =>
+                                      algorithmFields.has(key.toLowerCase()) ||
+                                      linkedSpecLower.has(key.toLowerCase()) ||
+                                      (value.match(/(?<![\w.])[A-Za-z_]\w*/g) ?? []).some(
+                                        (token) =>
+                                          linkedSpecLower.has(token.toLowerCase())
+                                      )
                                   )}
                                 />
                                 <FieldRow
@@ -929,14 +1006,23 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                                                   ]
                                                 : [line, ''];
                                             })}
-                                          problemKeys={algorithmFields}
+                                          problemKeys={
+                                            new Set([
+                                              ...algorithmFields,
+                                              ...linkedSpecLower,
+                                            ])
+                                          }
                                         />
                                       }
-                                      isProblem={Array.from(algorithmFields).some(
-                                        (field) =>
-                                          String(alg.params ?? '')
-                                            .toLowerCase()
-                                            .includes(field)
+                                      isProblem={Array.from(
+                                        new Set([
+                                          ...algorithmFields,
+                                          ...linkedSpecLower,
+                                        ])
+                                      ).some((field) =>
+                                        String(alg.params ?? '')
+                                          .toLowerCase()
+                                          .includes(field)
                                       )}
                                     />
                                     <FieldRow
