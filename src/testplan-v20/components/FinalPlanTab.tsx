@@ -29,7 +29,7 @@ export interface FinalPlanTabProps {
   onQueryScope?: () => void | Promise<void>;
 }
 
-type PlanTableRow = FinalPlanRow & Record<string, unknown>;
+type PlanTableRow = FinalPlanRow & { rowNum: number } & Record<string, unknown>;
 
 /**
  * ③ 최종 테스트플랜 — 읽기 전용 결과 테이블
@@ -44,12 +44,22 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
   // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
   const hasQueriedScope = !!selectedPartId;
   const rows: PlanTableRow[] = useMemo(
-    () => (hasQueriedScope ? expandFinalPlanRows(plan).map((r) => ({ ...r })) : []),
+    () =>
+      hasQueriedScope
+        ? expandFinalPlanRows(plan).map((r, i) => ({ ...r, rowNum: i + 1 }))
+        : [],
     [hasQueriedScope, plan]
   );
 
   const columns: TableColumn<PlanTableRow>[] = useMemo(
     () => [
+      {
+        key: 'rowNum',
+        header: '#',
+        width: pixel(60),
+        align: 'center',
+        renderCell: (item) => <Text type="code">{item.rowNum}</Text>,
+      },
       {
         key: 'module',
         header: 'module',
@@ -193,7 +203,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
             columns={columns}
             density={isExcelP ? 'compact' : 'balanced'}
             dividers={isExcelP ? 'grid' : 'rows'}
-            stickyStartKeys={['module', 'dut', 'group', 'type', 'category']}
+            stickyStartKeys={['rowNum', 'module', 'dut', 'group', 'type', 'category']}
             ariaLabel="최종 Test Plan 표"
           />
         </Card>

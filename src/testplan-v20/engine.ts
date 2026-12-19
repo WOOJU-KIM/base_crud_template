@@ -522,6 +522,52 @@ function formatTyped(ptype: string, v: string | number): string | number {
   return String(v);
 }
 
+/**
+ * STRING 파라미터 값 안의 변수명(Category required_specs에 설정된 스펙명)을
+ * Test Plan 스펙값으로 치환한다.
+ * - `GEOMETRY="width 0 length 0 num"` + width=10, length=0.1, num=4
+ *   → `"10 0.1 4"` (변수명은 남기지 않고 값만 바로 대입)
+ * - 단독 변수 `vdd` / `"vdd"` → 스펙값 자체
+ * required_specs에 없는 토큰은 리터럴로 보고 그대로 둔다.
+ * 변수인데 스펙값이 없으면 오류를 던져 계산 실패로 잡는다.
+ */
+function substituteStringParamVars(
+  expr: string,
+  requiredSpecs: string[],
+  specValues: Record<string, string>
+): string {
+  if (requiredSpecs.length === 0) return expr;
+  const specByLower = new Map<string, string>();
+  Object.entries(specValues).forEach(([k, v]) => {
+    const val = String(v ?? '').trim();
+    if (val) specByLower.set(k.trim().toLowerCase(), val);
+  });
+  const reqByLower = new Map<string, string>();
+  requiredSpecs.forEach((k) => {
+    const name = k.trim();
+    if (name) reqByLower.set(name.toLowerCase(), name);
+  });
+  if (reqByLower.size === 0) return expr;
+  return expr.replace(
+    /(?<![\w.])([A-Za-z_]\w*)(?:(\s+)([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?![\w.]))?/g,
+    (whole, token: string, gap, placeholder) => {
+      const reqName = reqByLower.get(token.toLowerCase());
+      // 변수명은 required_specs 표기 그대로이거나 소문자일 때만 변수로 본다.
+      if (!reqName || (token !== reqName && token !== token.toLowerCase())) {
+        return whole;
+      }
+      const val = specByLower.get(token.toLowerCase());
+      if (val === undefined) {
+        throw new Error(`스펙 변수 '${reqName}' 값 없음`);
+      }
+      // 변수명과 뒤 숫자 자리표시자는 남기지 않고 값만 바로 대입한다.
+      void gap;
+      void placeholder;
+      return val;
+    }
+  );
+}
+
 function validPin(p: string): boolean {
   return /^[1-9]\d*(_[1-9]\d*)*$/.test(p);
 }
@@ -862,7 +908,12 @@ export function buildTestplan(state: TpState): BuildPlanResult {
                 })
                 .join(',');
             } else if (ptype === 'STRING') {
-              rvParams[name] = defExpr;
+              // 값 안의 소문자 변수명(required_specs)은 Test Plan 스펙값으로 치환한다.
+              rvParams[name] = substituteStringParamVars(
+                defExpr,
+                im?.reqSpecs ?? splitList(it.required_specs),
+                d.specValues
+              );
             } else {
               const n = toNum(defExpr);
               const val = n !== null ? n : evalExpr(defExpr, rowVars);
