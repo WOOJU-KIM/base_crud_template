@@ -1026,10 +1026,17 @@ export function buildTestplan(state: TpState): BuildPlanResult {
   return { rows, dutInfoMap, okCount, errCount, warnCount };
 }
 
-/** k=v, k=v 표기 (최종 Test Plan pins/params 컬럼·CSV 공용) */
+/** k=v, k=v 표기 (최종 Test Plan params 컬럼·CSV·JSON 공용) */
 export function formatKvMap(map: Record<string, string | number>): string {
   return Object.entries(map)
     .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
+}
+
+/** k="v", k="v" 표기 — pins 값은 항상 쌍따옴표 안에 넣는다 (최종 Test Plan pins 컬럼·CSV·JSON 공용) */
+export function formatPinsMap(map: Record<string, string | number>): string {
+  return Object.entries(map)
+    .map(([k, v]) => `${k}="${v}"`)
     .join(', ');
 }
 
@@ -1081,8 +1088,8 @@ export function buildItemsJsonPayload(plan: BuildPlanResult) {
       item_out: r.item_out,
       output_slot: r.output_slot,
       variant: r.variant,
-      pins: r.pins,
-      params: r.params,
+      pins: formatPinsMap(r.pins),
+      params: formatKvMap(r.params),
     })),
   };
 }
@@ -1137,7 +1144,7 @@ export function buildPlanCsv(plan: BuildPlanResult): string {
       r.item_out,
       r.output_slot,
       r.variant,
-      formatKvMap(r.pins),
+      formatPinsMap(r.pins),
       formatKvMap(r.params),
     ]
       .map(esc)
