@@ -921,6 +921,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         const alg = im?.alg ?? null;
         const algLabel = it.algorithm.trim() || '(미지정)';
         const plist = im?.plist ?? [];
+        const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
         if (plist.length === 0) {
           Object.entries(d.specValues).forEach(([k, v]) => {
             if (k === 'polarity' || !String(v).trim()) return;
@@ -934,8 +935,6 @@ export function buildTestplan(state: TpState): BuildPlanResult {
           }
           rn.push('기본 스펙 직접 전달');
         } else {
-          const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
-
           plist.forEach(([name, defExpr]) => {
             const cp =
               cpMap.get(name) ??
@@ -985,6 +984,45 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             }
           });
         }
+
+        // 변수 연결: Category params에 명시 줄이 없어도, Algorithm 파라미터와
+        // 이름이 대소문자만 다른 Test Plan 스펙이 있으면 그 값을 연결한다.
+        // 예: Algorithm ABC:REAL + 스펙 abc=1 → ABC: 1. 명시 params가 항상 우선이다.
+        const explicitParams = new Set(
+          plist.map(([name]) => name.trim().toLowerCase())
+        );
+        cpMap.forEach((cp) => {
+          const name = cp.name.trim();
+          const key = name.toLowerCase();
+          if (
+            !/^[A-Za-z_]\w*$/.test(name) ||
+            explicitParams.has(key) ||
+            Object.prototype.hasOwnProperty.call(rv, name)
+          ) {
+            return;
+          }
+          const specEntry = Object.entries(d.specValues).find(
+            ([k, v]) =>
+              k.trim().toLowerCase() === key && String(v).trim() !== ''
+          );
+          const sg = cp.signed ? vars.sign : 1;
+          if (cp.type === 'STRING') {
+            if (!specEntry) return;
+            rv[name] = String(specEntry[1]).trim();
+          } else if (cp.type === 'REAL_LIST') {
+            if (!specEntry) return;
+            const nums = splitList(String(specEntry[1])).map((x) => toNum(x));
+            if (nums.length === 0 || nums.some((n) => n === null)) return;
+            rv[name] = nums
+              .map((n) => String(formatTyped('REAL', (n as number) * sg)))
+              .join(',');
+          } else {
+            const val = rowVars[key];
+            if (val === undefined) return;
+            rv[name] = formatTyped(cp.type, val * sg);
+          }
+          owners[name] = cp.domain;
+        });
 
         const outputs: PlanOutput[] = (im?.outputPairs ?? []).map(
           ([sourceKey, code]) => ({

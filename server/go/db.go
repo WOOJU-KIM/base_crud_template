@@ -961,12 +961,14 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				signed bool
 			}
 			algMeta := make(map[string]pmeta)
+			var algParams []parsedAlgParam
 			signedSet := make(map[string]bool, len(cat.SignedParams))
 			for _, sp := range cat.SignedParams {
 				signedSet[sp] = true
 			}
 			if hasAlg {
-				for _, p := range parseAlgParamsDef(alg.ParamsDef) {
+				algParams = parseAlgParamsDef(alg.ParamsDef)
+				for _, p := range algParams {
 					algMeta[p.Name] = pmeta{
 						ptype:  p.Type,
 						domain: p.Domain,
@@ -1049,6 +1051,68 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 						}
 					}
 				}
+			}
+
+			// 변수 연결: Category params에 명시 줄이 없어도, Algorithm 파라미터와
+			// 이름이 대소문자만 다른 Test Plan 스펙이 있으면 그 값을 연결한다.
+			// 예: Algorithm ABC:REAL + 스펙 abc=1 → ABC: 1. 명시 params가 항상 우선이다.
+			explicitParams := make(map[string]bool, len(plist))
+			for _, pair := range plist {
+				explicitParams[strings.ToLower(strings.TrimSpace(pair[0]))] = true
+			}
+			for _, p := range algParams {
+				name := strings.TrimSpace(p.Name)
+				key := strings.ToLower(name)
+				if !identRe.MatchString(name) || explicitParams[key] {
+					continue
+				}
+				if _, exists := rv[name]; exists {
+					continue
+				}
+				meta := algMeta[p.Name]
+				sg := 1.0
+				if meta.signed {
+					sg = varsEnv["sign"]
+				}
+				specRaw, hasSpec := "", false
+				for k, v := range specsMap {
+					if strings.EqualFold(strings.TrimSpace(k), name) && strings.TrimSpace(v) != "" {
+						specRaw, hasSpec = v, true
+						break
+					}
+				}
+				switch meta.ptype {
+				case "STRING":
+					if !hasSpec {
+						continue
+					}
+					rv[name] = strings.TrimSpace(specRaw)
+				case "REAL_LIST":
+					if !hasSpec {
+						continue
+					}
+					var vals []string
+					valid := true
+					for _, tok := range splitList(specRaw) {
+						n, ok := toNum(tok)
+						if !ok {
+							valid = false
+							break
+						}
+						vals = append(vals, fmt.Sprint(formatTyped("REAL", n*sg)))
+					}
+					if !valid || len(vals) == 0 {
+						continue
+					}
+					rv[name] = strings.Join(vals, ",")
+				default:
+					val, ok := rowVars[key]
+					if !ok {
+						continue
+					}
+					rv[name] = formatTyped(meta.ptype, val*sg)
+				}
+				owners[name] = meta.domain
 			}
 
 			type outObj struct {
