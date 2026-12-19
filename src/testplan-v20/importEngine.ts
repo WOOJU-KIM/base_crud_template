@@ -116,23 +116,12 @@ function parseUnifiedSpecsCell(raw: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!txt) return out;
   const parts = txt.includes(';') ? txt.split(/[;\n]/) : txt.split(/[,\n]/);
-  let lastKey = '';
   for (const p of parts) {
     const i = p.indexOf('=');
     if (i > 0) {
       const k = p.slice(0, i).trim();
       const v = cleanExcelPlaceholder(p.slice(i + 1));
-      if (k && v) {
-        out[k] = v;
-        lastKey = k;
-      }
-    } else {
-      // "i_target=-100E-9, -10E-9"처럼 값 안의 구분자로 쪼개진 숫자 토큰은
-      // 앞 스펙 값에 이어 붙인다 (두 값 입력이 한 값으로 잘리는 것 방지).
-      const seg = p.trim();
-      if (lastKey && seg && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(seg)) {
-        out[lastKey] = `${out[lastKey]} ${seg}`;
-      }
+      if (k && v) out[k] = v;
     }
   }
   return out;
@@ -627,24 +616,6 @@ export function validateDutImport(
       specValues,
       rev_no: 0,
     };
-
-    // 스펙 키 대소문자를 기준정보 필드명으로 정규화 (예: I_TARGET -> i_target).
-    // 안 하면 필수 스펙으로 안 잡히고 기본값이 따로 채워져 입력값이 무시된다.
-    {
-      const canonical = new Map<string, string>();
-      for (const f of getSpecFieldsForDut(state, draftDut)) {
-        canonical.set(f.name.toLowerCase(), f.name);
-      }
-      if (typeDef) {
-        for (const k of splitList(typeDef.specs)) canonical.set(k.toLowerCase(), k);
-      }
-      const normalized: Record<string, string> = {};
-      for (const [k, v] of Object.entries(draftDut.specValues)) {
-        const ck = canonical.get(k.trim().toLowerCase()) ?? k;
-        if (!(ck in normalized)) normalized[ck] = v;
-      }
-      draftDut.specValues = normalized;
-    }
 
     const rawPol = (specValues.polarity ?? '').trim();
     if (rawPol && polOpts.length > 0 && !polOpts.includes(rawPol.toUpperCase())) {

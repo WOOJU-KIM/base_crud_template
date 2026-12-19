@@ -256,6 +256,11 @@
 .tp-vtable tbody tr[data-vrow]:hover td {
   background: var(--color-background-muted, #f7f7f7);
 }
+/* 행 클릭 선택이 되는 표만 손가락 포인터. 입력창·버튼 등 자체 커서는 그대로 둔다. */
+.tp-vtable tbody tr[data-vrow].is-clickable,
+.tp-vtable tbody tr[data-vrow].is-clickable td {
+  cursor: pointer;
+}
 .tp-vtable tbody tr[data-vrow].is-selected td {
   background: var(--color-accent-muted, #dbeafe);
 }

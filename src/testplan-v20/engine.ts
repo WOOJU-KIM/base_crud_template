@@ -711,33 +711,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       const missingSpecMeta: Array<{ spec: string; categories: string[] }> = [];
       for (const k of typeSpecsList) {
         if (!reqBySpec.has(k) || k === 'polarity') continue;
-        const specVal =
-          k.trim().toLowerCase() === 'i_target'
-            ? String(
-                Object.entries(d.specValues).find(
-                  ([sk]) => sk.trim().toLowerCase() === 'i_target'
-                )?.[1] ?? ''
-              ).trim()
-            : String(d.specValues[k] ?? '').trim();
-        if (specVal !== '') continue;
-        // i_target을 요구하는 카테고리가 전부 params I_TARGET 상수로 정해져 있으면
-        // spec 입력이 없어도 된다 (I_TARGET 출처가 params인 경우).
-        if (k.trim().toLowerCase() === 'i_target') {
-          const requiring = selectedItems.filter((it) =>
-            (itemMetaCache.get(it.id)?.reqSpecs ?? []).some(
-              (rk) => rk.trim().toLowerCase() === 'i_target'
-            )
-          );
-          const allParamsConstant =
-            requiring.length > 0 &&
-            requiring.every((it) => {
-              const entry = (itemMetaCache.get(it.id)?.plist ?? []).find(
-                ([name]) => name.trim().toLowerCase() === 'i_target'
-              );
-              return !!entry && !/\bi_target\b/i.test(entry[1]);
-            });
-          if (allParamsConstant) continue;
-        }
+        if (String(d.specValues[k] ?? '').trim() !== '') continue;
         const cats = reqBySpec.get(k) ?? [];
         missingSpecs.push(`${k}(Category:${cats.slice(0, 2).join(',')})`);
         missingSpecMeta.push({ spec: k, categories: cats });
@@ -799,269 +773,203 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       }
     });
 
-    // FET에서 I_TARGET 두 값이면 행을 값마다 복제한다. 출처는 둘 중 하나다:
-    //  - 대입: Category params의 I_TARGET이 i_target 참조 식 → spec i_target 두 값으로 복제(스케일링 적용)
-    //  - 상수: params I_TARGET이 상수 두 값("-10E-9 -100E-9") → 상수 토큰으로 복제(값 그대로)
-    // 입력 변형도 받는다: 키 대소문자, 구분자(공백/쉼표/세미콜론/슬래시), 따옴표.
-    interface ITargetVariant {
-      suffix: string;
-      value: number;
-      source: 'spec' | 'params';
-    }
-    const parseTwoNums = (
-      raw: string
-    ): Array<{ token: string; value: number }> | null => {
-      const unquoted = raw.trim().replace(/^["']+|["']+$/g, '').trim();
-      const tokens = unquoted.split(/[\s,;\/]+/).filter(Boolean);
-      if (tokens.length !== 2) return null;
-      const nums = tokens.map((t) => toNum(t));
-      if (nums.some((n) => n === null)) return null;
-      return tokens.map((token, i) => ({ token, value: nums[i] as number }));
-    };
-    const toVariants = (
-      parsed: Array<{ token: string; value: number }>,
-      source: 'spec' | 'params'
-    ): ITargetVariant[] =>
-      parsed.map(({ token, value }) => ({
-        suffix: `_${token.replace(/^-/, '')}`,
-        value,
-        source,
-      }));
-    const isFet = typeName.toUpperCase() === 'FET';
-    const iTargetEntry = Object.entries(d.specValues).find(
-      ([k]) => k.trim().toLowerCase() === 'i_target'
-    );
-    const specParsed = isFet ? parseTwoNums(String(iTargetEntry?.[1] ?? '')) : null;
-    const specVariants: ITargetVariant[] | null = specParsed
-      ? toVariants(specParsed, 'spec')
-      : null;
-    if (vars.i_target !== undefined && vars.I_TARGET === undefined) {
-      vars.I_TARGET = vars.i_target;
-    }
-
     selectedItems.forEach((it) => {
-      const imForVariant = itemMetaCache.get(it.id);
-      const plistForVariant = imForVariant?.plist ?? [];
-      const paramsEntry = plistForVariant.find(
-        ([name]) => name.trim().toLowerCase() === 'i_target'
-      );
-      let variants: Array<ITargetVariant | null> = [null];
-      let variantWarn: string | null = null;
-      if (isFet) {
-        if (paramsEntry) {
-          const paramsParsed = parseTwoNums(paramsEntry[1]);
-          if (paramsParsed) {
-            variants = toVariants(paramsParsed, 'params');
-            if (
-              specParsed &&
-              paramsParsed.some((p, i) => p.value !== specParsed[i].value)
-            ) {
-              variantWarn =
-                `[Category:${it.item.trim()}] I_TARGET 상수(params: ${paramsParsed
-                  .map((p) => p.token)
-                  .join(' ')})와 spec i_target(${specParsed
-                  .map((p) => p.token)
-                  .join(' ')}) 값이 달라 params 상수를 우선합니다`;
-            }
-          } else if (/\bi_target\b/i.test(paramsEntry[1])) {
-            variants = specVariants ?? [null];
-          }
-          // params I_TARGET 단일 상수/상수 식이면 spec이 두 값이어도 복제하지 않는다.
-        } else if (
-          it.item.trim().toUpperCase() === 'VT' ||
-          plistForVariant.some(([, expr]) => /\bi_target\b/i.test(expr))
-        ) {
-          variants = specVariants ?? [null];
-        }
-      }
-      variants.forEach((variant) => {
-        const re = [...errs];
-        const reMeta = [...errMeta];
-        const rw = variantWarn ? [...warns, variantWarn] : [...warns];
-        const rn: string[] = [];
-        const measCode = it.item.trim();
-        const variantSuffix = variant?.suffix ?? '';
-        const measCodeVariant = `${measCode}${variantSuffix}`;
-        const rowVars = variant
-          ? { ...vars, i_target: variant.value, I_TARGET: variant.value }
-          : vars;
-        const im = itemMetaCache.get(it.id);
+      const re = [...errs];
+      const reMeta = [...errMeta];
+      const rw = [...warns];
+      const rn: string[] = [];
+      const measCode = it.item.trim();
+      const rowVars = vars;
+      const im = itemMetaCache.get(it.id);
 
-        const ipins = im?.usePins ?? pinOrderList;
-        const pmap = im?.pmap ?? {};
-        const rv: Record<string, string | number> = {};
-        const owners: Record<string, string> = {};
+      const ipins = im?.usePins ?? pinOrderList;
+      const pmap = im?.pmap ?? {};
+      const rv: Record<string, string | number> = {};
+      const owners: Record<string, string> = {};
 
-        ipins.forEach((pinName) => {
-          const algPinKey = pmap[pinName];
-          if (!algPinKey) {
-            pushPlanError(
-              re,
-              reMeta,
-              `[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`,
-              { scope: 'category', category: measCode, field: pinName }
-            );
-            return;
-          }
-          const si = slots.indexOf(pinName);
-          if (si < 0) {
-            pushPlanError(
-              re,
-              reMeta,
-              `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`,
-              { scope: 'category', category: measCode, field: pinName }
-            );
-            return;
-          }
-          const val = (d.pins[si] ?? '').trim();
-          if (!val) return;
-          rv[algPinKey] = val.replace(/_/g, ' ');
-        });
-
-        const alg = im?.alg ?? null;
-        const algLabel = it.algorithm.trim() || '(미지정)';
-        const plist = im?.plist ?? [];
-        if (plist.length === 0) {
-          Object.entries(d.specValues).forEach(([k, v]) => {
-            if (k === 'polarity' || !String(v).trim()) return;
-            const n = toNum(v);
-            rv[k] = n === null ? String(v).trim() : n;
-            owners[k] = 'device';
-          });
-          if (pol) {
-            rv.polarity = pol;
-            owners.polarity = 'device';
-          }
-          rn.push('기본 스펙 직접 전달');
-        } else {
-          const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
-
-          plist.forEach(([name, defExpr]) => {
-            const cp =
-              cpMap.get(name) ??
-              (name.trim().toLowerCase() === 'i_target'
-                ? [...cpMap.values()].find(
-                    (p) => p.name.trim().toLowerCase() === 'i_target'
-                  )
-                : undefined);
-            const ptype = cp ? cp.type : 'STRING';
-            const sg = cp?.signed ? vars.sign : 1;
-            try {
-              if (
-                variant?.source === 'params' &&
-                name.trim().toLowerCase() === 'i_target'
-              ) {
-                // params 상수 두 값은 식 평가(뺄셈으로 해석됨) 대신 variant 값을 직접 넣는다.
-                rv[name] = formatTyped(ptype, variant.value * sg);
-              } else if (ptype === 'REAL_LIST') {
-                rv[name] = splitList(defExpr)
-                  .map((x) => {
-                    const n = toNum(x);
-                    const val = n !== null ? n : evalExpr(x, rowVars);
-                    return String(formatTyped('REAL', val * sg));
-                  })
-                  .join(',');
-              } else if (ptype === 'STRING') {
-                rv[name] = defExpr;
-              } else {
-                const n = toNum(defExpr);
-                const val = n !== null ? n : evalExpr(defExpr, rowVars);
-                rv[name] = formatTyped(ptype, val * sg);
-              }
-              owners[name] = cp ? cp.domain : 'test';
-            } catch (e) {
-              const msg = e instanceof Error ? e.message : '계산 오류';
-              // 식이 참조한 스펙 변수를 오류 메타에 실어, 모달에서
-              // Type specs 선언과 Test Plan 스펙 값까지 연결해 보여준다.
-              const specNames = [
-                ...typeSpecsList,
-                ...Object.keys(d.specValues),
-                ...splitList(it.required_specs),
-                ...splitList(it.optional_specs),
-              ];
-              const specFields = Array.from(
-                new Set(
-                  (defExpr.match(/[A-Za-z_]\w*/g) ?? [])
-                    .filter((token) => token.toLowerCase() !== 'sign')
-                    .map(
-                      (token) =>
-                        specNames.find(
-                          (spec) =>
-                            spec.trim().toLowerCase() === token.toLowerCase()
-                        ) ?? token
-                    )
-                )
-              );
-              pushPlanError(
-                re,
-                reMeta,
-                `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`,
-                {
-                  scope: 'algorithm',
-                  category: measCode,
-                  algorithm: algLabel,
-                  field: name,
-                  specFields,
-                }
-              );
-            }
-          });
-        }
-
-        const outputs: PlanOutput[] = (im?.outputPairs ?? []).map(
-          ([sourceKey, code]) => ({
-            code: `${code}${variantSuffix}`,
-            name: makeOutputName(dutName, `${code}${variantSuffix}`, groupName),
-            source_key: sourceKey,
-            enabled: true,
-          })
-        );
-
-        if (outputs.length === 0) {
-          pushPlanError(re, reMeta, `[Category:${measCode}] 출력 맵핑(output_map) 없음`, {
-            scope: 'category',
-            category: measCode,
-            field: 'output_map',
-          });
-        }
-        if (!alg) {
+      ipins.forEach((pinName) => {
+        const algPinKey = pmap[pinName];
+        if (!algPinKey) {
           pushPlanError(
             re,
             reMeta,
-            `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`,
-            {
-              scope: 'algorithm',
-              category: measCode,
-              algorithm: algLabel,
-              field: 'algorithm',
-            }
+            `[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`,
+            { scope: 'category', category: measCode, field: pinName }
           );
+          return;
         }
+        const si = slots.indexOf(pinName);
+        if (si < 0) {
+          pushPlanError(
+            re,
+            reMeta,
+            `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`,
+            { scope: 'category', category: measCode, field: pinName }
+          );
+          return;
+        }
+        const val = (d.pins[si] ?? '').trim();
+        if (!val) return;
+        rv[algPinKey] = val.replace(/_/g, ' ');
+      });
 
-        const sdkAlg = im?.sdkAlg ?? '';
-
-        const uniqErrors = uniqPlanErrors(re, reMeta);
-        rows.push({
-          id: `plan-${d.id}-${measCodeVariant}`,
-          seq: 0,
-          dutId: d.id,
-          item_key: `${moduleName}.${dutName}.${groupName}.${measCodeVariant}`,
-          module: moduleName,
-          dut: dutName,
-          group: groupName,
-          dut_type: typeName,
-          subtype: sub === 'DEFAULT' ? null : sub,
-          polarity: pol,
-          meas_code: measCodeVariant,
-          sdk_algorithm: sdkAlg,
-          outputs,
-          resolved_values: rv,
-          param_owners: owners,
-          errs: uniqErrors.errs,
-          errMeta: uniqErrors.errMeta,
-          warns: uniqStrings(rw),
-          notes: rn,
+      const alg = im?.alg ?? null;
+      const algLabel = it.algorithm.trim() || '(미지정)';
+      const plist = im?.plist ?? [];
+      const cpMap = im?.cpMap ?? new Map<string, ParsedAlgParam>();
+      if (plist.length === 0) {
+        Object.entries(d.specValues).forEach(([k, v]) => {
+          if (k === 'polarity' || !String(v).trim()) return;
+          const n = toNum(v);
+          rv[k] = n === null ? String(v).trim() : n;
+          owners[k] = 'device';
         });
+        if (pol) {
+          rv.polarity = pol;
+          owners.polarity = 'device';
+        }
+        rn.push('기본 스펙 직접 전달');
+      } else {
+        plist.forEach(([name, defExpr]) => {
+          const cp = cpMap.get(name);
+          const ptype = cp ? cp.type : 'STRING';
+          const sg = cp?.signed ? vars.sign : 1;
+          try {
+            if (
+              ptype !== 'STRING' &&
+              ptype !== 'REAL_LIST' &&
+              /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s+[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(
+                defExpr
+              )
+            ) {
+              // 두 값 상수는 뺄셈 식으로 조용히 해석하지 않고 계산 실패로 잡는다.
+              throw new Error('두 값 입력은 허용되지 않음');
+            }
+            if (ptype === 'REAL_LIST') {
+              rv[name] = splitList(defExpr)
+                .map((x) => {
+                  const n = toNum(x);
+                  const val = n !== null ? n : evalExpr(x, rowVars);
+                  return String(formatTyped('REAL', val * sg));
+                })
+                .join(',');
+            } else if (ptype === 'STRING') {
+              rv[name] = defExpr;
+            } else {
+              const n = toNum(defExpr);
+              const val = n !== null ? n : evalExpr(defExpr, rowVars);
+              rv[name] = formatTyped(ptype, val * sg);
+            }
+            owners[name] = cp ? cp.domain : 'test';
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : '계산 오류';
+            pushPlanError(
+              re,
+              reMeta,
+              `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`,
+              {
+                scope: 'algorithm',
+                category: measCode,
+                algorithm: algLabel,
+                field: name,
+              }
+            );
+          }
+        });
+      }
+
+      // 변수 연결: Category params에 명시 줄이 없어도, Algorithm 파라미터와
+      // 이름이 대소문자만 다른 Test Plan 스펙이 있으면 그 값을 연결한다.
+      // 예: Algorithm ABC:REAL + 스펙 abc=1 → ABC: 1. 명시 params가 항상 우선이다.
+      const explicitParams = new Set(
+        plist.map(([name]) => name.trim().toLowerCase())
+      );
+      cpMap.forEach((cp) => {
+        const name = cp.name.trim();
+        const key = name.toLowerCase();
+        if (
+          !/^[A-Za-z_]\w*$/.test(name) ||
+          explicitParams.has(key) ||
+          Object.prototype.hasOwnProperty.call(rv, name)
+        ) {
+          return;
+        }
+        const specEntry = Object.entries(d.specValues).find(
+          ([k, v]) =>
+            k.trim().toLowerCase() === key && String(v).trim() !== ''
+        );
+        const sg = cp.signed ? vars.sign : 1;
+        if (cp.type === 'STRING') {
+          if (!specEntry) return;
+          rv[name] = String(specEntry[1]).trim();
+        } else if (cp.type === 'REAL_LIST') {
+          if (!specEntry) return;
+          const nums = splitList(String(specEntry[1])).map((x) => toNum(x));
+          if (nums.length === 0 || nums.some((n) => n === null)) return;
+          rv[name] = nums
+            .map((n) => String(formatTyped('REAL', (n as number) * sg)))
+            .join(',');
+        } else {
+          const val = rowVars[key];
+          if (val === undefined) return;
+          rv[name] = formatTyped(cp.type, val * sg);
+        }
+        owners[name] = cp.domain;
+      });
+
+      const outputs: PlanOutput[] = (im?.outputPairs ?? []).map(
+        ([sourceKey, code]) => ({
+          code,
+          name: makeOutputName(dutName, code, groupName),
+          source_key: sourceKey,
+          enabled: true,
+        })
+      );
+
+      if (outputs.length === 0) {
+        pushPlanError(re, reMeta, `[Category:${measCode}] 출력 맵핑(output_map) 없음`, {
+          scope: 'category',
+          category: measCode,
+          field: 'output_map',
+        });
+      }
+      if (!alg) {
+        pushPlanError(
+          re,
+          reMeta,
+          `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`,
+          {
+            scope: 'algorithm',
+            category: measCode,
+            algorithm: algLabel,
+            field: 'algorithm',
+          }
+        );
+      }
+
+      const sdkAlg = im?.sdkAlg ?? '';
+
+      const uniqErrors = uniqPlanErrors(re, reMeta);
+      rows.push({
+        id: `plan-${d.id}-${measCode}`,
+        seq: 0,
+        dutId: d.id,
+        item_key: `${moduleName}.${dutName}.${groupName}.${measCode}`,
+        module: moduleName,
+        dut: dutName,
+        group: groupName,
+        dut_type: typeName,
+        subtype: sub === 'DEFAULT' ? null : sub,
+        polarity: pol,
+        meas_code: measCode,
+        sdk_algorithm: sdkAlg,
+        outputs,
+        resolved_values: rv,
+        param_owners: owners,
+        errs: uniqErrors.errs,
+        errMeta: uniqErrors.errMeta,
+        warns: uniqStrings(rw),
+        notes: rn,
       });
     });
   });
