@@ -863,6 +863,28 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             owners[name] = cp ? cp.domain : 'test';
           } catch (e) {
             const msg = e instanceof Error ? e.message : '계산 오류';
+            // 식이 참조한 스펙 변수를 오류 메타에 실어, 모달에서 Type specs
+            // 선언과 Test Plan 스펙 값까지 한 사슬로 강조해 보여준다.
+            // 숫자 뒤에 붙은 지수 표기(1e-7의 e)는 변수로 보지 않는다.
+            const specNames = [
+              ...typeSpecsList,
+              ...Object.keys(d.specValues),
+              ...splitList(it.required_specs),
+              ...splitList(it.optional_specs),
+            ];
+            const specFields = Array.from(
+              new Set(
+                (defExpr.match(/(?<![\w.])[A-Za-z_]\w*/g) ?? [])
+                  .filter((token) => token.toLowerCase() !== 'sign')
+                  .map(
+                    (token) =>
+                      specNames.find(
+                        (spec) =>
+                          spec.trim().toLowerCase() === token.toLowerCase()
+                      ) ?? token
+                  )
+              )
+            );
             pushPlanError(
               re,
               reMeta,
@@ -872,6 +894,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
                 category: measCode,
                 algorithm: algLabel,
                 field: name,
+                specFields,
               }
             );
           }

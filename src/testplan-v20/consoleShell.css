@@ -575,10 +575,9 @@
   outline-offset: 2px;
   border-radius: 999px;
 }
+/* 세로 스크롤은 모달 본문(LayoutContent) 하나로만 — 내부 영역에
+ * 별도 max-height/overflow를 주면 스크롤바가 2개 뜬다. */
 .tp-error-dialog-body {
-  max-height: min(72vh, 860px);
-  overflow-y: auto;
-  padding-right: 2px;
   font-variant-numeric: tabular-nums;
 }
 .tp-error-message-list {
