@@ -7,8 +7,10 @@ import (
 )
 
 // STRING 파라미터 값 안의 변수명(required_specs)이 Test Plan 스펙값으로
-// 치환되는지 검증. 예: GEOMETRY="width 0 length 0 num" →
-// "10 0.1 4"(변수명 없이 값만), 단독 변수 vdd → 스펙값.
+// 치환되는지 검증. 따옴표 안 형식(토큰 순서·개수)은 유지하고 소문자
+// 변수 토큰만 교체하며 숫자 토큰은 그대로 둔다.
+// 예: GEOMETRY="width 0 length 0 num" + width=0.14, length=33, num=0.11
+// → "0.14 0 33 0 0.11"(5개 토큰 유지), 단독 변수 vdd → 스펙값.
 func stringParamRows(t *testing.T, specsJSON string) []PlanItemRow {
 	t.Helper()
 	mc := &masterCache{
@@ -41,7 +43,7 @@ func stringParamRows(t *testing.T, specsJSON string) []PlanItemRow {
 }
 
 func TestStringParamVarsSubstituted(t *testing.T) {
-	rows := stringParamRows(t, `{"width":"10","length":"0.1","num":"4","vdd":"1.8"}`)
+	rows := stringParamRows(t, `{"width":"0.14","length":"33","num":"0.11","vdd":"1.8"}`)
 	if len(rows) != 1 || rows[0].ErrCnt != 0 {
 		t.Fatalf("expected 1 row no errors: %+v", rows)
 	}
@@ -49,7 +51,7 @@ func TestStringParamVarsSubstituted(t *testing.T) {
 	if err := json.Unmarshal([]byte(rows[0].ResolvedValuesJSON), &rv); err != nil {
 		t.Fatalf("resolved json: %v", err)
 	}
-	if rv["GEOMETRY"] != `"10 0.1 4"` {
+	if rv["GEOMETRY"] != `"0.14 0 33 0 0.11"` {
 		t.Fatalf("GEOMETRY not substituted: %v", rv["GEOMETRY"])
 	}
 	if rv["BIAS"] != "1.8" {
