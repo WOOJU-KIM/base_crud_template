@@ -2,6 +2,7 @@ import rawSeedData from './seedData.json';
 import type {
   BuildPlanResult,
   DutValidationInfo,
+  PlanErrorMeta,
   PlanOutput,
   PlanRow,
   SpecFieldDef,
@@ -30,6 +31,42 @@ export function splitList(s?: string | null): string[] {
 
 export function uniqStrings(arr: string[]): string[] {
   return Array.from(new Set(arr));
+}
+
+/** 오류 문자열은 그대로 유지하면서 위치 메타를 병행 기록한다. */
+function pushPlanError(
+  errs: string[],
+  errMeta: PlanErrorMeta[],
+  message: string,
+  meta: Omit<PlanErrorMeta, 'message'>
+): void {
+  if (!errs.includes(message)) errs.push(message);
+  const entry: PlanErrorMeta = { message, ...meta };
+  const exists = errMeta.some(
+    (m) =>
+      m.message === entry.message &&
+      m.scope === entry.scope &&
+      m.category === entry.category &&
+      m.algorithm === entry.algorithm &&
+      m.field === entry.field
+  );
+  if (!exists) errMeta.push(entry);
+}
+
+function uniqPlanErrors(
+  errs: string[],
+  errMeta: PlanErrorMeta[]
+): { errs: string[]; errMeta: PlanErrorMeta[] } {
+  const uniqErrs = uniqStrings(errs);
+  const seen = new Set<string>();
+  const uniqMeta = errMeta.filter((m) => {
+    if (!uniqErrs.includes(m.message)) return false;
+    const key = [m.message, m.scope, m.category ?? '', m.algorithm ?? '', m.field ?? ''].join('\0');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { errs: uniqErrs, errMeta: uniqMeta };
 }
 
 export function kvLines(text?: string | null): Array<[string, string]> {
@@ -565,6 +602,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
 
   state.duts.forEach((d) => {
     const errs: string[] = [];
+    const errMeta: PlanErrorMeta[] = [];
     const warns: string[] = [];
     const moduleName = d.module.trim();
     const dutName = d.dut.trim();
@@ -572,16 +610,24 @@ export function buildTestplan(state: TpState): BuildPlanResult {
     const typeName = d.type.trim();
     const sub = d.subtype.trim() || 'DEFAULT';
 
-    if (!moduleName) errs.push('[DUT] module 미입력');
-    if (!dutName) errs.push('[DUT] DUT 이름 미입력');
+    if (!moduleName) pushPlanError(errs, errMeta, '[DUT] module 미입력', { scope: 'dut', field: 'module' });
+    if (!dutName) pushPlanError(errs, errMeta, '[DUT] DUT 이름 미입력', { scope: 'dut', field: 'dut' });
     if (/[~`\r\n]/.test(dutName + moduleName + groupName)) {
-      errs.push('[DUT] 이름에 금지 문자(~, `, 줄바꿈) 포함');
+      pushPlanError(errs, errMeta, '[DUT] 이름에 금지 문자(~, `, 줄바꿈) 포함', {
+        scope: 'dut',
+        field: 'dut',
+      });
     }
 
     const dk = `${moduleName}\0${dutName}\0${groupName}\0${typeName}\0${sub}`;
     if (dutName) {
       if (seenDutKeys.has(dk)) {
-        errs.push(`[DUT] 중복 키 (${moduleName}.${dutName}.${groupName}.${typeName}.${sub})`);
+        pushPlanError(
+          errs,
+          errMeta,
+          `[DUT] 중복 키 (${moduleName}.${dutName}.${groupName}.${typeName}.${sub})`,
+          { scope: 'dut', field: 'dut' }
+        );
       }
       seenDutKeys.add(dk);
     }
@@ -597,17 +643,30 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       : [];
 
     if (!typeName) {
-      errs.push('[Type] type 미지정');
+      pushPlanError(errs, errMeta, '[Type] type 미지정', { scope: 'type', field: 'type' });
     } else if (!td) {
-      errs.push(`[Type:${typeName}] 기준정보(Type)에 등록되지 않음`);
+      pushPlanError(errs, errMeta, `[Type:${typeName}] 기준정보(Type)에 등록되지 않음`, {
+        scope: 'type',
+        field: 'type',
+      });
     } else {
       if (requiredCount === 0) warns.push(`[Type:${typeName}] pin_order 미정`);
       for (let i = 0; i < slots.length; i++) {
         const pv = (d.pins[i] ?? '').trim();
         if (i < requiredCount && !pv) {
-          errs.push(`[DUT · Type:${typeName}] 필수 핀 미입력 (${slots[i]})`);
+          pushPlanError(
+            errs,
+            errMeta,
+            `[DUT · Type:${typeName}] 필수 핀 미입력 (${slots[i]})`,
+            { scope: 'dut', field: slots[i] }
+          );
         } else if (pv && !validPin(pv)) {
-          errs.push(`[DUT · Type:${typeName}] 핀 형식 오류 (${slots[i]}=${pv})`);
+          pushPlanError(
+            errs,
+            errMeta,
+            `[DUT · Type:${typeName}] 핀 형식 오류 (${slots[i]}=${pv})`,
+            { scope: 'dut', field: slots[i] }
+          );
         }
       }
 
@@ -621,7 +680,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
           const prevSlot = usedPinSlot.get(p);
           if (prevSlot) {
             const dupMsg = `[DUT] 핀 번호 중복 (${p}: ${prevSlot} ↔ ${slots[i]})`;
-            if (!errs.includes(dupMsg)) errs.push(dupMsg);
+            pushPlanError(errs, errMeta, dupMsg, { scope: 'dut', field: slots[i] });
           } else {
             usedPinSlot.set(p, slots[i]);
           }
@@ -629,8 +688,11 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       }
 
       if (polOpts.length > 0 && !polOpts.includes(pol)) {
-        errs.push(
-          `[DUT · Type:${typeName}] polarity 오류 (입력: '${pol || '미입력'}', 허용: ${polOpts.join('/')})`
+        pushPlanError(
+          errs,
+          errMeta,
+          `[DUT · Type:${typeName}] polarity 오류 (입력: '${pol || '미입력'}', 허용: ${polOpts.join('/')})`,
+          { scope: 'dut', field: 'polarity' }
         );
       }
 
@@ -646,6 +708,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         }
       }
       const missingSpecs: string[] = [];
+      const missingSpecMeta: Array<{ spec: string; categories: string[] }> = [];
       for (const k of typeSpecsList) {
         if (!reqBySpec.has(k) || k === 'polarity') continue;
         const specVal =
@@ -677,13 +740,30 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         }
         const cats = reqBySpec.get(k) ?? [];
         missingSpecs.push(`${k}(Category:${cats.slice(0, 2).join(',')})`);
+        missingSpecMeta.push({ spec: k, categories: cats });
       }
       if (missingSpecs.length > 0) {
-        errs.push(`[DUT] 필수 스펙 미입력: ${missingSpecs.join(', ')}`);
+        const message = `[DUT] 필수 스펙 미입력: ${missingSpecs.join(', ')}`;
+        for (const missing of missingSpecMeta) {
+          if (missing.categories.length === 0) {
+            pushPlanError(errs, errMeta, message, {
+              scope: 'dut',
+              field: missing.spec,
+            });
+          } else {
+            for (const category of missing.categories) {
+              pushPlanError(errs, errMeta, message, {
+                scope: 'dut',
+                category,
+                field: missing.spec,
+              });
+            }
+          }
+        }
       }
     }
 
-    dutInfoMap[d.id] = { errs: [...errs], warns: [...warns], errorRowCount: 0 };
+    dutInfoMap[d.id] = { errs: [...errs], errMeta: [...errMeta], warns: [...warns], errorRowCount: 0 };
 
     if (!td) {
       rows.push({
@@ -703,6 +783,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         resolved_values: {},
         param_owners: {},
         errs: [...errs],
+        errMeta: [...errMeta],
         warns: [],
         notes: [],
       });
@@ -795,6 +876,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       }
       variants.forEach((variant) => {
         const re = [...errs];
+        const reMeta = [...errMeta];
         const rw = variantWarn ? [...warns, variantWarn] : [...warns];
         const rn: string[] = [];
         const measCode = it.item.trim();
@@ -813,13 +895,21 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         ipins.forEach((pinName) => {
           const algPinKey = pmap[pinName];
           if (!algPinKey) {
-            re.push(`[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`);
+            pushPlanError(
+              re,
+              reMeta,
+              `[Category:${measCode}] 핀 맵핑(pin_map) 없음: '${pinName}'`,
+              { scope: 'category', category: measCode, field: pinName }
+            );
             return;
           }
           const si = slots.indexOf(pinName);
           if (si < 0) {
-            re.push(
-              `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`
+            pushPlanError(
+              re,
+              reMeta,
+              `[Category:${measCode} ↔ Type:${typeName}] 핀 이름 불일치: '${pinName}' (Type 핀: ${slots.join(', ') || '없음'})`,
+              { scope: 'category', category: measCode, field: pinName }
             );
             return;
           }
@@ -881,8 +971,16 @@ export function buildTestplan(state: TpState): BuildPlanResult {
               owners[name] = cp ? cp.domain : 'test';
             } catch (e) {
               const msg = e instanceof Error ? e.message : '계산 오류';
-              re.push(
-                `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`
+              pushPlanError(
+                re,
+                reMeta,
+                `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${ptype}) 계산 실패: 식='${defExpr}' (${msg})`,
+                {
+                  scope: 'algorithm',
+                  category: measCode,
+                  algorithm: algLabel,
+                  field: name,
+                }
               );
             }
           });
@@ -898,16 +996,29 @@ export function buildTestplan(state: TpState): BuildPlanResult {
         );
 
         if (outputs.length === 0) {
-          re.push(`[Category:${measCode}] 출력 맵핑(output_map) 없음`);
+          pushPlanError(re, reMeta, `[Category:${measCode}] 출력 맵핑(output_map) 없음`, {
+            scope: 'category',
+            category: measCode,
+            field: 'output_map',
+          });
         }
         if (!alg) {
-          re.push(
-            `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`
+          pushPlanError(
+            re,
+            reMeta,
+            `[Algorithm] Category '${measCode}'의 Algorithm '${algLabel}'이 기준정보에 없음`,
+            {
+              scope: 'algorithm',
+              category: measCode,
+              algorithm: algLabel,
+              field: 'algorithm',
+            }
           );
         }
 
         const sdkAlg = im?.sdkAlg ?? '';
 
+        const uniqErrors = uniqPlanErrors(re, reMeta);
         rows.push({
           id: `plan-${d.id}-${measCodeVariant}`,
           seq: 0,
@@ -924,7 +1035,8 @@ export function buildTestplan(state: TpState): BuildPlanResult {
           outputs,
           resolved_values: rv,
           param_owners: owners,
-          errs: uniqStrings(re),
+          errs: uniqErrors.errs,
+          errMeta: uniqErrors.errMeta,
           warns: uniqStrings(rw),
           notes: rn,
         });

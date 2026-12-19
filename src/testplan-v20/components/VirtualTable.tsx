@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
 } from 'react';
 import type { TableColumn } from '@astryxdesign/core/Table';
 
@@ -33,6 +34,9 @@ export interface VirtualTableProps<T extends Record<string, unknown>> {
   /** 왼쪽 고정 열 key 목록 (기존 stickyColumns 플러그인 대체) */
   stickyStartKeys?: string[];
   ariaLabel?: string;
+  /** 행 클릭 선택 (셀 편집이 우선, 행 선택은 동반/차우선) */
+  onRowClick?: (item: T, event: MouseEvent<HTMLTableRowElement>) => void;
+  isRowSelected?: (item: T) => boolean;
 }
 
 const OVERSCAN = 8;
@@ -45,6 +49,8 @@ export function VirtualTable<T extends Record<string, unknown>>({
   dividers = 'rows',
   stickyStartKeys,
   ariaLabel,
+  onRowClick,
+  isRowSelected,
 }: VirtualTableProps<T>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -212,12 +218,31 @@ export function VirtualTable<T extends Record<string, unknown>>({
           )}
           {windowRows.map((item, wi) => {
             const rowIndex = start + wi;
+            const selected = isRowSelected?.(item) ?? false;
             return (
               <tr
                 key={String(item[idKey] ?? rowIndex)}
                 data-vrow={rowIndex}
                 aria-rowindex={rowIndex + 2}
+                aria-selected={onRowClick ? selected : undefined}
+                className={selected ? 'is-selected' : undefined}
                 style={{ height: rowHeight }}
+                onClick={
+                  onRowClick
+                    ? (event) => {
+                        const target = event.target as HTMLElement;
+                        // 입력 요소·팝업 내부 클릭은 편집이 우선이라 행 선택에서 제외
+                        if (
+                          target.closest(
+                            'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="listbox"], [role="menu"]'
+                          )
+                        ) {
+                          return;
+                        }
+                        onRowClick(item, event);
+                      }
+                    : undefined
+                }
               >
                 {columns.map((col) => {
                   const stickyLeft = stickyOffsets.get(col.key);
