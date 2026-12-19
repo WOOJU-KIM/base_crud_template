@@ -101,11 +101,16 @@ function GoMasterButton({
 }
 
 const SCOPE_LABEL: Record<PlanErrorScope, string> = {
-  dut: 'DUT',
+  dut: 'Test Plan',
   type: 'Type',
   category: 'Category',
   algorithm: 'Algorithm',
 };
+
+/** 모달 안에서는 DUT 표기를 Test Plan으로 통일해 보여준다 (원본 오류 문자열은 유지). */
+function displayErrorMessage(message: string): string {
+  return message.replace(/\bDUT\b/g, 'Test Plan');
+}
 
 function sameName(a?: string, b?: string): boolean {
   return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -235,7 +240,23 @@ function ChainCard({
 export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMaster }: ErrorDetailDialogProps) {
   const dut = target?.dut ?? null;
   const errors = target?.errors ?? [];
-  const errMeta = target?.errMeta ?? [];
+  const allErrMeta = target?.errMeta ?? [];
+  // 상단 목록에서 고른 오류 1건만 아래에 보여준다.
+  // 1건이면 자동 선택되고, 여러 건이면 첫 건이 기본 선택이다.
+  // 선택한 오류가 수정으로 사라지면 남은 첫 오류로 넘어간다.
+  const [selection, setSelection] = useState<{ key: string; message: string } | null>(null);
+  const selectionKey = dut ? `${dut.id}\0${target?.focusMeasCode ?? ''}` : '';
+  const selectedMessage =
+    selection?.key === selectionKey && errors.includes(selection.message)
+      ? selection.message
+      : (errors[0] ?? null);
+  const errMeta = selectedMessage
+    ? allErrMeta.filter((meta) => meta.message === selectedMessage)
+    : [];
+  const handleClose = () => {
+    setSelection(null);
+    onClose();
+  };
   const typeDef = dut ? findTypeDef(state, dut.type) : null;
   const { slots, requiredCount } = dut
     ? getPinSlots(state, dut.type)
@@ -254,6 +275,33 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
     });
     if (focused.length > 0) categories = focused;
   }
+  // 선택한 오류와 연결된 Category만 아래 사슬에 보여준다.
+  const selectedCategoryNames = Array.from(
+    new Set(
+      errMeta
+        .map((meta) => meta.category?.trim())
+        .filter((category): category is string => !!category)
+    )
+  );
+  const matchesCategory = (metaCategory: string, category: string): boolean =>
+    sameName(metaCategory, category) ||
+    metaCategory.trim().toLowerCase().startsWith(`${category.trim().toLowerCase()}_`);
+  if (selectedCategoryNames.length > 0) {
+    categories = categories.filter((item) =>
+      selectedCategoryNames.some((name) => matchesCategory(name, item.item))
+    );
+  }
+  const showCategoryChain =
+    selectedCategoryNames.length > 0 ||
+    errMeta.some((meta) => meta.scope === 'category' || meta.scope === 'algorithm');
+  // module/Test Plan 이름 같은 입력 오류는 Type 사슬과 무관하므로 Test Plan 입력값만 보여준다.
+  const showTypeCard =
+    errMeta.length === 0 ||
+    errMeta.some(
+      (meta) =>
+        meta.scope !== 'dut' ||
+        !['module', 'dut'].includes(meta.field?.trim().toLowerCase() ?? '')
+    );
 
   const metaFor = (
     scope: PlanErrorScope,
@@ -262,7 +310,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
     errMeta.filter(
       (meta) =>
         meta.scope === scope &&
-        (!category || !meta.category || sameName(meta.category, category))
+        (!category || !meta.category || matchesCategory(meta.category, category))
     );
   const fieldSet = (metas: PlanErrorMeta[]): Set<string> =>
     new Set(
@@ -334,7 +382,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
     <Dialog
       isOpen={!!target}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) handleClose();
       }}
       width={960}
       purpose="info"
@@ -345,7 +393,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
           <DialogHeader
             title={
               dut
-                ? `오류 상세 — ${dut.module || '(module 없음)'} · ${dut.dut || '(DUT 없음)'}`
+                ? `오류 상세 — ${dut.module || '(module 없음)'} · ${dut.dut || '(Test Plan 없음)'}`
                 : '오류 상세'
             }
             subtitle={
@@ -354,7 +402,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                 : undefined
             }
             onOpenChange={(open) => {
-              if (!open) onClose();
+              if (!open) handleClose();
             }}
           />
         }
@@ -369,46 +417,60 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                       오류 {errors.length}건
                     </Text>
                   </HStack>
-                  <div className="tp-error-message-list">
+                  <div className="tp-error-message-list" role="listbox" aria-label="오류 선택">
                     {errors.length === 0 ? (
-                      <div className="tp-error-message">상세 오류 내역 없음</div>
+                      <div className="tp-error-message">오류가 해결됐어요</div>
                     ) : (
                       errors.map((message, idx) => {
-                        const metas = errMeta.filter(
+                        const metas = allErrMeta.filter(
                           (meta) => meta.message === message
                         );
                         const scopes = Array.from(
                           new Set(metas.map((meta) => SCOPE_LABEL[meta.scope]))
                         );
+                        const isSelected = message === selectedMessage;
                         return (
-                          <div className="tp-error-message" key={`${message}-${idx}`}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            className={`tp-error-message tp-error-message-button${
+                              isSelected ? ' is-selected' : ''
+                            }`}
+                            key={`${message}-${idx}`}
+                            onClick={() =>
+                              setSelection({ key: selectionKey, message })
+                            }
+                          >
                             <AlertTriangle size={14} aria-hidden="true" />
-                            <span className="tp-error-message-text">{message}</span>
+                            <span className="tp-error-message-text">
+                              {displayErrorMessage(message)}
+                            </span>
                             {scopes.map((scope) => (
                               <Badge key={scope} variant="red" label={scope} />
                             ))}
-                          </div>
+                          </button>
                         );
                       })
                     )}
                   </div>
                 </section>
 
-                {dut && (
+                {dut && errors.length > 0 && (
                   <>
                     <section
                       className={`tp-error-dut-strip${
                         dutMeta.length > 0 ? ' is-problem' : ''
                       }`}
-                      aria-label="DUT 입력값"
+                      aria-label="Test Plan 입력값"
                     >
                       <div className="tp-error-chain-head">
                         <Badge
                           variant={dutMeta.length > 0 ? 'red' : 'neutral'}
-                          label="DUT"
+                          label="Test Plan"
                         />
                         <span className="tp-error-chain-title">
-                          {dut.dut || '(DUT 없음)'}
+                          {dut.dut || '(Test Plan 없음)'}
                         </span>
                         {dutMeta.length > 0 && <ProblemMark />}
                       </div>
@@ -432,12 +494,12 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                           isProblem={hasField(dutMeta, 'module')}
                         />
                         <FieldRow
-                          label="dut"
+                          label="Test Plan"
                           value={
                             hasField(dutMeta, 'dut') && onPatchDut ? (
                               <InlineFixEditor
                                 key={`dut-${dut.dut}`}
-                                label="dut"
+                                label="Test Plan"
                                 initialValue={dut.dut}
                                 onSave={(value) =>
                                   onPatchDut(dut.id, { dut: value })
@@ -454,13 +516,14 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                       </div>
                     </section>
 
+                    {showTypeCard && (
                     <div className="tp-error-chain" aria-label="Type Category Algorithm 연결">
                       <ChainCard
                         scope="type"
                         title={dut.type || '(type 없음)'}
                         subtitle={
                           typeDef
-                            ? '기준정보 정의와 DUT 입력값'
+                            ? '기준정보 정의와 Test Plan 입력값'
                             : '기준정보(Type)에 등록되지 않음'
                         }
                         isProblem={typeMeta.length > 0}
@@ -503,7 +566,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                               )}
                             />
                             <FieldRow
-                              label="DUT 핀 배정"
+                              label="Test Plan 핀 배정"
                               value={
                                 slots.length === 0 ? (
                                   '없음'
@@ -624,7 +687,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                               )}
                             />
                             <FieldRow
-                              label="DUT spec 값"
+                              label="Test Plan spec 값"
                               value={
                                 <KvList
                                   entries={[
@@ -675,7 +738,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                         )}
                       </ChainCard>
 
-                      {categories.length === 0 ? (
+                      {showCategoryChain && (categories.length === 0 ? (
                         <>
                           <div className="tp-error-chain-arrow" aria-hidden="true">
                             <ArrowRight size={18} />
@@ -683,7 +746,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                           <ChainCard
                             scope="category"
                             title="(선택된 Category 없음)"
-                            subtitle="DUT에 선택된 측정 항목이 없습니다"
+                            subtitle="Test Plan에 선택된 측정 항목이 없습니다"
                             isProblem={errMeta.some(
                               (meta) => meta.scope === 'category'
                             )}
@@ -881,8 +944,9 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
                             </div>
                           );
                         })
-                      )}
+                      ))}
                     </div>
+                    )}
                   </>
                 )}
               </VStack>
@@ -892,7 +956,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
         footer={
           <LayoutFooter>
             <HStack hAlign="end">
-              <Button size="sm" variant="primary" label="닫기" onClick={onClose} />
+              <Button size="sm" variant="primary" label="닫기" onClick={handleClose} />
             </HStack>
           </LayoutFooter>
         }
