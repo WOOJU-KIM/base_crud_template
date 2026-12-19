@@ -115,9 +115,8 @@ func formatTyped(ptype string, val float64) any {
 // required_specs에 설정된 스펙명)을 Test Plan 스펙값으로 치환한다.
 // 프론트 engine.ts substituteStringParamVars와 같은 규칙이다.
 //   - `GEOMETRY="width 0 length 0 num"` + width=10, length=0.1, num=4
-//     → `"width 10 length 0.1 num 4"` (변수명 뒤 숫자 자리표시자를 값으로 교체)
+//     → `"10 0.1 4"` (변수명은 남기지 않고 값만 바로 대입)
 //   - 단독 변수 `vdd` / `"vdd"` → 스펙값 자체
-//   - 템플릿 안에서 숫자 자리표시자 없는 변수(`... num`) → `num 4`처럼 이름 뒤에 값
 //
 // required_specs에 없는 토큰은 리터럴로 보고 그대로 둔다.
 // 변수인데 스펙값이 없으면 오류를 반환해 계산 실패로 잡는다.
@@ -140,8 +139,6 @@ func substituteStringParamVars(expr string, requiredSpecs []string, specValues m
 	if len(reqByLower) == 0 {
 		return expr, nil
 	}
-	// 값 전체가 변수 하나면(vdd) 값 자체로, 템플릿 안 변수면 이름 뒤에 값을 붙인다.
-	bareWhole := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(expr), "\""), "\"")
 	isIdentStart := func(c byte) bool {
 		return c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
 	}
@@ -225,18 +222,11 @@ func substituteStringParamVars(expr string, requiredSpecs []string, specValues m
 		if !ok {
 			return "", fmt.Errorf("스펙 변수 '%s' 값 없음", reqName)
 		}
+		// 변수명과 뒤 숫자 자리표시자는 남기지 않고 값만 바로 대입한다.
+		b.WriteString(val)
 		if hasPlaceholder {
-			b.WriteString(token)
-			b.WriteString(expr[j:gapEnd])
-			b.WriteString(val)
 			i = numEnd
-		} else if bareWhole == token {
-			b.WriteString(val)
-			i = j
 		} else {
-			b.WriteString(token)
-			b.WriteString(" ")
-			b.WriteString(val)
 			i = j
 		}
 	}

@@ -526,9 +526,8 @@ function formatTyped(ptype: string, v: string | number): string | number {
  * STRING 파라미터 값 안의 변수명(Category required_specs에 설정된 스펙명)을
  * Test Plan 스펙값으로 치환한다.
  * - `GEOMETRY="width 0 length 0 num"` + width=10, length=0.1, num=4
- *   → `"width 10 length 0.1 num 4"` (변수명 뒤 숫자 자리표시자를 값으로 교체)
+ *   → `"10 0.1 4"` (변수명은 남기지 않고 값만 바로 대입)
  * - 단독 변수 `vdd` / `"vdd"` → 스펙값 자체
- * - 템플릿 안에서 숫자 자리표시자 없는 변수(`... num`) → `num 4`처럼 이름 뒤에 값
  * required_specs에 없는 토큰은 리터럴로 보고 그대로 둔다.
  * 변수인데 스펙값이 없으면 오류를 던져 계산 실패로 잡는다.
  */
@@ -549,8 +548,6 @@ function substituteStringParamVars(
     if (name) reqByLower.set(name.toLowerCase(), name);
   });
   if (reqByLower.size === 0) return expr;
-  // 값 전체가 변수 하나면(vdd) 값 자체로, 템플릿 안 변수면 이름 뒤에 값을 붙인다.
-  const bareWhole = expr.trim().replace(/^"|"$/g, '');
   return expr.replace(
     /(?<![\w.])([A-Za-z_]\w*)(?:(\s+)([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?![\w.]))?/g,
     (whole, token: string, gap, placeholder) => {
@@ -563,9 +560,10 @@ function substituteStringParamVars(
       if (val === undefined) {
         throw new Error(`스펙 변수 '${reqName}' 값 없음`);
       }
-      // 변수명 뒤 숫자가 있으면 자리표시자로 보고 그 숫자만 값으로 교체한다.
-      if (placeholder !== undefined) return `${token}${gap}${val}`;
-      return bareWhole === token ? val : `${token} ${val}`;
+      // 변수명과 뒤 숫자 자리표시자는 남기지 않고 값만 바로 대입한다.
+      void gap;
+      void placeholder;
+      return val;
     }
   );
 }

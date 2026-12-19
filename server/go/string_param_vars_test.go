@@ -8,7 +8,7 @@ import (
 
 // STRING 파라미터 값 안의 변수명(required_specs)이 Test Plan 스펙값으로
 // 치환되는지 검증. 예: GEOMETRY="width 0 length 0 num" →
-// "width 10 length 0.1 num 4", 단독 변수 vdd → 스펙값.
+// "10 0.1 4"(변수명 없이 값만), 단독 변수 vdd → 스펙값.
 func stringParamRows(t *testing.T, specsJSON string) []PlanItemRow {
 	t.Helper()
 	mc := &masterCache{
@@ -49,7 +49,7 @@ func TestStringParamVarsSubstituted(t *testing.T) {
 	if err := json.Unmarshal([]byte(rows[0].ResolvedValuesJSON), &rv); err != nil {
 		t.Fatalf("resolved json: %v", err)
 	}
-	if rv["GEOMETRY"] != `"width 10 length 0.1 num 4"` {
+	if rv["GEOMETRY"] != `"10 0.1 4"` {
 		t.Fatalf("GEOMETRY not substituted: %v", rv["GEOMETRY"])
 	}
 	if rv["BIAS"] != "1.8" {
