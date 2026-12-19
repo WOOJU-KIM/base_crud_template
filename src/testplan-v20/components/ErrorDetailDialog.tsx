@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -257,6 +257,19 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
     setSelection(null);
     onClose();
   };
+  // 모달을 열 때마다 스크롤은 맨 위에서 시작한다 (닫을 때 위치를 기억하지 않음)
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!target) return;
+    const reset = () => {
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    };
+    reset();
+    const raf = requestAnimationFrame(reset);
+    return () => cancelAnimationFrame(raf);
+    // selectionKey가 바뀔 때(열기/대상 변경)만 초기화 — 오류 수정 중에는 위치 유지
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectionKey]);
   const typeDef = dut ? findTypeDef(state, dut.type) : null;
   const { slots, requiredCount } = dut
     ? getPinSlots(state, dut.type)
@@ -408,7 +421,7 @@ export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMast
         }
         content={
           <LayoutContent>
-            <div className="tp-error-dialog-body">
+            <div className="tp-error-dialog-body" ref={bodyRef}>
               <VStack gap={3}>
                 <section aria-label="오류 목록">
                   <HStack gap={1.5} vAlign="center">

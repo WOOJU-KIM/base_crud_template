@@ -784,6 +784,27 @@ export function DutSpecTab({
     [hasQueriedScope, plan.dutInfoMap, state.duts]
   );
 
+  // 상태 배지용 오류 건수 — 오류 모달 목록과 같은 기준(DUT 오류 + 플랜 행 오류, 중복 제거)
+  const errorCountByDut = useMemo(() => {
+    const sets = new Map<string, Set<string>>();
+    const add = (dutId: string, messages: string[]) => {
+      if (messages.length === 0) return;
+      let set = sets.get(dutId);
+      if (!set) {
+        set = new Set<string>();
+        sets.set(dutId, set);
+      }
+      for (const message of messages) set.add(message);
+    };
+    for (const [dutId, info] of Object.entries(plan.dutInfoMap)) {
+      add(dutId, info.errs);
+    }
+    for (const row of plan.rows) add(row.dutId, row.errs);
+    const counts = new Map<string, number>();
+    for (const [dutId, set] of sets) counts.set(dutId, set.size);
+    return counts;
+  }, [plan.dutInfoMap, plan.rows]);
+
   const typeErrorSet = useMemo(() => {
     const s = new Set<string>();
     for (const d of state.duts) {
@@ -1506,13 +1527,13 @@ export function DutSpecTab({
       {
         key: 'status',
         header: '상태',
-        width: pixel(isClickEdit ? 84 : 160),
+        width: pixel(104),
         renderCell: (item) => {
           const info = plan.dutInfoMap[item.id];
           if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
             return <Badge variant="green" label="OK" />;
           }
-          const label = info.errs[0] || `오류 ${info.errorRowCount}건`;
+          const label = `오류 ${errorCountByDut.get(item.id) ?? info.errorRowCount}건`;
           return (
             <button
               type="button"
@@ -1532,6 +1553,7 @@ export function DutSpecTab({
   }, [
     activeCell,
     catsColWidth,
+    errorCountByDut,
     inlinePinW,
     inlineSpecW,
     isClickEdit,
@@ -2122,7 +2144,7 @@ export function DutSpecTab({
                         >
                           <Badge
                             variant="red"
-                            label={info?.errs[0] || '오류 있음'}
+                            label={`오류 ${errorCountByDut.get(selectedDut.id) ?? info?.errorRowCount ?? 0}건`}
                           />
                         </button>
                       ) : (

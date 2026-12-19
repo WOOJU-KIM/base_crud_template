@@ -555,14 +555,17 @@
 }
 .tp-result-metrics strong.is-bad { color: var(--color-error, #dc2626); }
 .tp-vtable-cell button { padding-left: 6px; padding-right: 6px; }
+.tp-vtable-cell .tp-error-badge-button { padding-left: 0; padding-right: 0; }
 
 /* ---------- 오류 상세 모달 (Type → Category → Algorithm) ----------
  * Dialog는 포털로 렌더링될 수 있어 .tp-shell 스코프를 쓰지 않는다.
  * 문제 지점은 빨간 테두리가 3회 맥동한 뒤 정적 하이라이트로 고정된다. */
 .tp-error-badge-button {
   display: inline-flex;
+  flex: 0 0 auto;
   max-width: 100%;
   padding: 0;
+  white-space: nowrap;
   border: 0;
   background: transparent;
   color: inherit;
