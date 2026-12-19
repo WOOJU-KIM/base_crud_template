@@ -53,7 +53,7 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
-import type { ApprovalLock, TpAlg, TpItem, TpState, TpType } from '../types';
+import type { ApprovalLock, MasterFocusTarget, TpAlg, TpItem, TpState, TpType } from '../types';
 
 export type MasterSectionId = 'type' | 'category' | 'algorithm';
 
@@ -62,6 +62,8 @@ export interface MasterCatalogTabProps {
   /** 종류 카드 탭은 본문 맨 위에서 렌더링 — 상태는 페이지가 소유 */
   activeSection: MasterSectionId;
   onSectionChange: (section: MasterSectionId) => void;
+  /** 오류 모달에서 넘어온 포커스 대상 — 해당 탭·행을 선택하고 편집 Drawer를 연다 */
+  focusTarget?: MasterFocusTarget | null;
   excelModeGlobal: boolean;
   locks?: ApprovalLock[];
   onOpenApprovalRequest?: (requestId: number) => void;
@@ -935,6 +937,7 @@ export function MasterCatalogTab({
   state,
   activeSection,
   onSectionChange,
+  focusTarget,
   excelModeGlobal,
   onUpdateTypes,
   onUpdateItems,
@@ -1071,6 +1074,57 @@ export function MasterCatalogTab({
   selAlgIdsRef.current = selAlgIds;
   const selAlgIdRef = useRef(selAlgId);
   selAlgIdRef.current = selAlgId;
+
+  // 오류 모달 '수정하러 가기' 포커스: 탭 전환 + 필터 초기화 + 행 선택 + 편집 Drawer 오픈
+  const handledFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusTarget || handledFocusNonceRef.current === focusTarget.nonce) {
+      return;
+    }
+    handledFocusNonceRef.current = focusTarget.nonce;
+    onSectionChange(focusTarget.section);
+    setSearchQuery('');
+    setCatFilterType('ALL');
+    setCatFilterAlg('ALL');
+    setAlgUsedFilter('ALL');
+    const key = focusTarget.key.trim().toLowerCase();
+    if (!key) {
+      setIsEditOpen(false);
+      return;
+    }
+    const match = (value: string) => value.trim().toLowerCase() === key;
+    if (focusTarget.section === 'type') {
+      const row = state.types.find((t) => match(t.type));
+      if (row) {
+        setSelTypeId(row.id);
+        setSelTypeIds(new Set([row.id]));
+        setIsEditOpen(true);
+        return;
+      }
+    } else if (focusTarget.section === 'category') {
+      const row = state.items.find((i) => match(i.item));
+      if (row) {
+        setSelItemId(row.id);
+        setSelItemIds(new Set([row.id]));
+        setIsEditOpen(true);
+        return;
+      }
+    } else {
+      const row = state.algs.find((a) => match(a.algorithm));
+      if (row) {
+        setSelAlgId(row.id);
+        setSelAlgIds(new Set([row.id]));
+        setIsEditOpen(true);
+        return;
+      }
+    }
+    setIsEditOpen(false);
+    toast({
+      body: `'${focusTarget.key}' 기준정보가 아직 등록되지 않았습니다. 이 탭에서 새로 추가해 주세요.`,
+    });
+    // 마운트/포커스 요청 시점의 state로 한 번만 처리한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTarget]);
 
   useEffect(() => {
     const validT = new Set(state.types.map((x) => x.id));

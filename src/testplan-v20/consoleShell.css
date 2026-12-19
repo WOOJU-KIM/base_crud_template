@@ -619,6 +619,20 @@
   font-weight: 750;
   word-break: break-all;
 }
+.tp-error-go-master { margin-left: auto; }
+.tp-error-fix-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tp-error-fix-input { flex: 1 1 200px; min-width: 160px; max-width: 340px; }
+.tp-error-fix-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 .tp-error-chain-subtitle {
   margin-top: 3px;
   font-size: 11.5px;

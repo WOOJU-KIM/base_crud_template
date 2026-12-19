@@ -105,6 +105,11 @@ export interface DutSpecTabProps {
     process_desc?: string;
   }) => Promise<void>;
   onOpenApprovalRequest?: (requestId: number) => void;
+  /** 오류 모달 '수정하러 가기' → 기준정보 화면·탭·행으로 이동 */
+  onOpenMaster?: (
+    section: 'type' | 'category' | 'algorithm',
+    key: string
+  ) => void;
   onUpdateDuts: (updater: (prev: TpDut[]) => TpDut[]) => void;
   onUpdateSpecs: (updater: (prev: TpSpec[]) => TpSpec[]) => void;
 }
@@ -135,6 +140,7 @@ export function DutSpecTab({
   onCreatePartMaster,
   onCreateProcess,
   onOpenApprovalRequest,
+  onOpenMaster,
   onUpdateDuts,
   onUpdateSpecs,
 }: DutSpecTabProps) {
@@ -2317,6 +2323,11 @@ export function DutSpecTab({
         state={state}
         target={errorDetailTarget}
         onClose={() => setErrorDetailRef(null)}
+        onPatchDut={(dutId, patch) => patchDut(dutId, patch)}
+        onGoMaster={(section, key) => {
+          setErrorDetailRef(null);
+          onOpenMaster?.(section, key);
+        }}
       />
 
       {/* 스마트 가져오기 모달 (전체 모듈 또는 Type 전용 — 붙여넣기 / .xlsx 업로드 / 사전 검증 + 모듈 잠금 인터락) */}

@@ -658,14 +658,14 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             errs,
             errMeta,
             `[DUT · Type:${typeName}] 필수 핀 미입력 (${slots[i]})`,
-            { scope: 'type', field: slots[i] }
+            { scope: 'dut', field: slots[i] }
           );
         } else if (pv && !validPin(pv)) {
           pushPlanError(
             errs,
             errMeta,
             `[DUT · Type:${typeName}] 핀 형식 오류 (${slots[i]}=${pv})`,
-            { scope: 'type', field: slots[i] }
+            { scope: 'dut', field: slots[i] }
           );
         }
       }
@@ -692,7 +692,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
           errs,
           errMeta,
           `[DUT · Type:${typeName}] polarity 오류 (입력: '${pol || '미입력'}', 허용: ${polOpts.join('/')})`,
-          { scope: 'type', field: 'polarity' }
+          { scope: 'dut', field: 'polarity' }
         );
       }
 

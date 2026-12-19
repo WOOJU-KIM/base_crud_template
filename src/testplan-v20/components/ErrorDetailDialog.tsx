@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
 import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -6,7 +6,8 @@ import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { AlertTriangle, ArrowRight, ExternalLink } from 'lucide-react';
 import {
   findTypeDef,
   getItemsOfType,
@@ -15,6 +16,7 @@ import {
   splitList,
 } from '../engine';
 import type {
+  MasterFocusTarget,
   PlanErrorMeta,
   PlanErrorScope,
   TpAlg,
@@ -35,6 +37,67 @@ interface ErrorDetailDialogProps {
   state: TpState;
   target: ErrorDetailTarget | null;
   onClose: () => void;
+  /** DUT 입력 오류(scope=dut)를 모달 안에서 바로 수정 */
+  onPatchDut?: (dutId: string, patch: Partial<TpDut>) => void;
+  /** 기준정보 오류(scope=type/category/algorithm)는 해당 기준정보로 이동 */
+  onGoMaster?: (section: MasterFocusTarget['section'], key: string) => void;
+}
+
+/** DUT 입력값 인라인 수정 — 저장하면 오류가 재계산돼 모달에 바로 반영된다 */
+function InlineFixEditor({
+  label,
+  initialValue,
+  placeholder,
+  onSave,
+}: {
+  label: string;
+  initialValue: string;
+  placeholder?: string;
+  onSave: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(initialValue);
+  const save = () => onSave(draft.trim());
+  return (
+    <span className="tp-error-fix-editor">
+      <span className="tp-error-fix-input">
+        <TextInput
+          label={label}
+          isLabelHidden
+          size="sm"
+          placeholder={placeholder ?? `${label} 입력`}
+          value={draft}
+          onChange={setDraft}
+          onEnter={save}
+        />
+      </span>
+      <Button
+        size="sm"
+        variant="primary"
+        label="저장"
+        isDisabled={draft.trim() === initialValue.trim()}
+        onClick={save}
+      />
+    </span>
+  );
+}
+
+function GoMasterButton({
+  onClick,
+}: {
+  onClick?: () => void;
+}) {
+  if (!onClick) return null;
+  return (
+    <span className="tp-error-go-master">
+      <Button
+        size="sm"
+        variant="secondary"
+        icon={<ExternalLink size={13} />}
+        label="수정하러 가기"
+        onClick={onClick}
+      />
+    </span>
+  );
 }
 
 const SCOPE_LABEL: Record<PlanErrorScope, string> = {
@@ -139,12 +202,14 @@ function ChainCard({
   title,
   subtitle,
   isProblem,
+  action,
   children,
 }: {
   scope: PlanErrorScope;
   title: string;
   subtitle?: string;
   isProblem: boolean;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -159,6 +224,7 @@ function ChainCard({
         />
         <span className="tp-error-chain-title">{title}</span>
         {isProblem && <ProblemMark />}
+        {action}
       </div>
       {subtitle && <div className="tp-error-chain-subtitle">{subtitle}</div>}
       <div className="tp-error-chain-body">{children}</div>
@@ -166,7 +232,7 @@ function ChainCard({
   );
 }
 
-export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogProps) {
+export function ErrorDetailDialog({ state, target, onClose, onPatchDut, onGoMaster }: ErrorDetailDialogProps) {
   const dut = target?.dut ?? null;
   const errors = target?.errors ?? [];
   const errMeta = target?.errMeta ?? [];
@@ -215,6 +281,50 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
     ...dutProblemFields,
     ...typeProblemFields,
   ]);
+  // scope=dut 오류 중 모달에서 바로 고칠 수 있는 입력 필드
+  const dutFieldNames = Array.from(
+    new Set(
+      dutMeta
+        .map((meta) => meta.field?.trim())
+        .filter((field): field is string => !!field)
+    )
+  );
+  const slotLower = new Set(slots.map((slot) => slot.toLowerCase()));
+  const pinFixFields = dutFieldNames.filter((field) =>
+    slotLower.has(field.toLowerCase())
+  );
+  const specFixFields = dutFieldNames.filter(
+    (field) =>
+      !['module', 'dut', 'polarity'].includes(field.toLowerCase()) &&
+      !slotLower.has(field.toLowerCase())
+  );
+  const specValueOf = (field: string): string => {
+    if (!dut) return '';
+    const entry = Object.entries(dut.specValues).find(
+      ([key]) => key.trim().toLowerCase() === field.trim().toLowerCase()
+    );
+    return entry?.[1] ?? '';
+  };
+  const saveSpec = (field: string, value: string) => {
+    if (!dut || !onPatchDut) return;
+    const existingKey = Object.keys(dut.specValues).find(
+      (key) => key.trim().toLowerCase() === field.trim().toLowerCase()
+    );
+    onPatchDut(dut.id, {
+      specValues: { ...dut.specValues, [existingKey ?? field]: value },
+    });
+  };
+  const savePin = (slot: string, value: string) => {
+    if (!dut || !onPatchDut) return;
+    const idx = slots.findIndex(
+      (name) => name.toLowerCase() === slot.toLowerCase()
+    );
+    if (idx < 0) return;
+    const pins = [...dut.pins];
+    while (pins.length <= idx) pins.push('');
+    pins[idx] = value;
+    onPatchDut(dut.id, { pins });
+  };
 
   const algorithmOf = (item: TpItem): TpAlg | null =>
     state.algs.find((alg) => alg.algorithm.trim() === item.algorithm.trim()) ??
@@ -305,12 +415,38 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                       <div className="tp-error-dut-grid">
                         <FieldRow
                           label="module"
-                          value={dut.module}
+                          value={
+                            hasField(dutMeta, 'module') && onPatchDut ? (
+                              <InlineFixEditor
+                                key={`module-${dut.module}`}
+                                label="module"
+                                initialValue={dut.module}
+                                onSave={(value) =>
+                                  onPatchDut(dut.id, { module: value })
+                                }
+                              />
+                            ) : (
+                              dut.module
+                            )
+                          }
                           isProblem={hasField(dutMeta, 'module')}
                         />
                         <FieldRow
                           label="dut"
-                          value={dut.dut}
+                          value={
+                            hasField(dutMeta, 'dut') && onPatchDut ? (
+                              <InlineFixEditor
+                                key={`dut-${dut.dut}`}
+                                label="dut"
+                                initialValue={dut.dut}
+                                onSave={(value) =>
+                                  onPatchDut(dut.id, { dut: value })
+                                }
+                              />
+                            ) : (
+                              dut.dut
+                            )
+                          }
                           isProblem={hasField(dutMeta, 'dut')}
                         />
                         <FieldRow label="group" value={dut.group} />
@@ -328,6 +464,17 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                             : '기준정보(Type)에 등록되지 않음'
                         }
                         isProblem={typeMeta.length > 0}
+                        action={
+                          typeMeta.length > 0 ? (
+                            <GoMasterButton
+                              onClick={
+                                onGoMaster
+                                  ? () => onGoMaster('type', dut.type)
+                                  : undefined
+                              }
+                            />
+                          ) : undefined
+                        }
                       >
                         {typeDef ? (
                           <>
@@ -394,6 +541,30 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                                 pinProblemFields.has(slot.toLowerCase())
                               )}
                             />
+                            {onPatchDut &&
+                              pinFixFields.map((slot) => {
+                                const idx = slots.findIndex(
+                                  (name) =>
+                                    name.toLowerCase() === slot.toLowerCase()
+                                );
+                                const current = dut.pins[idx] ?? '';
+                                return (
+                                  <FieldRow
+                                    key={`pin-fix-${slot}`}
+                                    label={`${slot} 수정`}
+                                    value={
+                                      <InlineFixEditor
+                                        key={`${slot}-${current}`}
+                                        label={`${slot} 핀 번호`}
+                                        initialValue={current}
+                                        placeholder="핀 번호 입력 (예: 12, 복수는 12_13)"
+                                        onSave={(value) => savePin(slot, value)}
+                                      />
+                                    }
+                                    isProblem
+                                  />
+                                );
+                              })}
                             <FieldRow
                               label="categories"
                               value={
@@ -413,10 +584,32 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                             />
                             <FieldRow
                               label="polarity"
-                              value={`${typeDef.polarity || '-'} · 입력 ${
-                                dut.specValues.polarity || '(미입력)'
-                              }`}
-                              isProblem={hasField(typeMeta, 'polarity')}
+                              value={
+                                hasField(dutMeta, 'polarity') && onPatchDut ? (
+                                  <span className="tp-error-fix-stack">
+                                    <span>
+                                      {`허용 ${typeDef.polarity || '-'} · 입력 ${
+                                        dut.specValues.polarity || '(미입력)'
+                                      }`}
+                                    </span>
+                                    <InlineFixEditor
+                                      key={`polarity-${dut.specValues.polarity ?? ''}`}
+                                      label="polarity"
+                                      initialValue={dut.specValues.polarity ?? ''}
+                                      placeholder="polarity 입력"
+                                      onSave={(value) => saveSpec('polarity', value)}
+                                    />
+                                  </span>
+                                ) : (
+                                  `${typeDef.polarity || '-'} · 입력 ${
+                                    dut.specValues.polarity || '(미입력)'
+                                  }`
+                                )
+                              }
+                              isProblem={
+                                hasField(dutMeta, 'polarity') ||
+                                hasField(typeMeta, 'polarity')
+                              }
                             />
                             <FieldRow
                               label="specs"
@@ -434,14 +627,44 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                               label="DUT spec 값"
                               value={
                                 <KvList
-                                  entries={Object.entries(dut.specValues)}
+                                  entries={[
+                                    ...Object.entries(dut.specValues),
+                                    ...specFixFields
+                                      .filter(
+                                        (field) =>
+                                          !Object.keys(dut.specValues).some(
+                                            (key) =>
+                                              key.trim().toLowerCase() ===
+                                              field.trim().toLowerCase()
+                                          )
+                                      )
+                                      .map(
+                                        (field) =>
+                                          [field, '(미입력)'] as [string, string]
+                                      ),
+                                  ]}
                                   problemKeys={dutProblemFields}
                                 />
                               }
-                              isProblem={Object.keys(dut.specValues).some((spec) =>
-                                dutProblemFields.has(spec.toLowerCase())
-                              )}
+                              isProblem={specFixFields.length > 0}
                             />
+                            {onPatchDut &&
+                              specFixFields.map((field) => (
+                                <FieldRow
+                                  key={`spec-fix-${field}`}
+                                  label={`${field} 수정`}
+                                  value={
+                                    <InlineFixEditor
+                                      key={`${field}-${specValueOf(field)}`}
+                                      label={field}
+                                      initialValue={specValueOf(field)}
+                                      placeholder={`${field} 값 입력`}
+                                      onSave={(value) => saveSpec(field, value)}
+                                    />
+                                  }
+                                  isProblem
+                                />
+                              ))}
                           </>
                         ) : (
                           <FieldRow
@@ -464,6 +687,17 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                             isProblem={errMeta.some(
                               (meta) => meta.scope === 'category'
                             )}
+                            action={
+                              errMeta.some((meta) => meta.scope === 'category') ? (
+                                <GoMasterButton
+                                  onClick={
+                                    onGoMaster
+                                      ? () => onGoMaster('category', '')
+                                      : undefined
+                                  }
+                                />
+                              ) : undefined
+                            }
                           >
                             <FieldRow label="items" value={dut.items} />
                           </ChainCard>
@@ -486,6 +720,18 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                                 title={categoryName}
                                 subtitle="기준정보 정의"
                                 isProblem={categoryMeta.length > 0}
+                                action={
+                                  categoryMeta.length > 0 ? (
+                                    <GoMasterButton
+                                      onClick={
+                                        onGoMaster
+                                          ? () =>
+                                              onGoMaster('category', categoryName)
+                                          : undefined
+                                      }
+                                    />
+                                  ) : undefined
+                                }
                               >
                                 <FieldRow
                                   label="use_pins"
@@ -568,6 +814,18 @@ export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogP
                                     : '기준정보(Algorithm)에 등록되지 않음'
                                 }
                                 isProblem={algorithmMeta.length > 0}
+                                action={
+                                  algorithmMeta.length > 0 ? (
+                                    <GoMasterButton
+                                      onClick={
+                                        onGoMaster
+                                          ? () =>
+                                              onGoMaster('algorithm', item.algorithm)
+                                          : undefined
+                                      }
+                                    />
+                                  ) : undefined
+                                }
                               >
                                 {alg ? (
                                   <>

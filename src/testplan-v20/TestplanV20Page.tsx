@@ -39,6 +39,7 @@ import type {
   ApprovalChangeInput,
   ApprovalLock,
   ApprovalRequest,
+  MasterFocusTarget,
   PartMasterRecord,
   ProcessRecord,
   TpState,
@@ -138,6 +139,7 @@ export function TestplanV20Page({
 
   const [dutSubPane, setDutSubPane] = useState<DutSubPaneId>('p1');
   const [masterSection, setMasterSection] = useState<MasterSectionId>('type');
+  const [masterFocus, setMasterFocus] = useState<MasterFocusTarget | null>(null);
   const [excelAll, setExcelAll] = useState<boolean>(false);
   const [dbStatus, setDbStatus] = useState<DbStatus>('loading');
   const [approvalDialogOpen, setApprovalDialogOpen] = useState<boolean>(false);
@@ -440,6 +442,15 @@ export function TestplanV20Page({
     }
   };
 
+  const handleOpenMaster = (
+    section: MasterFocusTarget['section'],
+    key: string
+  ) => {
+    setMasterSection(section);
+    setMasterFocus({ section, key, nonce: Date.now() });
+    onSelectSection?.('master');
+  };
+
   const handleOpenApprovalRequest = (requestId: number) => {
     setFocusRequestId(requestId);
     onSelectSection?.('approvals');
@@ -630,6 +641,7 @@ export function TestplanV20Page({
                 <MasterCatalogTab
                   state={state}
                   activeSection={masterSection}
+                  focusTarget={masterFocus}
                   onSectionChange={setMasterSection}
                   excelModeGlobal={excelAll}
                   locks={activeLocks}
@@ -667,6 +679,7 @@ export function TestplanV20Page({
                   onCreatePartMaster={handleCreatePartMaster}
                   onCreateProcess={handleCreateProcess}
                   onOpenApprovalRequest={handleOpenApprovalRequest}
+                  onOpenMaster={handleOpenMaster}
                   onUpdateDuts={(updater) =>
                     updateWorkingState((prev) => ({ ...prev, duts: updater(prev.duts) }))
                   }

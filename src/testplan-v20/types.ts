@@ -71,6 +71,13 @@ export interface TpState {
 export type PlanErrorScope = 'dut' | 'type' | 'category' | 'algorithm';
 
 /** 오류 문자열과 함께 전달되는 위치 정보 (오류 상세 모달 하이라이트용, 프론트 전용) */
+/** 오류 모달 '수정하러 가기' → 기준정보 화면 포커스 대상 */
+export interface MasterFocusTarget {
+  section: 'type' | 'category' | 'algorithm';
+  key: string;
+  nonce: number;
+}
+
 export interface PlanErrorMeta {
   message: string;
   scope: PlanErrorScope;
