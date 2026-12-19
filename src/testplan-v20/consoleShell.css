@@ -553,3 +553,194 @@
 }
 .tp-result-metrics strong.is-bad { color: var(--color-error, #dc2626); }
 .tp-vtable-cell button { padding-left: 6px; padding-right: 6px; }
+
+/* ---------- 오류 상세 모달 (Type → Category → Algorithm) ----------
+ * Dialog는 포털로 렌더링될 수 있어 .tp-shell 스코프를 쓰지 않는다.
+ * 문제 지점은 빨간 테두리가 3회 맥동한 뒤 정적 하이라이트로 고정된다. */
+.tp-error-badge-button {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.tp-error-badge-button:focus-visible {
+  outline: 2px solid var(--color-error, #dc2626);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+.tp-error-dialog-body {
+  max-height: min(72vh, 860px);
+  overflow-y: auto;
+  padding-right: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.tp-error-message-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tp-error-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-error, #dc2626);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-error, #dc2626) 7%, var(--color-background-surface, #fff));
+  color: var(--color-text-primary, #171717);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.tp-error-message > svg { flex: 0 0 auto; margin-top: 1px; color: var(--color-error, #dc2626); }
+.tp-error-message-text { flex: 1; min-width: 0; word-break: break-word; }
+.tp-error-dut-strip,
+.tp-error-chain-card {
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 8px;
+  background: var(--color-background-surface, #fff);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.tp-error-chain-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tp-error-chain-title {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 14px;
+  font-weight: 750;
+  word-break: break-all;
+}
+.tp-error-chain-subtitle {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #737373);
+}
+.tp-error-chain-body { margin-top: 8px; }
+.tp-error-dut-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 18px;
+  margin-top: 8px;
+}
+.tp-error-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-error-category-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-error-chain-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-secondary, #737373);
+  transform: rotate(90deg);
+  height: 18px;
+}
+.tp-error-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tp-error-field + .tp-error-field { border-top-color: var(--color-border, #f0f0f0); }
+.tp-error-field-key {
+  flex: 0 0 118px;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #737373);
+  word-break: break-all;
+}
+.tp-error-field-val {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-weight: 600;
+  word-break: break-word;
+}
+.tp-error-problem-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-error, #dc2626);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.tp-error-chip-list,
+.tp-error-kv-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tp-error-chip,
+.tp-error-kv {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 999px;
+  background: var(--color-background-muted, #f5f5f5);
+  font-size: 11.5px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+.tp-error-chip.is-problem,
+.tp-error-kv.is-problem {
+  border-color: var(--color-error, #dc2626);
+  background: color-mix(in srgb, var(--color-error, #dc2626) 10%, var(--color-background-surface, #fff));
+  color: var(--color-error, #dc2626);
+  animation: tp-error-pulse 0.55s ease-in-out 3;
+}
+.tp-error-dut-strip.is-problem,
+.tp-error-chain-card.is-problem,
+.tp-error-field.is-problem {
+  border-color: var(--color-error, #dc2626);
+  background: color-mix(in srgb, var(--color-error, #dc2626) 6%, var(--color-background-surface, #fff));
+  box-shadow: inset 0 0 0 1px var(--color-error, #dc2626);
+  animation: tp-error-pulse 0.55s ease-in-out 3;
+}
+@keyframes tp-error-pulse {
+  0%, 100% {
+    box-shadow: inset 0 0 0 1px var(--color-error, #dc2626), 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px var(--color-error, #dc2626), 0 0 0 5px color-mix(in srgb, var(--color-error, #dc2626) 28%, transparent);
+  }
+}
+@media (max-width: 860px) {
+  .tp-error-dut-grid { grid-template-columns: minmax(0, 1fr); }
+  .tp-error-field-key { flex-basis: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-error-dut-strip.is-problem,
+  .tp-error-chain-card.is-problem,
+  .tp-error-field.is-problem,
+  .tp-error-chip.is-problem,
+  .tp-error-kv.is-problem {
+    animation: none;
+  }
+}

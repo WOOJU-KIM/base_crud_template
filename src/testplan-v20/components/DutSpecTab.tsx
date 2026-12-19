@@ -14,7 +14,6 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Popover } from '@astryxdesign/core/Popover';
-import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -55,6 +54,7 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
+import { ErrorDetailDialog, type ErrorDetailTarget } from './ErrorDetailDialog';
 import { ScopeQueryBar } from './ScopeQueryBar';
 import {
   fillMissingSpecDefaults,
@@ -71,6 +71,7 @@ import type {
   BuildPlanResult,
   PartCompareResponse,
   PartMasterRecord,
+  PlanErrorMeta,
   ProcessRecord,
   TpDut,
   TpSpec,
@@ -178,6 +179,10 @@ export function DutSpecTab({
   const [onlyErrors, setOnlyErrors] = useState(false);
   const typeFilterRowRef = useSelectedChipScroll([filterType, onlyErrors]);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [errorDetailRef, setErrorDetailRef] = useState<{
+    dutId: string;
+    focusMeasCode?: string;
+  } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importSource, setImportSource] = useState<'paste' | 'file'>('paste');
   const [importPasteText, setImportPasteText] = useState('');
@@ -712,30 +717,55 @@ export function DutSpecTab({
     return Array.from(m.entries());
   }, [hasQueriedScope, state.duts]);
 
-  const dutErrorDetailsMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const [dutId, info] of Object.entries(plan.dutInfoMap)) {
-      if (info.errs.length > 0) {
-        map.set(dutId, [...info.errs]);
+  const openErrorDetail = (dutId: string, focusMeasCode?: string) => {
+    setSelectedDutId(dutId);
+    setErrorDetailRef({ dutId, focusMeasCode });
+  };
+
+  const errorDetailTarget = useMemo<ErrorDetailTarget | null>(() => {
+    if (!errorDetailRef) return null;
+    const dut = state.duts.find((d) => d.id === errorDetailRef.dutId);
+    if (!dut) return null;
+
+    if (errorDetailRef.focusMeasCode) {
+      const row = plan.rows.find(
+        (r) => r.dutId === dut.id && r.meas_code === errorDetailRef.focusMeasCode
+      );
+      if (row) {
+        return {
+          dut,
+          errors: [...row.errs],
+          errMeta: [...row.errMeta],
+          focusMeasCode: row.meas_code,
+        };
       }
     }
-    for (const r of plan.rows) {
-      if (r.errs.length === 0) continue;
-      const list = map.get(r.dutId) ?? [];
-      for (const e of r.errs) {
-        const labeled = e.startsWith('[')
-          ? e
-          : r.meas_code
-          ? `[Category:${r.meas_code}] ${e}`
-          : e;
-        if (!list.includes(e) && !list.includes(labeled)) {
-          list.push(labeled);
-        }
+
+    const errors: string[] = [];
+    const errMeta: PlanErrorMeta[] = [];
+    const addErrors = (messages: string[], metas: PlanErrorMeta[]) => {
+      for (const message of messages) {
+        if (!errors.includes(message)) errors.push(message);
       }
-      map.set(r.dutId, list);
+      for (const meta of metas) {
+        const exists = errMeta.some(
+          (m) =>
+            m.message === meta.message &&
+            m.scope === meta.scope &&
+            m.category === meta.category &&
+            m.algorithm === meta.algorithm &&
+            m.field === meta.field
+        );
+        if (!exists) errMeta.push(meta);
+      }
+    };
+    const info = plan.dutInfoMap[dut.id];
+    if (info) addErrors(info.errs, info.errMeta);
+    for (const row of plan.rows) {
+      if (row.dutId === dut.id) addErrors(row.errs, row.errMeta);
     }
-    return map;
-  }, [plan.dutInfoMap, plan.rows]);
+    return { dut, errors, errMeta };
+  }, [errorDetailRef, plan.dutInfoMap, plan.rows, state.duts]);
 
   const errorDutCount = useMemo(
     () =>
@@ -1476,35 +1506,19 @@ export function DutSpecTab({
           if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
             return <Badge variant="green" label="OK" />;
           }
-          const details = dutErrorDetailsMap.get(item.id) ?? info.errs;
           const label = info.errs[0] || `오류 ${info.errorRowCount}건`;
           return (
-            <Tooltip
-              placement="start"
-              delay={100}
-              content={
-                <VStack gap={0.5}>
-                  {details.length > 0 ? (
-                    details.slice(0, 8).map((msg, idx) => (
-                      <Text key={idx} type="supporting" color="inherit">
-                        • {msg}
-                      </Text>
-                    ))
-                  ) : (
-                    <Text type="supporting" color="inherit">
-                      상세 오류 내역 없음
-                    </Text>
-                  )}
-                  {details.length > 8 && (
-                    <Text type="supporting" color="inherit">
-                      외 {details.length - 8}건
-                    </Text>
-                  )}
-                </VStack>
-              }
+            <button
+              type="button"
+              className="tp-error-badge-button"
+              aria-label={`${item.dut || 'DUT'} 오류 상세 보기`}
+              onClick={(event) => {
+                event.stopPropagation();
+                openErrorDetail(item.id);
+              }}
             >
               <Badge variant="red" label={label} />
-            </Tooltip>
+            </button>
           );
         },
       },
@@ -1512,7 +1526,6 @@ export function DutSpecTab({
   }, [
     activeCell,
     catsColWidth,
-    dutErrorDetailsMap,
     inlinePinW,
     inlineSpecW,
     isClickEdit,
@@ -2094,11 +2107,20 @@ export function DutSpecTab({
                       const hasErr = Boolean(
                         info && (info.errs.length > 0 || info.errorRowCount > 0)
                       );
-                      return (
-                        <Badge
-                          variant={hasErr ? 'red' : 'green'}
-                          label={hasErr ? info?.errs[0] || '오류 있음' : '검증 정상'}
-                        />
+                      return hasErr ? (
+                        <button
+                          type="button"
+                          className="tp-error-badge-button"
+                          aria-label={`${selectedDut.dut || 'DUT'} 오류 상세 보기`}
+                          onClick={() => openErrorDetail(selectedDut.id)}
+                        >
+                          <Badge
+                            variant="red"
+                            label={info?.errs[0] || '오류 있음'}
+                          />
+                        </button>
+                      ) : (
+                        <Badge variant="green" label="검증 정상" />
                       );
                     })()}
                   </HStack>
@@ -2239,24 +2261,19 @@ export function DutSpecTab({
                                   {row.meas_code}
                                 </Text>
                                 {row.errs.length > 0 ? (
-                                  <Tooltip
-                                    placement="start"
-                                    delay={100}
-                                    content={
-                                      <VStack gap={0.5}>
-                                        {row.errs.map((err, i) => (
-                                          <Text key={i} type="supporting" color="inherit">
-                                            • {err}
-                                          </Text>
-                                        ))}
-                                      </VStack>
+                                  <button
+                                    type="button"
+                                    className="tp-error-badge-button"
+                                    aria-label={`${row.meas_code} 오류 상세 보기`}
+                                    onClick={() =>
+                                      openErrorDetail(row.dutId, row.meas_code)
                                     }
                                   >
                                     <Badge
                                       variant="red"
                                       label={`오류 ${row.errs.length}건`}
                                     />
-                                  </Tooltip>
+                                  </button>
                                 ) : (
                                   <Badge variant="green" label="OK" />
                                 )}
@@ -2296,6 +2313,12 @@ export function DutSpecTab({
           />
         </Drawer>
       )}
+      <ErrorDetailDialog
+        state={state}
+        target={errorDetailTarget}
+        onClose={() => setErrorDetailRef(null)}
+      />
+
       {/* 스마트 가져오기 모달 (전체 모듈 또는 Type 전용 — 붙여넣기 / .xlsx 업로드 / 사전 검증 + 모듈 잠금 인터락) */}
       <SmartImportDialog
         isOpen={importOpen}

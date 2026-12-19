@@ -1,0 +1,644 @@
+import type { ReactNode } from 'react';
+import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
+import { VStack } from '@astryxdesign/core/VStack';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
+import {
+  findTypeDef,
+  getItemsOfType,
+  getPinSlots,
+  kvLines,
+  splitList,
+} from '../engine';
+import type {
+  PlanErrorMeta,
+  PlanErrorScope,
+  TpAlg,
+  TpDut,
+  TpItem,
+  TpState,
+} from '../types';
+
+export interface ErrorDetailTarget {
+  dut: TpDut;
+  errors: string[];
+  errMeta: PlanErrorMeta[];
+  /** Drawer 플랜 행에서 연 경우 그 행의 meas_code (예: VT, VT_100E-9) */
+  focusMeasCode?: string;
+}
+
+interface ErrorDetailDialogProps {
+  state: TpState;
+  target: ErrorDetailTarget | null;
+  onClose: () => void;
+}
+
+const SCOPE_LABEL: Record<PlanErrorScope, string> = {
+  dut: 'DUT',
+  type: 'Type',
+  category: 'Category',
+  algorithm: 'Algorithm',
+};
+
+function sameName(a?: string, b?: string): boolean {
+  return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+function ProblemMark() {
+  return (
+    <span className="tp-error-problem-mark">
+      <AlertTriangle size={12} aria-hidden="true" />
+      오류 지점
+    </span>
+  );
+}
+
+function FieldRow({
+  label,
+  value,
+  isProblem = false,
+}: {
+  label: string;
+  value: ReactNode;
+  isProblem?: boolean;
+}) {
+  return (
+    <div className={`tp-error-field${isProblem ? ' is-problem' : ''}`}>
+      <span className="tp-error-field-key">{label}</span>
+      <span className="tp-error-field-val">{value || '-'}</span>
+      {isProblem && <ProblemMark />}
+    </div>
+  );
+}
+
+function ChipList({
+  values,
+  problemValues,
+  emptyLabel = '없음',
+}: {
+  values: string[];
+  problemValues?: Set<string>;
+  emptyLabel?: string;
+}) {
+  if (values.length === 0) return <span>{emptyLabel}</span>;
+  return (
+    <span className="tp-error-chip-list">
+      {values.map((value, idx) => {
+        const isProblem = problemValues?.has(value.trim().toLowerCase()) ?? false;
+        return (
+          <span
+            key={`${value}-${idx}`}
+            className={`tp-error-chip${isProblem ? ' is-problem' : ''}`}
+          >
+            {isProblem && <AlertTriangle size={11} aria-hidden="true" />}
+            {value}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function KvList({
+  entries,
+  problemKeys,
+  problemValues,
+}: {
+  entries: Array<[string, string]>;
+  problemKeys?: Set<string>;
+  problemValues?: Set<string>;
+}) {
+  if (entries.length === 0) return <span>없음</span>;
+  return (
+    <span className="tp-error-kv-list">
+      {entries.map(([key, value], idx) => {
+        const isProblem =
+          (problemKeys?.has(key.trim().toLowerCase()) ?? false) ||
+          (problemValues?.has(value.trim().toLowerCase()) ?? false);
+        return (
+          <span
+            key={`${key}-${idx}`}
+            className={`tp-error-kv${isProblem ? ' is-problem' : ''}`}
+          >
+            {isProblem && <AlertTriangle size={11} aria-hidden="true" />}
+            <strong>{key}</strong>
+            <span>= {value || '-'}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function ChainCard({
+  scope,
+  title,
+  subtitle,
+  isProblem,
+  children,
+}: {
+  scope: PlanErrorScope;
+  title: string;
+  subtitle?: string;
+  isProblem: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={`tp-error-chain-card${isProblem ? ' is-problem' : ''}`}
+      aria-label={`${SCOPE_LABEL[scope]} ${title}`}
+    >
+      <div className="tp-error-chain-head">
+        <Badge
+          variant={isProblem ? 'red' : 'blue'}
+          label={SCOPE_LABEL[scope]}
+        />
+        <span className="tp-error-chain-title">{title}</span>
+        {isProblem && <ProblemMark />}
+      </div>
+      {subtitle && <div className="tp-error-chain-subtitle">{subtitle}</div>}
+      <div className="tp-error-chain-body">{children}</div>
+    </section>
+  );
+}
+
+export function ErrorDetailDialog({ state, target, onClose }: ErrorDetailDialogProps) {
+  const dut = target?.dut ?? null;
+  const errors = target?.errors ?? [];
+  const errMeta = target?.errMeta ?? [];
+  const typeDef = dut ? findTypeDef(state, dut.type) : null;
+  const { slots, requiredCount } = dut
+    ? getPinSlots(state, dut.type)
+    : { slots: [], requiredCount: 0 };
+
+  const selectedNames = dut ? splitList(dut.items) : [];
+  const typeItems = dut ? getItemsOfType(state, dut.type) : [];
+  let categories = typeItems.filter((item) =>
+    selectedNames.includes(item.item.trim())
+  );
+  if (target?.focusMeasCode) {
+    const focus = target.focusMeasCode;
+    const focused = categories.filter((item) => {
+      const name = item.item.trim();
+      return focus === name || focus.startsWith(`${name}_`);
+    });
+    if (focused.length > 0) categories = focused;
+  }
+
+  const metaFor = (
+    scope: PlanErrorScope,
+    category?: string
+  ): PlanErrorMeta[] =>
+    errMeta.filter(
+      (meta) =>
+        meta.scope === scope &&
+        (!category || !meta.category || sameName(meta.category, category))
+    );
+  const fieldSet = (metas: PlanErrorMeta[]): Set<string> =>
+    new Set(
+      metas
+        .map((meta) => meta.field?.trim().toLowerCase())
+        .filter((field): field is string => !!field)
+    );
+  const hasField = (metas: PlanErrorMeta[], field: string): boolean =>
+    fieldSet(metas).has(field.trim().toLowerCase());
+
+  const dutMeta = metaFor('dut');
+  const typeMeta = metaFor('type');
+  const dutProblemFields = fieldSet(dutMeta);
+  const typeProblemFields = fieldSet(typeMeta);
+  const pinProblemFields = new Set([
+    ...dutProblemFields,
+    ...typeProblemFields,
+  ]);
+
+  const algorithmOf = (item: TpItem): TpAlg | null =>
+    state.algs.find((alg) => alg.algorithm.trim() === item.algorithm.trim()) ??
+    null;
+
+  return (
+    <Dialog
+      isOpen={!!target}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      width={960}
+      purpose="info"
+    >
+      <Layout
+        defaultHasDividers
+        header={
+          <DialogHeader
+            title={
+              dut
+                ? `오류 상세 — ${dut.module || '(module 없음)'} · ${dut.dut || '(DUT 없음)'}`
+                : '오류 상세'
+            }
+            subtitle={
+              dut
+                ? `${dut.type || '(type 없음)'} / ${dut.subtype || 'DEFAULT'} · 빨간색으로 표시된 곳이 문제 지점입니다`
+                : undefined
+            }
+            onOpenChange={(open) => {
+              if (!open) onClose();
+            }}
+          />
+        }
+        content={
+          <LayoutContent>
+            <div className="tp-error-dialog-body">
+              <VStack gap={3}>
+                <section aria-label="오류 목록">
+                  <HStack gap={1.5} vAlign="center">
+                    <AlertTriangle size={16} aria-hidden="true" />
+                    <Text type="body" weight="semibold">
+                      오류 {errors.length}건
+                    </Text>
+                  </HStack>
+                  <div className="tp-error-message-list">
+                    {errors.length === 0 ? (
+                      <div className="tp-error-message">상세 오류 내역 없음</div>
+                    ) : (
+                      errors.map((message, idx) => {
+                        const metas = errMeta.filter(
+                          (meta) => meta.message === message
+                        );
+                        const scopes = Array.from(
+                          new Set(metas.map((meta) => SCOPE_LABEL[meta.scope]))
+                        );
+                        return (
+                          <div className="tp-error-message" key={`${message}-${idx}`}>
+                            <AlertTriangle size={14} aria-hidden="true" />
+                            <span className="tp-error-message-text">{message}</span>
+                            {scopes.map((scope) => (
+                              <Badge key={scope} variant="red" label={scope} />
+                            ))}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+
+                {dut && (
+                  <>
+                    <section
+                      className={`tp-error-dut-strip${
+                        dutMeta.length > 0 ? ' is-problem' : ''
+                      }`}
+                      aria-label="DUT 입력값"
+                    >
+                      <div className="tp-error-chain-head">
+                        <Badge
+                          variant={dutMeta.length > 0 ? 'red' : 'neutral'}
+                          label="DUT"
+                        />
+                        <span className="tp-error-chain-title">
+                          {dut.dut || '(DUT 없음)'}
+                        </span>
+                        {dutMeta.length > 0 && <ProblemMark />}
+                      </div>
+                      <div className="tp-error-dut-grid">
+                        <FieldRow
+                          label="module"
+                          value={dut.module}
+                          isProblem={hasField(dutMeta, 'module')}
+                        />
+                        <FieldRow
+                          label="dut"
+                          value={dut.dut}
+                          isProblem={hasField(dutMeta, 'dut')}
+                        />
+                        <FieldRow label="group" value={dut.group} />
+                        <FieldRow label="subtype" value={dut.subtype} />
+                      </div>
+                    </section>
+
+                    <div className="tp-error-chain" aria-label="Type Category Algorithm 연결">
+                      <ChainCard
+                        scope="type"
+                        title={dut.type || '(type 없음)'}
+                        subtitle={
+                          typeDef
+                            ? '기준정보 정의와 DUT 입력값'
+                            : '기준정보(Type)에 등록되지 않음'
+                        }
+                        isProblem={typeMeta.length > 0}
+                      >
+                        {typeDef ? (
+                          <>
+                            <FieldRow
+                              label="pin_order"
+                              value={
+                                <ChipList
+                                  values={splitList(typeDef.pin_order)}
+                                  problemValues={pinProblemFields}
+                                />
+                              }
+                              isProblem={splitList(typeDef.pin_order).some((pin) =>
+                                pinProblemFields.has(pin.toLowerCase())
+                              )}
+                            />
+                            <FieldRow
+                              label="optional_pins"
+                              value={
+                                <ChipList
+                                  values={splitList(typeDef.optional_pins)}
+                                  problemValues={pinProblemFields}
+                                />
+                              }
+                              isProblem={splitList(typeDef.optional_pins).some(
+                                (pin) => pinProblemFields.has(pin.toLowerCase())
+                              )}
+                            />
+                            <FieldRow
+                              label="DUT 핀 배정"
+                              value={
+                                slots.length === 0 ? (
+                                  '없음'
+                                ) : (
+                                  <ChipList
+                                    values={slots.map(
+                                      (slot, idx) =>
+                                        `${slot}${idx < requiredCount ? ' *' : ''} = ${
+                                          dut.pins[idx]?.trim() || '(미입력)'
+                                        }`
+                                    )}
+                                    problemValues={
+                                      new Set(
+                                        slots
+                                          .filter((slot) =>
+                                            pinProblemFields.has(slot.toLowerCase())
+                                          )
+                                          .map(
+                                            (slot) =>
+                                              `${slot}${
+                                                slots.indexOf(slot) < requiredCount
+                                                  ? ' *'
+                                                  : ''
+                                              } = ${
+                                                dut.pins[slots.indexOf(slot)]?.trim() ||
+                                                '(미입력)'
+                                              }`.toLowerCase()
+                                          )
+                                      )
+                                    }
+                                  />
+                                )
+                              }
+                              isProblem={slots.some((slot) =>
+                                pinProblemFields.has(slot.toLowerCase())
+                              )}
+                            />
+                            <FieldRow
+                              label="categories"
+                              value={
+                                <ChipList
+                                  values={splitList(typeDef.categories)}
+                                  problemValues={
+                                    new Set(
+                                      errMeta
+                                        .map((meta) => meta.category?.toLowerCase())
+                                        .filter(
+                                          (category): category is string => !!category
+                                        )
+                                    )
+                                  }
+                                />
+                              }
+                            />
+                            <FieldRow
+                              label="polarity"
+                              value={`${typeDef.polarity || '-'} · 입력 ${
+                                dut.specValues.polarity || '(미입력)'
+                              }`}
+                              isProblem={hasField(typeMeta, 'polarity')}
+                            />
+                            <FieldRow
+                              label="specs"
+                              value={
+                                <ChipList
+                                  values={splitList(typeDef.specs)}
+                                  problemValues={dutProblemFields}
+                                />
+                              }
+                              isProblem={splitList(typeDef.specs).some((spec) =>
+                                dutProblemFields.has(spec.toLowerCase())
+                              )}
+                            />
+                            <FieldRow
+                              label="DUT spec 값"
+                              value={
+                                <KvList
+                                  entries={Object.entries(dut.specValues)}
+                                  problemKeys={dutProblemFields}
+                                />
+                              }
+                              isProblem={Object.keys(dut.specValues).some((spec) =>
+                                dutProblemFields.has(spec.toLowerCase())
+                              )}
+                            />
+                          </>
+                        ) : (
+                          <FieldRow
+                            label="type"
+                            value={dut.type || '(미지정)'}
+                            isProblem
+                          />
+                        )}
+                      </ChainCard>
+
+                      {categories.length === 0 ? (
+                        <>
+                          <div className="tp-error-chain-arrow" aria-hidden="true">
+                            <ArrowRight size={18} />
+                          </div>
+                          <ChainCard
+                            scope="category"
+                            title="(선택된 Category 없음)"
+                            subtitle="DUT에 선택된 측정 항목이 없습니다"
+                            isProblem={errMeta.some(
+                              (meta) => meta.scope === 'category'
+                            )}
+                          >
+                            <FieldRow label="items" value={dut.items} />
+                          </ChainCard>
+                        </>
+                      ) : (
+                        categories.map((item) => {
+                          const categoryName = item.item.trim();
+                          const categoryMeta = metaFor('category', categoryName);
+                          const algorithmMeta = metaFor('algorithm', categoryName);
+                          const categoryFields = fieldSet(categoryMeta);
+                          const algorithmFields = fieldSet(algorithmMeta);
+                          const alg = algorithmOf(item);
+                          return (
+                            <div className="tp-error-category-chain" key={item.id}>
+                              <div className="tp-error-chain-arrow" aria-hidden="true">
+                                <ArrowRight size={18} />
+                              </div>
+                              <ChainCard
+                                scope="category"
+                                title={categoryName}
+                                subtitle="기준정보 정의"
+                                isProblem={categoryMeta.length > 0}
+                              >
+                                <FieldRow
+                                  label="use_pins"
+                                  value={
+                                    <ChipList
+                                      values={splitList(item.use_pins)}
+                                      problemValues={categoryFields}
+                                    />
+                                  }
+                                  isProblem={splitList(item.use_pins).some((pin) =>
+                                    categoryFields.has(pin.toLowerCase())
+                                  )}
+                                />
+                                <FieldRow
+                                  label="required_specs"
+                                  value={
+                                    <ChipList
+                                      values={splitList(item.required_specs)}
+                                      problemValues={dutProblemFields}
+                                    />
+                                  }
+                                  isProblem={splitList(item.required_specs).some(
+                                    (spec) => dutProblemFields.has(spec.toLowerCase())
+                                  )}
+                                />
+                                <FieldRow
+                                  label="optional_specs"
+                                  value={
+                                    <ChipList
+                                      values={splitList(item.optional_specs)}
+                                    />
+                                  }
+                                />
+                                <FieldRow
+                                  label="algorithm"
+                                  value={item.algorithm}
+                                  isProblem={hasField(algorithmMeta, 'algorithm')}
+                                />
+                                <FieldRow
+                                  label="params"
+                                  value={
+                                    <KvList
+                                      entries={kvLines(item.params)}
+                                      problemKeys={algorithmFields}
+                                    />
+                                  }
+                                  isProblem={kvLines(item.params).some(([key]) =>
+                                    algorithmFields.has(key.toLowerCase())
+                                  )}
+                                />
+                                <FieldRow
+                                  label="pin_map"
+                                  value={
+                                    <KvList
+                                      entries={kvLines(item.pin_map)}
+                                      problemValues={categoryFields}
+                                    />
+                                  }
+                                  isProblem={kvLines(item.pin_map).some(
+                                    ([, value]) =>
+                                      categoryFields.has(value.toLowerCase())
+                                  )}
+                                />
+                                <FieldRow
+                                  label="output_map"
+                                  value={<KvList entries={kvLines(item.output_map)} />}
+                                  isProblem={hasField(categoryMeta, 'output_map')}
+                                />
+                              </ChainCard>
+
+                              <div className="tp-error-chain-arrow" aria-hidden="true">
+                                <ArrowRight size={18} />
+                              </div>
+                              <ChainCard
+                                scope="algorithm"
+                                title={item.algorithm || '(미지정)'}
+                                subtitle={
+                                  alg
+                                    ? '기준정보 정의'
+                                    : '기준정보(Algorithm)에 등록되지 않음'
+                                }
+                                isProblem={algorithmMeta.length > 0}
+                              >
+                                {alg ? (
+                                  <>
+                                    <FieldRow
+                                      label="pins"
+                                      value={<ChipList values={splitList(alg.pins)} />}
+                                    />
+                                    <FieldRow
+                                      label="params"
+                                      value={
+                                        <KvList
+                                          entries={String(alg.params ?? '')
+                                            .split(/\r?\n/)
+                                            .map((line) => line.trim())
+                                            .filter(
+                                              (line) =>
+                                                line && !line.startsWith('[')
+                                            )
+                                            .map((line) => {
+                                              const idx = line.indexOf(':');
+                                              return idx > 0
+                                                ? [
+                                                    line.slice(0, idx).trim(),
+                                                    line.slice(idx + 1).trim(),
+                                                  ]
+                                                : [line, ''];
+                                            })}
+                                          problemKeys={algorithmFields}
+                                        />
+                                      }
+                                      isProblem={Array.from(algorithmFields).some(
+                                        (field) =>
+                                          String(alg.params ?? '')
+                                            .toLowerCase()
+                                            .includes(field)
+                                      )}
+                                    />
+                                    <FieldRow
+                                      label="outputs"
+                                      value={
+                                        <ChipList values={splitList(alg.outputs)} />
+                                      }
+                                    />
+                                  </>
+                                ) : (
+                                  <FieldRow
+                                    label="algorithm"
+                                    value={item.algorithm || '(미지정)'}
+                                    isProblem
+                                  />
+                                )}
+                              </ChainCard>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                )}
+              </VStack>
+            </div>
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter>
+            <HStack hAlign="end">
+              <Button size="sm" variant="primary" label="닫기" onClick={onClose} />
+            </HStack>
+          </LayoutFooter>
+        }
+      />
+    </Dialog>
+  );
+}

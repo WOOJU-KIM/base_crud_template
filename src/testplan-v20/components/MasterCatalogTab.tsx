@@ -2575,7 +2575,7 @@ export function MasterCatalogTab({
               activeSection === 'type'
                 ? 'Type · 핀 · 스펙 검색'
                 : activeSection === 'category'
-                ? 'Category · 알고리즘 검색'
+                ? 'Category · Algorithm 검색'
                 : 'Algorithm · 키 · 출력 검색'
             }
             value={searchQuery}
