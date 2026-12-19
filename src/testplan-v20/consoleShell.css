@@ -347,7 +347,7 @@
 .tp-shell tbody td { font-size: 12.5px; padding-top: 7px; padding-bottom: 7px; }
 .tp-shell tbody tr { transition: background-color 100ms ease; }
 .tp-shell tbody tr:hover td { background: var(--color-background-muted, #f7f7f7); }
-.tp-shell [class*="Card"], .tp-shell [class*="card"] { box-shadow: none !important; }
+.tp-shell [class*="Card"]:not(.tp-scope-card), .tp-shell [class*="card"]:not(.tp-scope-card) { box-shadow: none !important; }
 
 /* 좁은 화면: 레일을 아이콘 폭으로 */
 @media (max-width: 1100px) {
@@ -414,18 +414,15 @@
 .tp-master-tab.is-selected {
   background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 32%, var(--color-background-surface, #fff));
   border-color: color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+  box-shadow:
+    inset 0 -3px 0 #2563eb,
+    inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
 }
-.tp-master-tab.is-selected::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: #2563eb;
+[data-theme="dark"] .tp-master-tab.is-selected {
+  box-shadow:
+    inset 0 -3px 0 #60a5fa,
+    inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
 }
-[data-theme="dark"] .tp-master-tab.is-selected::after { background: #60a5fa; }
 .tp-master-tab-main { display: inline-flex; align-items: baseline; gap: 8px; }
 .tp-master-tab-label { font-size: 16px; font-weight: 750; line-height: 1.25; letter-spacing: -0.01em; }
 .tp-master-tab.is-selected .tp-master-tab-label { color: var(--color-accent, #1d4ed8); }
@@ -487,20 +484,16 @@
   border: 1px solid color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
   border-radius: 10px;
   background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 18%, var(--color-background-surface, #fff));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
+  box-shadow:
+    inset 0 -3px 0 #2563eb,
+    inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
   min-width: 0;
 }
-.tp-scope-card::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  border-radius: 0 0 10px 10px;
-  background: #2563eb;
+[data-theme="dark"] .tp-scope-card {
+  box-shadow:
+    inset 0 -3px 0 #60a5fa,
+    inset 0 0 0 1px color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #fff));
 }
-[data-theme="dark"] .tp-scope-card::after { background: #60a5fa; }
 .tp-scope-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tp-scope-head-action { margin-left: auto; flex: 0 0 auto; }
 .tp-scope-step {
