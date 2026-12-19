@@ -525,8 +525,10 @@ function formatTyped(ptype: string, v: string | number): string | number {
 /**
  * STRING 파라미터 값 안의 변수명(Category required_specs에 설정된 스펙명)을
  * Test Plan 스펙값으로 치환한다.
- * - `GEOMETRY="width 0 length 0 num"` + width=10, length=0.1, num=4
- *   → `"10 0.1 4"` (변수명은 남기지 않고 값만 바로 대입)
+ * - 따옴표 안 형식(토큰 순서·개수)은 그대로 유지하고, 소문자 변수 토큰만
+ *   값으로 교체하며, 숫자 등 나머지 토큰은 원문 그대로 둔다.
+ * - `GEOMETRY="width 0 length 0 num"` + width=0.14, length=33, num=0.11
+ *   → `"0.14 0 33 0 0.11"` (5개 토큰 유지, 변수명 없이 값만 대입)
  * - 단독 변수 `vdd` / `"vdd"` → 스펙값 자체
  * required_specs에 없는 토큰은 리터럴로 보고 그대로 둔다.
  * 변수인데 스펙값이 없으면 오류를 던져 계산 실패로 잡는다.
@@ -548,24 +550,20 @@ function substituteStringParamVars(
     if (name) reqByLower.set(name.toLowerCase(), name);
   });
   if (reqByLower.size === 0) return expr;
-  return expr.replace(
-    /(?<![\w.])([A-Za-z_]\w*)(?:(\s+)([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?![\w.]))?/g,
-    (whole, token: string, gap, placeholder) => {
-      const reqName = reqByLower.get(token.toLowerCase());
-      // 변수명은 required_specs 표기 그대로이거나 소문자일 때만 변수로 본다.
-      if (!reqName || (token !== reqName && token !== token.toLowerCase())) {
-        return whole;
-      }
-      const val = specByLower.get(token.toLowerCase());
-      if (val === undefined) {
-        throw new Error(`스펙 변수 '${reqName}' 값 없음`);
-      }
-      // 변수명과 뒤 숫자 자리표시자는 남기지 않고 값만 바로 대입한다.
-      void gap;
-      void placeholder;
-      return val;
+  // 토큰 단위 교체: 소문자 변수 토큰만 값으로 바꾸고, 숫자·기타 토큰과
+  // 공백 등 형식은 원문 그대로 둔다 (토큰 개수·순서 유지).
+  return expr.replace(/(?<![\w.])([A-Za-z_]\w*)/g, (whole, token: string) => {
+    const reqName = reqByLower.get(token.toLowerCase());
+    // 변수명은 required_specs 표기 그대로이거나 소문자일 때만 변수로 본다.
+    if (!reqName || (token !== reqName && token !== token.toLowerCase())) {
+      return whole;
     }
-  );
+    const val = specByLower.get(token.toLowerCase());
+    if (val === undefined) {
+      throw new Error(`스펙 변수 '${reqName}' 값 없음`);
+    }
+    return val;
+  });
 }
 
 function validPin(p: string): boolean {
