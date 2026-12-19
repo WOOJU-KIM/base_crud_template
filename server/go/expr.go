@@ -111,6 +111,138 @@ func formatTyped(ptype string, val float64) any {
 	}
 }
 
+// substituteStringParamVars는 STRING 파라미터 값 안의 변수명(Category
+// required_specs에 설정된 스펙명)을 Test Plan 스펙값으로 치환한다.
+// 프론트 engine.ts substituteStringParamVars와 같은 규칙이다.
+//   - `GEOMETRY="width 0 length 0 num"` + width=10, length=0.1, num=4
+//     → `"width 10 length 0.1 num 4"` (변수명 뒤 숫자 자리표시자를 값으로 교체)
+//   - 단독 변수 `vdd` / `"vdd"` → 스펙값 자체
+//   - 템플릿 안에서 숫자 자리표시자 없는 변수(`... num`) → `num 4`처럼 이름 뒤에 값
+//
+// required_specs에 없는 토큰은 리터럴로 보고 그대로 둔다.
+// 변수인데 스펙값이 없으면 오류를 반환해 계산 실패로 잡는다.
+func substituteStringParamVars(expr string, requiredSpecs []string, specValues map[string]string) (string, error) {
+	if len(requiredSpecs) == 0 {
+		return expr, nil
+	}
+	specByLower := make(map[string]string, len(specValues))
+	for k, v := range specValues {
+		if val := strings.TrimSpace(v); val != "" {
+			specByLower[strings.ToLower(strings.TrimSpace(k))] = val
+		}
+	}
+	reqByLower := make(map[string]string, len(requiredSpecs))
+	for _, k := range requiredSpecs {
+		if name := strings.TrimSpace(k); name != "" {
+			reqByLower[strings.ToLower(name)] = name
+		}
+	}
+	if len(reqByLower) == 0 {
+		return expr, nil
+	}
+	// 값 전체가 변수 하나면(vdd) 값 자체로, 템플릿 안 변수면 이름 뒤에 값을 붙인다.
+	bareWhole := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(expr), "\""), "\"")
+	isIdentStart := func(c byte) bool {
+		return c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+	}
+	isWord := func(c byte) bool {
+		return isIdentStart(c) || (c >= '0' && c <= '9')
+	}
+	var b strings.Builder
+	i := 0
+	for i < len(expr) {
+		c := expr[i]
+		if !isIdentStart(c) || (i > 0 && (isWord(expr[i-1]) || expr[i-1] == '.')) {
+			b.WriteByte(c)
+			i++
+			continue
+		}
+		j := i
+		for j < len(expr) && isWord(expr[j]) {
+			j++
+		}
+		token := expr[i:j]
+		// 변수명 뒤 공백+숫자 자리표시자 확인
+		gapEnd, numEnd := j, j
+		for gapEnd < len(expr) && (expr[gapEnd] == ' ' || expr[gapEnd] == '\t') {
+			gapEnd++
+		}
+		hasPlaceholder := false
+		if gapEnd > j && gapEnd < len(expr) {
+			k := gapEnd
+			if expr[k] == '+' || expr[k] == '-' {
+				k++
+			}
+			digits, dot := 0, false
+			for k < len(expr) {
+				if expr[k] >= '0' && expr[k] <= '9' {
+					digits++
+					k++
+				} else if expr[k] == '.' && !dot {
+					dot = true
+					k++
+				} else {
+					break
+				}
+			}
+			if digits > 0 {
+				if k < len(expr) && (expr[k] == 'e' || expr[k] == 'E') {
+					m := k + 1
+					if m < len(expr) && (expr[m] == '+' || expr[m] == '-') {
+						m++
+					}
+					expDigits := 0
+					for m < len(expr) && expr[m] >= '0' && expr[m] <= '9' {
+						expDigits++
+						m++
+					}
+					if expDigits > 0 {
+						k = m
+					}
+				}
+				if k >= len(expr) || (!isWord(expr[k]) && expr[k] != '.') {
+					hasPlaceholder = true
+					numEnd = k
+				}
+			}
+		}
+		reqName, isVar := reqByLower[strings.ToLower(token)]
+		// 변수명은 required_specs 표기 그대로이거나 소문자일 때만 변수로 본다.
+		if isVar && token != reqName && token != strings.ToLower(token) {
+			isVar = false
+		}
+		if !isVar {
+			if hasPlaceholder {
+				b.WriteString(expr[i:numEnd])
+				i = numEnd
+			} else {
+				b.WriteString(token)
+				i = j
+			}
+			continue
+		}
+		val, ok := specByLower[strings.ToLower(token)]
+		if !ok {
+			return "", fmt.Errorf("스펙 변수 '%s' 값 없음", reqName)
+		}
+		if hasPlaceholder {
+			b.WriteString(token)
+			b.WriteString(expr[j:gapEnd])
+			b.WriteString(val)
+			i = numEnd
+		} else if bareWhole == token {
+			b.WriteString(val)
+			i = j
+		} else {
+			b.WriteString(token)
+			b.WriteString(" ")
+			b.WriteString(val)
+			i = j
+		}
+	}
+	return b.String(), nil
+}
+
 // Recursive-descent arithmetic expression evaluator supporting +, -, *, /, (), unary +-, numbers, and variables.
 type exprParser struct {
 	src  string

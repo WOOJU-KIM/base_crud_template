@@ -648,13 +648,14 @@ type masterPinDef struct {
 }
 
 type masterCatRow struct {
-	CategoryCode string
-	AlgorithmID  string
-	UsePins      string
-	PinMap       string
-	ParamsExpr   string
-	OutputMap    string
-	SignedParams []string
+	CategoryCode  string
+	AlgorithmID   string
+	UsePins       string
+	RequiredSpecs string
+	PinMap        string
+	ParamsExpr    string
+	OutputMap     string
+	SignedParams  []string
 }
 
 type masterAlgRow struct {
@@ -717,14 +718,14 @@ func (s *TestplanDB) loadMasterCacheTx(tx *sql.Tx) (*masterCache, error) {
 	}
 	_ = rows.Close()
 
-	rows, err = tx.Query(`SELECT CATEGORY_CODE, COALESCE(ALGORITHM_ID,''), USE_PINS, PIN_MAP, PARAMS_EXPR, OUTPUT_MAP, SIGNED_PARAMS_JSON FROM TP_CATEGORY`)
+	rows, err = tx.Query(`SELECT CATEGORY_CODE, COALESCE(ALGORITHM_ID,''), USE_PINS, REQUIRED_SPECS, PIN_MAP, PARAMS_EXPR, OUTPUT_MAP, SIGNED_PARAMS_JSON FROM TP_CATEGORY`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var c masterCatRow
 		var sgRaw string
-		if err := rows.Scan(&c.CategoryCode, &c.AlgorithmID, &c.UsePins, &c.PinMap, &c.ParamsExpr, &c.OutputMap, &sgRaw); err == nil {
+		if err := rows.Scan(&c.CategoryCode, &c.AlgorithmID, &c.UsePins, &c.RequiredSpecs, &c.PinMap, &c.ParamsExpr, &c.OutputMap, &sgRaw); err == nil {
 			_ = json.Unmarshal([]byte(sgRaw), &c.SignedParams)
 			mc.Cats[c.CategoryCode] = c
 		}
@@ -931,8 +932,14 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 						owners[pname] = meta.domain
 					}
 				case "STRING":
-					rv[pname] = expr
-					owners[pname] = meta.domain
+					// 값 안의 소문자 변수명(required_specs)은 Test Plan 스펙값으로 치환한다.
+					sub, subErr := substituteStringParamVars(expr, splitList(cat.RequiredSpecs), specsMap)
+					if subErr != nil {
+						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%v)", pname, subErr))
+					} else {
+						rv[pname] = sub
+						owners[pname] = meta.domain
+					}
 				default:
 					v0, ok := toNum(expr)
 					var evalErr error
