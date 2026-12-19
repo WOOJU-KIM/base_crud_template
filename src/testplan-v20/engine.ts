@@ -790,6 +790,10 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       ipins.forEach((pinName) => {
         const algPinKey = pmap[pinName];
         if (!algPinKey) {
+          // Type 옵션 핀은 Category 사용 핀에 있어도 Algorithm에 없을 수 있어
+          // pin_map 매핑이 없으면 오류로 잡지 않는다.
+          const slotIndex = slots.indexOf(pinName);
+          if (slotIndex >= requiredCount && slotIndex >= 0) return;
           pushPlanError(
             re,
             reMeta,

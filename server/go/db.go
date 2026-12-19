@@ -766,9 +766,14 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 	}
 	pinDefs := mc.TypePins[d.TypeCode]
 	var reqPins []string
+	reqPinSet := make(map[string]bool)
+	optPinSet := make(map[string]bool)
 	for _, pd := range pinDefs {
 		if pd.Required {
 			reqPins = append(reqPins, pd.Name)
+			reqPinSet[pd.Name] = true
+		} else {
+			optPinSet[pd.Name] = true
 		}
 	}
 
@@ -841,6 +846,11 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		for _, pn := range ipins {
 			akey, ok := pmap[pn]
 			if !ok {
+				// Type 옵션 핀은 Category 사용 핀에 있어도 Algorithm에 없을 수 있어
+				// pin_map 매핑이 없으면 오류로 잡지 않는다.
+				if optPinSet[pn] && !reqPinSet[pn] {
+					continue
+				}
 				errs = append(errs, fmt.Sprintf("핀 맵핑 없음: %s", pn))
 				continue
 			}

@@ -301,7 +301,7 @@
 /* 하단 접이식(스펙 단위·기본값): 펼치면 표 높이를 밀어내지 않고 자체 내부 스크롤.
  * VirtualTable은 스페이서로 전체 높이를 만들므로 height:auto + max-height로
  * 행이 적으면 내용만큼, 많으면 140px에서 잘려 내부 스크롤+가상화가 걸린다. */
-.tp-spec-defaults { flex: 0 0 auto; }
+.tp-spec-defaults { display: none; }
 .tp-spec-defaults .tp-vtable-scroll { height: auto; min-height: 0; max-height: 140px; }
 
 /* ---------- 결재함 ---------- */
