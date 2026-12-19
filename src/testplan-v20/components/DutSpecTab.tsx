@@ -753,7 +753,10 @@ export function DutSpecTab({
       const k = d.type || '(미지정)';
       m.set(k, (m.get(k) ?? 0) + 1);
     }
-    return Array.from(m.entries());
+    // Type 필터 칩: 전체 type → 오류 DUT만 → Type별 칩 abc 순서
+    return Array.from(m.entries()).sort(([a], [b]) =>
+      a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
+    );
   }, [hasQueriedScope, state.duts]);
 
   const openErrorDetail = (dutId: string, focusMeasCode?: string) => {
