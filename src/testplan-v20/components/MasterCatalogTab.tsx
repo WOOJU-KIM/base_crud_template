@@ -64,6 +64,8 @@ export interface MasterCatalogTabProps {
   onSectionChange: (section: MasterSectionId) => void;
   /** 오류 모달에서 넘어온 포커스 대상 — 해당 탭·행을 선택하고 편집 Drawer를 연다 */
   focusTarget?: MasterFocusTarget | null;
+  /** 포커스 요청을 소비했음을 부모에 알린다 — 재진입 시 Drawer가 다시 열리지 않도록 부모가 focusTarget을 비운다 */
+  onFocusHandled?: () => void;
   excelModeGlobal: boolean;
   locks?: ApprovalLock[];
   onOpenApprovalRequest?: (requestId: number) => void;
@@ -938,6 +940,7 @@ export function MasterCatalogTab({
   activeSection,
   onSectionChange,
   focusTarget,
+  onFocusHandled,
   excelModeGlobal,
   onUpdateTypes,
   onUpdateItems,
@@ -1082,6 +1085,10 @@ export function MasterCatalogTab({
       return;
     }
     handledFocusNonceRef.current = focusTarget.nonce;
+    // 요청을 소비했으므로 부모의 focusTarget을 비운다. 안 비우면 화면을 떠났다가
+    // 기준정보로 재진입할 때(컴포넌트 재마운트) 같은 요청이 다시 실행돼
+    // 상세편집 Drawer가 계속 다시 열린다.
+    onFocusHandled?.();
     onSectionChange(focusTarget.section);
     setSearchQuery('');
     setCatFilterType('ALL');
