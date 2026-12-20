@@ -642,6 +642,7 @@ export function TestplanV20Page({
                   state={state}
                   activeSection={masterSection}
                   focusTarget={masterFocus}
+                  onFocusHandled={() => setMasterFocus(null)}
                   onSectionChange={setMasterSection}
                   excelModeGlobal={excelAll}
                   locks={activeLocks}
