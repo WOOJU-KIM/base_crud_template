@@ -173,6 +173,18 @@ export function ApprovalSubmitDialog({
     });
   };
 
+  // 일괄선택은 결재중(락) 항목을 제외하고 선택 가능한 항목만 고른다.
+  const unlockedCandidates = useMemo(
+    () => candidates.filter((c) => !c.lock),
+    [candidates]
+  );
+  const selectAllCandidates = () => {
+    setSelectedIds(new Set(unlockedCandidates.map((c) => c.id)));
+  };
+  const deselectAllCandidates = () => {
+    setSelectedIds(new Set());
+  };
+
   const handleConfirm = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
@@ -407,6 +419,26 @@ export function ApprovalSubmitDialog({
                     <Text type="supporting" weight="semibold">
                       상신 대상 ({selectedCandidates.length}/{candidates.length})
                     </Text>
+                    <HStack gap={1} vAlign="center">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        label="일괄선택"
+                        isDisabled={
+                          unlockedCandidates.length === 0 ||
+                          selectedCandidates.length ===
+                            unlockedCandidates.length
+                        }
+                        onClick={selectAllCandidates}
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        label="일괄해제"
+                        isDisabled={selectedCandidates.length === 0}
+                        onClick={deselectAllCandidates}
+                      />
+                    </HStack>
                   </HStack>
                   <VStack gap={1}>
                     {candidates.map((c) => (
