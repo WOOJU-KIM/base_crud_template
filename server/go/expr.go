@@ -16,9 +16,10 @@ var (
 	domainRe   = regexp.MustCompile(`(?i)\b(device|test)\b`)
 	twoNumRe   = regexp.MustCompile(`^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s+[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$`)
 	// self 참조 형식: self."카테고리"[i_target=숫자].출력핀
+	// i_target이 없으면 대괄호 없이 self."카테고리".출력핀도 허용한다.
 	// 카테고리는 쌍따옴표 유·무 모두 허용하고, 출력핀은 output_map
 	// 오른쪽 값(VTLIN 등)을 쓴다. 프론트 engine.ts SELF_REF_RE와 같은 규칙.
-	selfRefRe = regexp.MustCompile(`^self\.("[^"]+"|[A-Za-z_][A-Za-z0-9_]*)\[i_target=[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\]\.[A-Za-z_][A-Za-z0-9_]*$`)
+	selfRefRe = regexp.MustCompile(`^self\.("[^"]+"|[A-Za-z_][A-Za-z0-9_]*)(\[i_target=[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\])?\.[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 // isSelfRefExpr는 값이 self. 참조로 시작하는지 본다. Algorithm 타입이

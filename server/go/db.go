@@ -917,7 +917,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					// 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
 					ref := strings.TrimSpace(expr)
 					if !selfRefRe.MatchString(ref) {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 형식 오류: self.\"카테고리\"[i_target=숫자].출력핀 형식이어야 함)", pname))
+						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 형식 오류: self.\"카테고리\"[i_target=숫자].출력핀 또는 self.\"카테고리\".출력핀 형식이어야 함)", pname))
 					} else {
 						rv[pname] = ref
 						owners[pname] = meta.domain

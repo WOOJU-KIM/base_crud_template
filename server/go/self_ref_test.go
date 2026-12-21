@@ -7,7 +7,8 @@ import (
 )
 
 // Algorithm 타입이 REAL이어도 self 참조 형식
-// self."카테고리"[i_target=숫자].출력핀 을 만족하면 형식만 검사하고
+// self."카테고리"[i_target=숫자].출력핀 (i_target이 없으면
+// self."카테고리".출력핀) 을 만족하면 형식만 검사하고
 // 원문 그대로 통과한다. 출력핀은 output_map 오른쪽 값(VTLIN 등)이다.
 func selfRefRows(t *testing.T, paramsExpr string) []PlanItemRow {
 	t.Helper()
@@ -44,6 +45,8 @@ func TestSelfRefRealParamPasses(t *testing.T) {
 		"VT_REF=self.VT[i_target=100E-9].VTLIN",
 		`VT_REF=self."VT"[i_target=100E-9].VTLIN`,
 		"VT_REF=self.VT[i_target=-1.5e-7].VTLIN",
+		"VT_REF=self.VT.VTLIN",
+		`VT_REF=self."VT".VTLIN`,
 	} {
 		rows := selfRefRows(t, expr)
 		if len(rows) != 1 || rows[0].ErrCnt != 0 {
@@ -62,7 +65,8 @@ func TestSelfRefRealParamPasses(t *testing.T) {
 
 func TestSelfRefMalformedIsError(t *testing.T) {
 	for _, expr := range []string{
-		"VT_REF=self.VT.VTLIN",
+		"VT_REF=self.VT",
+		"VT_REF=self.VT[].VTLIN",
 		"VT_REF=self.VT[i_target=abc].VTLIN",
 		"VT_REF=self.VT[i_target=100E-9]",
 		"VT_REF=self.[i_target=100E-9].VTLIN",

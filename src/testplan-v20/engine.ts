@@ -568,14 +568,15 @@ function substituteStringParamVars(
 
 /**
  * self 참조 형식: self."카테고리"[i_target=숫자].출력핀
+ * - i_target이 없으면 대괄호 없이 self."카테고리".출력핀도 허용한다.
  * - 카테고리는 쌍따옴표 유·무 모두 허용: self.VT[...] / self."VT"[...]
  * - 출력핀은 output_map 오른쪽 값(VTLIN 등)을 쓴다.
- * 예: self.VT[i_target=100E-9].VTLIN
+ * 예: self.VT[i_target=100E-9].VTLIN / self.VT.VTLIN
  * Algorithm 타입이 REAL이어도 이 형식을 만족하면 숫자 평가를 건너뛰고
  * 원문 그대로 params에 넣어 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
  */
 const SELF_REF_RE =
-  /^self\.("[^"]+"|[A-Za-z_]\w*)\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\]\.[A-Za-z_]\w*$/;
+  /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\])?\.[A-Za-z_]\w*$/;
 
 function isSelfRefExpr(expr: string): boolean {
   return /^\s*self\./.test(expr);
@@ -918,7 +919,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
               const ref = defExpr.trim();
               if (!SELF_REF_RE.test(ref)) {
                 throw new Error(
-                  'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 형식이어야 함'
+                  'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함'
                 );
               }
               rvParams[name] = ref;
