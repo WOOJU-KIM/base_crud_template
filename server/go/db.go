@@ -670,6 +670,99 @@ type masterCache struct {
 	TypeCats map[string][]string
 	Cats     map[string]masterCatRow
 	Algs     map[string]masterAlgRow
+
+	// 파싱 캐시: 같은 카테고리/타입을 쓰는 DUT가 수천 개여도
+	// params·pin_map·output_map·Algorithm 파라미터 정의는 한 번만 파싱한다.
+	// 단일 트랜잭션 안에서만 쓰므로 별도 동기화는 필요 없다.
+	parsedCats  map[string]*parsedCat
+	parsedTypes map[string]*parsedTypePins
+}
+
+type parsedTypePins struct {
+	reqPins   []string
+	reqPinSet map[string]bool
+	optPinSet map[string]bool
+}
+
+type algParamMeta struct {
+	ptype  string
+	domain string
+	signed bool
+}
+
+type parsedCat struct {
+	plist          [][2]string
+	explicitParams map[string]bool
+	usePins        []string
+	pinMap         map[string]string
+	outputPairs    [][2]string
+	requiredSpecs  []string
+	signedSet      map[string]bool
+	algParams      []parsedAlgParam
+	algMeta        map[string]algParamMeta
+}
+
+func (mc *masterCache) typePins(typeCode string) *parsedTypePins {
+	if mc.parsedTypes == nil {
+		mc.parsedTypes = make(map[string]*parsedTypePins)
+	}
+	if p, ok := mc.parsedTypes[typeCode]; ok {
+		return p
+	}
+	p := &parsedTypePins{
+		reqPinSet: make(map[string]bool),
+		optPinSet: make(map[string]bool),
+	}
+	for _, pd := range mc.TypePins[typeCode] {
+		if pd.Required {
+			p.reqPins = append(p.reqPins, pd.Name)
+			p.reqPinSet[pd.Name] = true
+		} else {
+			p.optPinSet[pd.Name] = true
+		}
+	}
+	mc.parsedTypes[typeCode] = p
+	return p
+}
+
+func (mc *masterCache) parsedCategory(cat masterCatRow) *parsedCat {
+	if mc.parsedCats == nil {
+		mc.parsedCats = make(map[string]*parsedCat)
+	}
+	if p, ok := mc.parsedCats[cat.CategoryCode]; ok {
+		return p
+	}
+	p := &parsedCat{
+		plist:          kvLines(cat.ParamsExpr),
+		explicitParams: make(map[string]bool),
+		usePins:        splitList(cat.UsePins),
+		pinMap:         make(map[string]string),
+		outputPairs:    kvLines(cat.OutputMap),
+		requiredSpecs:  splitList(cat.RequiredSpecs),
+		signedSet:      make(map[string]bool, len(cat.SignedParams)),
+		algMeta:        make(map[string]algParamMeta),
+	}
+	for _, pair := range p.plist {
+		p.explicitParams[strings.ToLower(strings.TrimSpace(pair[0]))] = true
+	}
+	for _, pair := range kvLines(cat.PinMap) {
+		p.pinMap[pair[1]] = pair[0]
+	}
+	for _, sp := range cat.SignedParams {
+		p.signedSet[sp] = true
+	}
+	if alg, hasAlg := mc.Algs[cat.AlgorithmID]; hasAlg {
+		p.algParams = parseAlgParamsDef(alg.ParamsDef)
+		for _, ap := range p.algParams {
+			p.algMeta[ap.Name] = algParamMeta{
+				ptype:  ap.Type,
+				domain: ap.Domain,
+				signed: ap.Signed || p.signedSet[ap.Name],
+			}
+		}
+	}
+	mc.parsedCats[cat.CategoryCode] = p
+	return p
 }
 
 func (s *TestplanDB) loadMasterCacheTx(tx *sql.Tx) (*masterCache, error) {
@@ -765,18 +858,10 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 	if !mc.Types[d.TypeCode] {
 		return nil
 	}
-	pinDefs := mc.TypePins[d.TypeCode]
-	var reqPins []string
-	reqPinSet := make(map[string]bool)
-	optPinSet := make(map[string]bool)
-	for _, pd := range pinDefs {
-		if pd.Required {
-			reqPins = append(reqPins, pd.Name)
-			reqPinSet[pd.Name] = true
-		} else {
-			optPinSet[pd.Name] = true
-		}
-	}
+	tpins := mc.typePins(d.TypeCode)
+	reqPins := tpins.reqPins
+	reqPinSet := tpins.reqPinSet
+	optPinSet := tpins.optPinSet
 
 	pinsMap := make(map[string]string)
 	_ = json.Unmarshal([]byte(d.PinsJSON), &pinsMap)
@@ -815,6 +900,14 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		selSet[c] = true
 	}
 
+	// 변수 연결용 소문자 스펙 인덱스 (카테고리·파라미터마다 specsMap을 다시 훑지 않는다)
+	lowerSpecs := make(map[string]string, len(specsMap))
+	for k, v := range specsMap {
+		if strings.TrimSpace(v) != "" {
+			lowerSpecs[strings.ToLower(strings.TrimSpace(k))] = v
+		}
+	}
+
 	var outRows []PlanItemRow
 	seq := seqStart
 	ts := nowISO()
@@ -827,19 +920,17 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		if !ok {
 			continue
 		}
-		plist := kvLines(cat.ParamsExpr)
+		pcat := mc.parsedCategory(cat)
+		plist := pcat.plist
 		rowVars := varsEnv
 		errs := append([]string{}, baseErrs...)
 		alg, hasAlg := mc.Algs[cat.AlgorithmID]
 
-		ipins := splitList(cat.UsePins)
+		ipins := pcat.usePins
 		if len(ipins) == 0 {
 			ipins = reqPins
 		}
-		pmap := make(map[string]string)
-		for _, pair := range kvLines(cat.PinMap) {
-			pmap[pair[1]] = pair[0]
-		}
+		pmap := pcat.pinMap
 
 		rv := make(map[string]any)
 		owners := make(map[string]string)
@@ -860,28 +951,10 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 			}
 		}
 
-		// Parse algorithm param metadata
-		type pmeta struct {
-			ptype  string
-			domain string
-			signed bool
-		}
-		algMeta := make(map[string]pmeta)
-		var algParams []parsedAlgParam
-		signedSet := make(map[string]bool, len(cat.SignedParams))
-		for _, sp := range cat.SignedParams {
-			signedSet[sp] = true
-		}
-		if hasAlg {
-			algParams = parseAlgParamsDef(alg.ParamsDef)
-			for _, p := range algParams {
-				algMeta[p.Name] = pmeta{
-					ptype:  p.Type,
-					domain: p.Domain,
-					signed: p.Signed || signedSet[p.Name],
-				}
-			}
-		}
+		// Algorithm 파라미터 메타데이터는 카테고리 단위 파싱 캐시를 재사용한다.
+		algMeta := pcat.algMeta
+		algParams := pcat.algParams
+		signedSet := pcat.signedSet
 
 		if len(plist) == 0 {
 			for k, v := range specsMap {
@@ -900,7 +973,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				pname, expr := pair[0], pair[1]
 				meta, ok := algMeta[pname]
 				if !ok {
-					meta = pmeta{ptype: "STRING", domain: "test", signed: signedSet[pname]}
+					meta = algParamMeta{ptype: "STRING", domain: "test", signed: signedSet[pname]}
 				}
 				sg := 1.0
 				if meta.signed {
@@ -957,7 +1030,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					}
 				case meta.ptype == "STRING":
 					// 값 안의 소문자 변수명(required_specs)은 Test Plan 스펙값으로 치환한다.
-					sub, subErr := substituteStringParamVars(expr, splitList(cat.RequiredSpecs), specsMap)
+					sub, subErr := substituteStringParamVars(expr, pcat.requiredSpecs, specsMap)
 					if subErr != nil {
 						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%v)", pname, subErr))
 					} else {
@@ -983,10 +1056,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 		// 변수 연결: Category params에 명시 줄이 없어도, Algorithm 파라미터와
 		// 이름이 대소문자만 다른 Test Plan 스펙이 있으면 그 값을 연결한다.
 		// 예: Algorithm ABC:REAL + 스펙 abc=1 → ABC: 1. 명시 params가 항상 우선이다.
-		explicitParams := make(map[string]bool, len(plist))
-		for _, pair := range plist {
-			explicitParams[strings.ToLower(strings.TrimSpace(pair[0]))] = true
-		}
+		explicitParams := pcat.explicitParams
 		for _, p := range algParams {
 			name := strings.TrimSpace(p.Name)
 			key := strings.ToLower(name)
@@ -1001,13 +1071,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 			if meta.signed {
 				sg = varsEnv["sign"]
 			}
-			specRaw, hasSpec := "", false
-			for k, v := range specsMap {
-				if strings.EqualFold(strings.TrimSpace(k), name) && strings.TrimSpace(v) != "" {
-					specRaw, hasSpec = v, true
-					break
-				}
-			}
+			specRaw, hasSpec := lowerSpecs[key]
 			if meta.ptype == "REAL" && hasSpec && isSelfRefExpr(specRaw) {
 				// 스펙값이 self 참조이면 숫자가 아니라 vars에 없어 조용히
 				// 누락되던 경로다. 명시 params와 같은 규칙으로 검사해
@@ -1065,7 +1129,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 			Enabled   bool   `json:"enabled"`
 		}
 		var outputs []outObj
-		for _, pair := range kvLines(cat.OutputMap) {
+		for _, pair := range pcat.outputPairs {
 			sk, ocode := pair[0], pair[1]
 			oname := fmt.Sprintf("%s~%s_%s", d.DutName, ocode, d.GrpName)
 			if d.GrpName == "DEFAULT" {
@@ -1280,46 +1344,37 @@ func resolveSelfRefsInPlanRows(rows []PlanItemRow, duts []dutDBRow, mc *masterCa
 	return rows
 }
 
-func (s *TestplanDB) rebuildPlanForRevTx(tx *sql.Tx, revID int64) (int, error) {
-	mc, err := s.loadMasterCacheTx(tx)
-	if err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(`DELETE FROM TP_PLAN_ITEM WHERE REV_ID = ?`, revID); err != nil {
-		return 0, err
-	}
-
-	rows, err := tx.Query(`SELECT DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON FROM TP_DUT WHERE REV_ID = ? ORDER BY ROWID`, revID)
-	if err != nil {
-		return 0, err
-	}
+func scanDutRows(rows *sql.Rows) ([]dutDBRow, error) {
 	var duts []dutDBRow
 	for rows.Next() {
 		var d dutDBRow
 		if err := rows.Scan(&d.DutID, &d.RevID, &d.ModuleName, &d.DutName, &d.GrpName, &d.TypeCode, &d.Subtype, &d.Polarity, &d.PinsJSON, &d.SpecsJSON, &d.SelectedCats); err != nil {
 			_ = rows.Close()
-			return 0, err
+			return nil, err
 		}
 		duts = append(duts, d)
 	}
 	_ = rows.Close()
+	return duts, nil
+}
 
+// computeAndInsertPlanRows는 DUT 목록의 plan item을 계산해 준비문으로 일괄 삽입한다.
+// self 참조는 같은 모듈·DUT·그룹·타입의 다른 행을 찾아가므로
+// 대상 행을 전부 만든 뒤 한 번에 치환한다.
+func computeAndInsertPlanRows(tx *sql.Tx, mc *masterCache, duts []dutDBRow, seqStart int) (int, error) {
 	stmt, err := tx.Prepare(`INSERT INTO TP_PLAN_ITEM (PLAN_ITEM_ID, REV_ID, DUT_ID, SEQ_NO, ITEM_KEY, MODULE_NAME, DUT_NAME, GRP_NAME, DUT_TYPE, SUBTYPE, POLARITY, MEAS_CODE, SDK_ALGORITHM, OUTPUTS_JSON, RESOLVED_VALUES_JSON, PARAM_OWNERS_JSON, ERR_CNT, ERRS_JSON, WARNS_JSON, CREATED_AT) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return 0, err
 	}
 	defer stmt.Close()
 
-	total := 0
-	seq := 1
+	seq := seqStart
 	var allRows []PlanItemRow
 	for _, d := range duts {
 		prows := computePlanRowsForDut(d, mc, seq)
 		allRows = append(allRows, prows...)
 		seq += len(prows)
 	}
-	// self 참조는 같은 모듈·DUT·그룹·타입의 다른 행을 찾아가므로
-	// 전체 행을 만든 뒤 한 번에 치환한다.
 	allRows = resolveSelfRefsInPlanRows(allRows, duts, mc)
 	for _, r := range allRows {
 		var subArg any
@@ -1335,9 +1390,75 @@ func (s *TestplanDB) rebuildPlanForRevTx(tx *sql.Tx, revID int64) (int, error) {
 		); err != nil {
 			return 0, err
 		}
-		total++
 	}
-	return total, nil
+	return len(allRows), nil
+}
+
+func (s *TestplanDB) rebuildPlanForRevTx(tx *sql.Tx, revID int64) (int, error) {
+	mc, err := s.loadMasterCacheTx(tx)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`DELETE FROM TP_PLAN_ITEM WHERE REV_ID = ?`, revID); err != nil {
+		return 0, err
+	}
+	rows, err := tx.Query(`SELECT DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON FROM TP_DUT WHERE REV_ID = ? ORDER BY ROWID`, revID)
+	if err != nil {
+		return 0, err
+	}
+	duts, err := scanDutRows(rows)
+	if err != nil {
+		return 0, err
+	}
+	return computeAndInsertPlanRows(tx, mc, duts, 1)
+}
+
+// rebuildPlanForModulesTx는 변경된 모듈의 plan item만 지우고 다시 만든다.
+// 모듈만 바뀐 결재 승인에서 리비전 전체(수천 DUT)를 재계산하지 않기 위한
+// 증분 재빌드다. self 참조 후보는 같은 모듈 안에서만 찾으므로 모듈 단위
+// 재계산으로 충분하다. 기준정보(Type/Category/Algorithm)가 바뀐 경우에는
+// 영향 범위가 전체라 호출 쪽에서 rebuildPlanForRevTx를 써야 한다.
+func (s *TestplanDB) rebuildPlanForModulesTx(tx *sql.Tx, revID int64, modules map[string]bool) (int, error) {
+	if len(modules) == 0 {
+		return 0, nil
+	}
+	mc, err := s.loadMasterCacheTx(tx)
+	if err != nil {
+		return 0, err
+	}
+	names := make([]string, 0, len(modules))
+	for name := range modules {
+		names = append(names, name)
+	}
+	placeholders := strings.Repeat("?,", len(names))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, 0, len(names)+1)
+	args = append(args, revID)
+	for _, name := range names {
+		args = append(args, name)
+	}
+	if _, err := tx.Exec(
+		`DELETE FROM TP_PLAN_ITEM WHERE REV_ID = ? AND MODULE_NAME IN (`+placeholders+`)`, args...,
+	); err != nil {
+		return 0, err
+	}
+	// SEQ_NO는 남은 행 뒤에 이어 붙인다. 변경 모듈 DUT는 삭제 후 재삽입돼
+	// ROWID도 뒤로 가므로 전체 재빌드 때와 같은 순서가 된다.
+	var maxSeq int
+	_ = tx.QueryRow(`SELECT COALESCE(MAX(SEQ_NO), 0) FROM TP_PLAN_ITEM WHERE REV_ID = ?`, revID).Scan(&maxSeq)
+
+	rows, err := tx.Query(
+		`SELECT DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON FROM TP_DUT WHERE REV_ID = ? AND MODULE_NAME IN (`+placeholders+`) ORDER BY ROWID`,
+		args...,
+	)
+	if err != nil {
+		return 0, err
+	}
+	duts, err := scanDutRows(rows)
+	if err != nil {
+		return 0, err
+	}
+	return computeAndInsertPlanRows(tx, mc, duts, maxSeq+1)
 }
 
 func (s *TestplanDB) GetFrontendState() (*FrontendStateResponse, error) {
