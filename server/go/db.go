@@ -911,17 +911,27 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (두 값 입력은 허용되지 않음)", pname))
 					continue
 				}
+				selfRef, hasSelfRef := "", false
+				if meta.ptype == "REAL" {
+					if isSelfRefExpr(expr) {
+						selfRef, hasSelfRef = strings.TrimSpace(expr), true
+					} else {
+						selfRef, hasSelfRef = selfRefFromSpecVar(expr, specsMap)
+					}
+				}
 				switch {
-				case meta.ptype == "REAL" && isSelfRefExpr(expr):
+				case meta.ptype == "REAL" && hasSelfRef:
 					// REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
 					// 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+					// params 식이 단일 스펙 변수이고 그 스펙값이 self 참조인
+					// 경우(VSTART=vstart + vstart=self.VBD.BV)도 같다.
 					// 참조 카테고리가 기준정보에 있는 카테고리명이면 된다.
-					ref := strings.TrimSpace(expr)
-					refCategory, _, ok := parseSelfRef(ref)
-					if !ok {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 형식 오류: self.\"카테고리\"[i_target=숫자].출력핀 또는 self.\"카테고리\".출력핀 형식이어야 함)", pname))
-					} else if _, exists := mc.Cats[refCategory]; !exists {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 오류: 카테고리 '%s'가 기준정보에 없음)", pname, refCategory))
+					ref, errMsg := validateSelfRef(selfRef, func(name string) bool {
+						_, exists := mc.Cats[name]
+						return exists
+					})
+					if errMsg != "" {
+						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%s)", pname, errMsg))
 					} else {
 						rv[pname] = ref
 						owners[pname] = meta.domain
@@ -997,6 +1007,22 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					specRaw, hasSpec = v, true
 					break
 				}
+			}
+			if meta.ptype == "REAL" && hasSpec && isSelfRefExpr(specRaw) {
+				// 스펙값이 self 참조이면 숫자가 아니라 vars에 없어 조용히
+				// 누락되던 경로다. 명시 params와 같은 규칙으로 검사해
+				// 통과시키고, 형식 오류·없는 카테고리명은 오류로 잡는다.
+				ref, errMsg := validateSelfRef(specRaw, func(catName string) bool {
+					_, exists := mc.Cats[catName]
+					return exists
+				})
+				if errMsg != "" {
+					errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (%s)", name, errMsg))
+				} else {
+					rv[name] = ref
+					owners[name] = meta.domain
+				}
+				continue
 			}
 			switch meta.ptype {
 			case "STRING":

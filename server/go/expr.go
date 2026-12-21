@@ -30,6 +30,38 @@ func isSelfRefExpr(expr string) bool {
 	return strings.HasPrefix(strings.TrimSpace(expr), "self.")
 }
 
+// validateSelfRef는 self 참조 형식을 검사하고, 참조 카테고리가
+// 기준정보에 있으면 원문을 반환한다. 실패하면 오류 문구를 반환한다.
+// 프론트 engine.ts validateSelfRef와 같은 규칙.
+func validateSelfRef(ref string, categoryExists func(string) bool) (string, string) {
+	trimmed := strings.TrimSpace(ref)
+	refCategory, _, ok := parseSelfRef(trimmed)
+	if !ok {
+		return "", `self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함`
+	}
+	if !categoryExists(refCategory) {
+		return "", fmt.Sprintf("self 참조 오류: 카테고리 '%s'가 기준정보에 없음", refCategory)
+	}
+	return trimmed, ""
+}
+
+// selfRefFromSpecVar는 params 식이 단일 스펙 변수이고 그 스펙값이
+// self 참조이면 그 값을 반환한다.
+// 예: Category params VSTART=vstart + 스펙 vstart=self.VBD.BV
+// 스펙 이름은 대소문자를 구분하지 않는다 (변수 연결과 같은 규칙).
+func selfRefFromSpecVar(expr string, specsMap map[string]string) (string, bool) {
+	varName := strings.TrimSpace(expr)
+	if !identRe.MatchString(varName) {
+		return "", false
+	}
+	for k, v := range specsMap {
+		if strings.EqualFold(strings.TrimSpace(k), varName) && isSelfRefExpr(v) {
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", false
+}
+
 // parseSelfRef는 self 참조에서 카테고리와 출력핀을 꺼낸다.
 func parseSelfRef(expr string) (category string, output string, ok bool) {
 	match := selfRefRe.FindStringSubmatch(strings.TrimSpace(expr))

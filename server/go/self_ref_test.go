@@ -13,6 +13,11 @@ import (
 // 소속 여부와 출력핀 실존 여부는 검사하지 않는다.
 func selfRefRows(t *testing.T, paramsExpr string) []PlanItemRow {
 	t.Helper()
+	return selfRefRowsWithSpecs(t, paramsExpr, `{}`)
+}
+
+func selfRefRowsWithSpecs(t *testing.T, paramsExpr string, specsJSON string) []PlanItemRow {
+	t.Helper()
 	mc := &masterCache{
 		Types:    map[string]bool{"FET": true},
 		TypePins: map[string][]masterPinDef{"FET": {{Name: "DRAIN", Required: true}}},
@@ -40,16 +45,23 @@ func selfRefRows(t *testing.T, paramsExpr string) []PlanItemRow {
 				PinMap:       "DRAIN_PIN=DRAIN",
 				OutputMap:    "OTHER_OUT=OTHER_OUT",
 			},
+			"VBD": {
+				CategoryCode: "VBD",
+				AlgorithmID:  "alg1",
+				UsePins:      "DRAIN",
+				PinMap:       "DRAIN_PIN=DRAIN",
+				OutputMap:    "BV_OUT=BV",
+			},
 		},
 		Algs: map[string]masterAlgRow{
-			"alg1": {AlgorithmID: "alg1", SDKName: "alg1", ParamsDef: "[테스트]\nVT_REF:REAL"},
+			"alg1": {AlgorithmID: "alg1", SDKName: "alg1", ParamsDef: "[테스트]\nVT_REF:REAL\nVSTART:REAL"},
 		},
 	}
 	d := dutDBRow{
 		DutID: "d1", RevID: 1, ModuleName: "M1", DutName: "NFET_01", GrpName: "NOM",
 		TypeCode: "FET", Subtype: "DEFAULT", Polarity: "N",
 		PinsJSON:     `{"DRAIN":"1"}`,
-		SpecsJSON:    `{}`,
+		SpecsJSON:    specsJSON,
 		SelectedCats: `["VT"]`,
 	}
 	return computePlanRowsForDut(d, mc, 1)
@@ -116,6 +128,57 @@ func TestSelfRefTargetMustBeKnownCategory(t *testing.T) {
 		}
 		if !strings.Contains(rows[0].ErrsJSON, tc.want) {
 			t.Fatalf("error should contain %q for %q: %s", tc.want, tc.expr, rows[0].ErrsJSON)
+		}
+	}
+}
+
+// 스펙값 경유: Category params VSTART=vstart + 스펙 vstart=self.VBD.BV도
+// REAL이어도 원문 그대로 통과한다.
+func TestSelfRefViaSpecValuePasses(t *testing.T) {
+	for _, tc := range []struct {
+		params string
+		specs  string
+		want   string
+	}{
+		{"VSTART=vstart", `{"vstart":"self.VBD.BV"}`, "self.VBD.BV"},
+		{"VSTART=vstart", `{"vstart":"self.VBD[i_target=100E-9].BV"}`, "self.VBD[i_target=100E-9].BV"},
+		{"VSTART=VSTART", `{"vstart":"self.VBD.BV"}`, "self.VBD.BV"},
+		// 변수 연결 경로: params에 VSTART 줄이 없어도 스펙값 self 참조가 연결된다.
+		{"VT_REF=1", `{"vstart":"self.VBD.BV"}`, "self.VBD.BV"},
+	} {
+		rows := selfRefRowsWithSpecs(t, tc.params, tc.specs)
+		if len(rows) != 1 || rows[0].ErrCnt != 0 {
+			t.Fatalf("expected 1 row no errors for %q %q: %+v", tc.params, tc.specs, rows)
+		}
+		var rv map[string]any
+		if err := json.Unmarshal([]byte(rows[0].ResolvedValuesJSON), &rv); err != nil {
+			t.Fatalf("resolved json: %v", err)
+		}
+		if rv["VSTART"] != tc.want {
+			t.Fatalf("VSTART not passed through for %q %q: %v", tc.params, tc.specs, rv["VSTART"])
+		}
+	}
+}
+
+// 스펙값 경유에서도 없는 카테고리명·형식 오류는 오류로 잡힌다.
+// 변수 연결 경로에서도 조용히 누락되지 않는다.
+func TestSelfRefViaSpecValueErrors(t *testing.T) {
+	for _, tc := range []struct {
+		params string
+		specs  string
+		want   string
+	}{
+		{"VSTART=vstart", `{"vstart":"self.MISSING.BV"}`, "카테고리 'MISSING'가 기준정보에 없음"},
+		{"VSTART=vstart", `{"vstart":"self.VBD"}`, "self 참조 형식 오류"},
+		{"VT_REF=1", `{"vstart":"self.MISSING.BV"}`, "카테고리 'MISSING'가 기준정보에 없음"},
+		{"VT_REF=1", `{"vstart":"self.VBD"}`, "self 참조 형식 오류"},
+	} {
+		rows := selfRefRowsWithSpecs(t, tc.params, tc.specs)
+		if len(rows) != 1 || rows[0].ErrCnt == 0 {
+			t.Fatalf("expected error row for %q %q: %+v", tc.params, tc.specs, rows)
+		}
+		if !strings.Contains(rows[0].ErrsJSON, tc.want) {
+			t.Fatalf("error should contain %q for %q %q: %s", tc.want, tc.params, tc.specs, rows[0].ErrsJSON)
 		}
 	}
 }
