@@ -28,6 +28,7 @@ import {
   buildPlanCsv,
   buildTestplan,
   createInitialState,
+  expandFinalPlanRows,
   triggerFileDownload,
 } from './engine';
 import {
@@ -318,6 +319,11 @@ export function TestplanV20Page({
   );
 
   const plan = useMemo(() => buildTestplan(state), [state]);
+  // 탭 숫자는 내부 계산 행이 아니라 표·내보내기와 같은 펼친 행수
+  const finalPlanRowCount = useMemo(
+    () => expandFinalPlanRows(plan).length,
+    [plan]
+  );
 
   const handleExportCsv = () => {
     const csv = '\uFEFF' + buildPlanCsv(plan);
@@ -502,7 +508,7 @@ export function TestplanV20Page({
                   onChange={(v) => setDutSubPane(v as DutSubPaneId)}
                 >
                   <SegmentedControlItem value="p1" label={hasQueriedScope ? `Test Plan (${state.duts.length})` : 'Test Plan'} />
-                  <SegmentedControlItem value="p3" label={hasQueriedScope ? `최종 Test Plan (${plan.rows.length})` : '최종 Test Plan'} />
+                  <SegmentedControlItem value="p3" label={hasQueriedScope ? `최종 Test Plan (${finalPlanRowCount})` : '최종 Test Plan'} />
                 </SegmentedControl>
               )}
               <Text type="supporting" color="secondary">

@@ -175,7 +175,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
       <div className="tp-summary-strip">
         <div className="tp-summary-cell">
           <div className="tp-summary-label">전체 행</div>
-          <div className="tp-summary-value">{hasQueriedScope ? plan.rows.length : 0}</div>
+          <div className="tp-summary-value">{rows.length}</div>
           <div className="tp-summary-sub">계산된 최종 Test Plan</div>
         </div>
         <div className="tp-summary-cell">
