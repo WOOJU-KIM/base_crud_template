@@ -578,7 +578,8 @@ function substituteStringParamVars(
  * 있으면 그 값이 같은 행을 골라, 점 뒤 출력핀(output_map 오른쪽 값)이
  * 매칭되는 row의 item_out에 언더바 그룹을 붙인 값으로 치환한다.
  * 즉 `DUT~출력_그룹` 형태이며 그룹이 DEFAULT여도 `_DEFAULT`가 붙는다
- * (예: TPL033_1FET_RP_PD~VTLIN_DEFAULT). 매칭되는 행이 없으면 오류다.
+ * (예: TPL033_1FET_RP_PD~VTLIN_DEFAULT). 매칭되는 행이 없으면 오류로
+ * 잡지 않고 원문 그대로 통과시킨다. 없는 카테고리명만 오류다.
  */
 const SELF_REF_RE =
   /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\])?\.([A-Za-z_]\w*)$/;
@@ -1191,7 +1192,8 @@ export function buildTestplan(state: TpState): BuildPlanResult {
   // i_target이 없으면 i_target 조건 없이 매칭한다.
   // 대상 행의 i_target은 스펙 i_target과 params I_TARGET 둘 다 본다
   // (VT처럼 I_TARGET=i_target*width/length로 스케일되는 경우가 있다).
-  // 매칭되는 행이 없으면 오류로 잡고 해당 params 값은 빼낸다.
+  // 매칭되는 행이 없으면 오류로 잡지 않고 원문 그대로 통과시킨다.
+  // 형식 오류와 없는 카테고리명만 오류로 잡고 해당 params 값은 빼낸다.
   const specITargetByDutId = new Map<string, number>();
   for (const d of state.duts) {
     for (const [k, v] of Object.entries(d.specValues)) {
@@ -1250,14 +1252,8 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             : candidates.find((c) =>
                 c.iTargets.some((x) => sameITarget(x, parsed.iTarget as number))
               );
-        if (matched) {
-          resolved = matched.itemOut;
-        } else {
-          failMsg =
-            `self 참조 오류: 같은 모듈·DUT·그룹·타입에서 카테고리 '${parsed.category}' ` +
-            `출력 '${parsed.output}' 행을 찾을 수 없음` +
-            (parsed.iTarget === null ? '' : ` (i_target=${parsed.iTargetText})`);
-        }
+        // 매칭되면 item_out 값으로 치환하고, 매칭 안 되면 원문 그대로 둔다.
+        resolved = matched ? matched.itemOut : value;
       }
       if (resolved !== null) {
         r.params[name] = resolved;
