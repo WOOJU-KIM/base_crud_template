@@ -922,10 +922,10 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				switch {
 				case meta.ptype == "REAL" && hasSelfRef:
 					// REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
-					// 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+					// 통과시킨다 (부호 곱셈도 적용하지 않음). 실제 item_out
+					// 치환은 모든 행을 만든 뒤 resolveSelfRefsInPlanRows에서 한다.
 					// params 식이 단일 스펙 변수이고 그 스펙값이 self 참조인
 					// 경우(VSTART=vstart + vstart=self.VBD.BV)도 같다.
-					// 참조 카테고리가 기준정보에 있는 카테고리명이면 된다.
 					ref, errMsg := validateSelfRef(selfRef, func(name string) bool {
 						_, exists := mc.Cats[name]
 						return exists
@@ -1124,6 +1124,163 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 	return outRows
 }
 
+// resolveSelfRefsInPlanRows는 params의 self."카테고리"[i_target=숫자].출력핀을
+// 같은 모듈·DUT·그룹·타입 안에서 참조 카테고리 행을 찾아, i_target이
+// 있으면 그 값이 같은 행을 고르고, 점 뒤 출력핀(output_map 오른쪽 값)이
+// 매칭되는 row의 item_out에 언더바 그룹을 붙인 값(`DUT~출력_그룹`,
+// 그룹 DEFAULT여도 `_DEFAULT` 포함)으로 바꾼다.
+// i_target이 없으면 i_target 조건 없이 매칭한다.
+// 대상 행의 i_target은 스펙 i_target과 params I_TARGET 둘 다 본다
+// (VT처럼 I_TARGET=i_target*width/length로 스케일되는 경우가 있다).
+// 매칭되는 행이 없으면 오류로 잡고 해당 params 값은 빼낸다.
+// 프론트 engine.ts buildTestplan의 self 참조 치환 패스와 같은 규칙이다.
+func resolveSelfRefsInPlanRows(rows []PlanItemRow, duts []dutDBRow, mc *masterCache) []PlanItemRow {
+	specITargetByDutID := make(map[string]float64, len(duts))
+	for _, d := range duts {
+		specsMap := make(map[string]string)
+		_ = json.Unmarshal([]byte(d.SpecsJSON), &specsMap)
+		for k, v := range specsMap {
+			if strings.EqualFold(strings.TrimSpace(k), "i_target") {
+				if n, ok := toNum(v); ok {
+					specITargetByDutID[d.DutID] = n
+				}
+			}
+		}
+	}
+
+	type selfRefCandidate struct {
+		itemOut  string
+		iTargets []float64
+	}
+	type outObj struct {
+		Code string `json:"code"`
+		Name string `json:"name"`
+	}
+	index := make(map[string][]selfRefCandidate)
+	resolvedByRow := make([]map[string]any, len(rows))
+	for i, r := range rows {
+		rv := make(map[string]any)
+		_ = json.Unmarshal([]byte(r.ResolvedValuesJSON), &rv)
+		resolvedByRow[i] = rv
+
+		var iTargets []float64
+		if n, ok := specITargetByDutID[r.DutID]; ok {
+			iTargets = append(iTargets, n)
+		}
+		for k, v := range rv {
+			if !strings.EqualFold(strings.TrimSpace(k), "i_target") {
+				continue
+			}
+			var n float64
+			var ok bool
+			switch val := v.(type) {
+			case float64:
+				n, ok = val, true
+			case string:
+				n, ok = toNum(val)
+			}
+			if !ok {
+				continue
+			}
+			dup := false
+			for _, x := range iTargets {
+				if sameITarget(x, n) {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				iTargets = append(iTargets, n)
+			}
+		}
+
+		var outputs []outObj
+		_ = json.Unmarshal([]byte(r.OutputsJSON), &outputs)
+		for _, o := range outputs {
+			key := strings.Join([]string{r.ModuleName, r.DutName, r.GrpName, r.DutType, r.MeasCode, o.Code}, "\x00")
+			// item_out에 언더바 그룹을 붙인다. item_out이 이미 `_그룹`으로
+			// 끝나면 그대로 두고, 그룹 DEFAULT라 접미사가 없으면
+			// `_DEFAULT`를 붙인다.
+			itemOut := o.Name
+			if !strings.HasSuffix(itemOut, "_"+r.GrpName) {
+				itemOut += "_" + r.GrpName
+			}
+			index[key] = append(index[key], selfRefCandidate{itemOut: itemOut, iTargets: iTargets})
+		}
+	}
+
+	for i := range rows {
+		rv := resolvedByRow[i]
+		changed := false
+		var newErrs []string
+		for name, value := range rv {
+			ref, isStr := value.(string)
+			if !isStr || !isSelfRefExpr(ref) {
+				continue
+			}
+			category, iTarget, iTargetText, output, ok := parseSelfRef(ref)
+			resolved := ""
+			failMsg := ""
+			switch {
+			case !ok:
+				failMsg = `self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함`
+			case mc != nil && func() bool { _, exists := mc.Cats[category]; return !exists }():
+				failMsg = fmt.Sprintf("self 참조 오류: 카테고리 '%s'가 기준정보에 없음", category)
+			default:
+				key := strings.Join([]string{rows[i].ModuleName, rows[i].DutName, rows[i].GrpName, rows[i].DutType, category, output}, "\x00")
+				candidates := index[key]
+				var matched *selfRefCandidate
+				if iTargetText == "" {
+					if len(candidates) > 0 {
+						matched = &candidates[0]
+					}
+				} else {
+					for j := range candidates {
+						for _, x := range candidates[j].iTargets {
+							if sameITarget(x, iTarget) {
+								matched = &candidates[j]
+								break
+							}
+						}
+						if matched != nil {
+							break
+						}
+					}
+				}
+				if matched != nil {
+					resolved = matched.itemOut
+				} else {
+					failMsg = fmt.Sprintf("self 참조 오류: 같은 모듈·DUT·그룹·타입에서 카테고리 '%s' 출력 '%s' 행을 찾을 수 없음", category, output)
+					if iTargetText != "" {
+						failMsg += fmt.Sprintf(" (i_target=%s)", iTargetText)
+					}
+				}
+			}
+			changed = true
+			if resolved != "" {
+				rv[name] = resolved
+			} else {
+				delete(rv, name)
+				newErrs = append(newErrs, fmt.Sprintf("인자 계산 실패: %s (%s)", name, failMsg))
+			}
+		}
+		if !changed {
+			continue
+		}
+		rvJSON, _ := json.Marshal(rv)
+		rows[i].ResolvedValuesJSON = string(rvJSON)
+		if len(newErrs) > 0 {
+			errs := []string{}
+			_ = json.Unmarshal([]byte(rows[i].ErrsJSON), &errs)
+			errs = append(errs, newErrs...)
+			errJSON, _ := json.Marshal(errs)
+			rows[i].ErrsJSON = string(errJSON)
+			rows[i].ErrCnt = len(errs)
+		}
+	}
+	return rows
+}
+
 func (s *TestplanDB) rebuildPlanForRevTx(tx *sql.Tx, revID int64) (int, error) {
 	mc, err := s.loadMasterCacheTx(tx)
 	if err != nil {
@@ -1156,25 +1313,30 @@ func (s *TestplanDB) rebuildPlanForRevTx(tx *sql.Tx, revID int64) (int, error) {
 
 	total := 0
 	seq := 1
+	var allRows []PlanItemRow
 	for _, d := range duts {
 		prows := computePlanRowsForDut(d, mc, seq)
-		for _, r := range prows {
-			var subArg any
-			if r.Subtype != nil {
-				subArg = *r.Subtype
-			}
-			if _, err := stmt.Exec(
-				r.PlanItemID, r.RevID, r.DutID, r.SeqNo, r.ItemKey,
-				r.ModuleName, r.DutName, r.GrpName, r.DutType, subArg,
-				r.Polarity, r.MeasCode, r.SdkAlgorithm, r.OutputsJSON,
-				r.ResolvedValuesJSON, r.ParamOwnersJSON, r.ErrCnt,
-				r.ErrsJSON, r.WarnsJSON, r.CreatedAt,
-			); err != nil {
-				return 0, err
-			}
-		}
+		allRows = append(allRows, prows...)
 		seq += len(prows)
-		total += len(prows)
+	}
+	// self 참조는 같은 모듈·DUT·그룹·타입의 다른 행을 찾아가므로
+	// 전체 행을 만든 뒤 한 번에 치환한다.
+	allRows = resolveSelfRefsInPlanRows(allRows, duts, mc)
+	for _, r := range allRows {
+		var subArg any
+		if r.Subtype != nil {
+			subArg = *r.Subtype
+		}
+		if _, err := stmt.Exec(
+			r.PlanItemID, r.RevID, r.DutID, r.SeqNo, r.ItemKey,
+			r.ModuleName, r.DutName, r.GrpName, r.DutType, subArg,
+			r.Polarity, r.MeasCode, r.SdkAlgorithm, r.OutputsJSON,
+			r.ResolvedValuesJSON, r.ParamOwnersJSON, r.ErrCnt,
+			r.ErrsJSON, r.WarnsJSON, r.CreatedAt,
+		); err != nil {
+			return 0, err
+		}
+		total++
 	}
 	return total, nil
 }
@@ -1582,6 +1744,8 @@ func (s *TestplanDB) BulkInsertDuts(records []BulkDutRecord) (*BulkInsertRespons
 	defer planStmt.Close()
 
 	planInserted := 0
+	var bulkDuts []dutDBRow
+	var bulkRows []PlanItemRow
 	for _, rec := range records {
 		grp := rec.Group
 		if grp == "" {
@@ -1628,23 +1792,27 @@ func (s *TestplanDB) BulkInsertDuts(records []BulkDutRecord) (*BulkInsertRespons
 			SelectedCats: string(catsJSON),
 		}
 		prows := computePlanRowsForDut(drow, mc, seq)
-		for _, r := range prows {
-			var subArg any
-			if r.Subtype != nil {
-				subArg = *r.Subtype
-			}
-			if _, err := planStmt.Exec(
-				r.PlanItemID, r.RevID, r.DutID, r.SeqNo, r.ItemKey,
-				r.ModuleName, r.DutName, r.GrpName, r.DutType, subArg,
-				r.Polarity, r.MeasCode, r.SdkAlgorithm, r.OutputsJSON,
-				r.ResolvedValuesJSON, r.ParamOwnersJSON, r.ErrCnt,
-				r.ErrsJSON, r.WarnsJSON, r.CreatedAt,
-			); err != nil {
-				return nil, err
-			}
-		}
+		bulkDuts = append(bulkDuts, drow)
+		bulkRows = append(bulkRows, prows...)
 		seq += len(prows)
-		planInserted += len(prows)
+	}
+	// self 참조 치환은 배치 전체 행을 만든 뒤 한 번에 한다.
+	bulkRows = resolveSelfRefsInPlanRows(bulkRows, bulkDuts, mc)
+	for _, r := range bulkRows {
+		var subArg any
+		if r.Subtype != nil {
+			subArg = *r.Subtype
+		}
+		if _, err := planStmt.Exec(
+			r.PlanItemID, r.RevID, r.DutID, r.SeqNo, r.ItemKey,
+			r.ModuleName, r.DutName, r.GrpName, r.DutType, subArg,
+			r.Polarity, r.MeasCode, r.SdkAlgorithm, r.OutputsJSON,
+			r.ResolvedValuesJSON, r.ParamOwnersJSON, r.ErrCnt,
+			r.ErrsJSON, r.WarnsJSON, r.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		planInserted++
 	}
 
 	if err := tx.Commit(); err != nil {
