@@ -574,9 +574,11 @@ function substituteStringParamVars(
  * 예: self.VT[i_target=100E-9].VTLIN / self.VT.VTLIN
  * Algorithm 타입이 REAL이어도 이 형식을 만족하면 숫자 평가를 건너뛰고
  * 원문 그대로 params에 넣어 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
+ * 참조 카테고리는 현재 DUT와 같은 Type에 묶여 있어야 하고, 출력핀은
+ * 그 카테고리 output_map 오른쪽 값에 있어야 한다.
  */
 const SELF_REF_RE =
-  /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\])?\.[A-Za-z_]\w*$/;
+  /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\])?\.([A-Za-z_]\w*)$/;
 
 function isSelfRefExpr(expr: string): boolean {
   return /^\s*self\./.test(expr);
@@ -914,12 +916,32 @@ export function buildTestplan(state: TpState): BuildPlanResult {
               throw new Error('두 값 입력은 허용되지 않음');
             }
             if (ptype === 'REAL' && isSelfRefExpr(defExpr)) {
-              // REAL이어도 self 참조 형식을 만족하면 형식만 검사하고
+              // REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
               // 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+              // 같은 Type에 묶인 카테고리의 output_map 출력핀만 허용한다.
               const ref = defExpr.trim();
-              if (!SELF_REF_RE.test(ref)) {
+              const match = SELF_REF_RE.exec(ref);
+              if (!match) {
                 throw new Error(
                   'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함'
+                );
+              }
+              const refCategory = match[1].replace(/^"|"$/g, '').trim();
+              const refOutput = match[2].trim();
+              const targetItem = typeItems.find(
+                (candidate) => candidate.item.trim() === refCategory
+              );
+              if (!targetItem) {
+                throw new Error(
+                  `self 참조 오류: 카테고리 '${refCategory}'가 같은 Type '${typeName}'에 없음`
+                );
+              }
+              const targetOutputs = (
+                itemMetaCache.get(targetItem.id)?.outputPairs ?? []
+              ).map(([, code]) => code.trim());
+              if (!targetOutputs.includes(refOutput)) {
+                throw new Error(
+                  `self 참조 오류: 출력핀 '${refOutput}'가 카테고리 '${refCategory}' output_map에 없음`
                 );
               }
               rvParams[name] = ref;
