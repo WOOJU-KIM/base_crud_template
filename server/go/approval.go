@@ -1269,18 +1269,66 @@ func (s *TestplanDB) DecideApproval(reqID int64, p DecideApprovalPayload) (*Appr
 		return nil, err
 	}
 
-	s.mu.Unlock()
-	reqs, err := s.ListApprovalRequests()
-	s.mu.Lock()
+	// 승인 응답은 해당 요청 1건만 가볍게 조회한다. 예전에는 결재 목록
+	// 전체(과거 요청 + 변경 BEFORE/AFTER JSON까지)를 다시 읽어, 모듈
+	// 100건짜리 승인에서는 응답 준비만으로 큰 지연이 붙었다.
+	return s.getApprovalRequestLight(reqID)
+}
+
+// getApprovalRequestLight는 요청 1건의 메타데이터·단계·변경 목록만 읽는다.
+// 변경의 BEFORE_JSON/AFTER_JSON 본문은 싣지 않는다 (목록 화면은
+// ListApprovalRequests로 따로 조회한다). 호출 쪽이 s.mu를 잡고 있어야 한다.
+func (s *TestplanDB) getApprovalRequestLight(reqID int64) (*ApprovalRequest, error) {
+	var r ApprovalRequest
+	var diffRaw string
+	if err := s.db.QueryRow(`
+		SELECT REQUEST_ID, TITLE, REASON, REQUESTER, COALESCE(PART_ID, ''), SCOPE, STATUS, CURRENT_STEP, TOTAL_STEPS, DIFF_JSON, CREATED_AT, DECIDED_AT
+		FROM TP_APPROVAL_REQUEST
+		WHERE REQUEST_ID = ?
+	`, reqID).Scan(&r.RequestID, &r.Title, &r.Reason, &r.Requester, &r.PartID, &r.Scope, &r.Status, &r.CurrentStep, &r.TotalSteps, &diffRaw, &r.CreatedAt, &r.DecidedAt); err != nil {
+		return nil, errors.New("결재 요청 조회 실패")
+	}
+	_ = json.Unmarshal([]byte(diffRaw), &r.Diff)
+	if r.Diff.Entries == nil {
+		r.Diff.Entries = []DiffEntry{}
+	}
+	r.Steps = []ApprovalStep{}
+	r.Changes = []ApprovalChange{}
+
+	srows, err := s.db.Query(`
+		SELECT STEP_ID, REQUEST_ID, STEP_ORDER, ROLE_LABEL, APPROVER_NAME, STATUS, COMMENT, DECIDED_AT
+		FROM TP_APPROVAL_STEP
+		WHERE REQUEST_ID = ?
+		ORDER BY STEP_ORDER ASC
+	`, reqID)
 	if err != nil {
 		return nil, err
 	}
-	for i := range reqs {
-		if reqs[i].RequestID == reqID {
-			return &reqs[i], nil
+	for srows.Next() {
+		var st ApprovalStep
+		if err := srows.Scan(&st.StepID, &st.RequestID, &st.StepOrder, &st.RoleLabel, &st.ApproverName, &st.Status, &st.Comment, &st.DecidedAt); err == nil {
+			r.Steps = append(r.Steps, st)
 		}
 	}
-	return nil, errors.New("결재 요청 조회 실패")
+	_ = srows.Close()
+
+	crows, err := s.db.Query(`
+		SELECT CHANGE_ID, REQUEST_ID, ENTITY_TYPE, ENTITY_KEY, OP_TYPE, BASE_REV, NEW_REV
+		FROM TP_APPROVAL_CHANGE
+		WHERE REQUEST_ID = ?
+		ORDER BY CHANGE_ID ASC
+	`, reqID)
+	if err != nil {
+		return nil, err
+	}
+	for crows.Next() {
+		var ch ApprovalChange
+		if err := crows.Scan(&ch.ChangeID, &ch.RequestID, &ch.EntityType, &ch.EntityKey, &ch.Op, &ch.BaseRev, &ch.NewRev); err == nil {
+			r.Changes = append(r.Changes, ch)
+		}
+	}
+	_ = crows.Close()
+	return &r, nil
 }
 
 func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) error {
@@ -1338,7 +1386,32 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 		return orderScore(changes[i]) < orderScore(changes[j])
 	})
 
+	// 증분 재빌드 범위: 모듈만 바뀌면 그 모듈 plan item만 다시 만들고,
+	// 기준정보가 하나라도 바뀌면 영향이 전체라 전체 재빌드로 간다.
+	changedModules := make(map[string]bool)
+	masterChanged := false
+	// Type 핀 슬롯은 타입별로 한 번만 조회한다 (예전에는 DUT마다 SELECT).
+	typePinSlots := make(map[string][]string)
+	// DUT INSERT와 NEW_REV 갱신은 준비문을 재사용한다.
+	dutStmt, err := tx.Prepare(
+		`INSERT INTO TP_DUT (DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, SORT_ORDER, REV_NO, CREATED_AT, UPDATED_AT)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer dutStmt.Close()
+	newRevStmt, err := tx.Prepare(`UPDATE TP_APPROVAL_CHANGE SET NEW_REV = ? WHERE CHANGE_ID = ?`)
+	if err != nil {
+		return err
+	}
+	defer newRevStmt.Close()
+
 	for _, ch := range changes {
+		if ch.EntityType == "module" {
+			changedModules[ch.EntityKey] = true
+		} else {
+			masterChanged = true
+		}
 		newRev := ch.BaseRev + 1
 		if ch.Op == "DELETE" {
 			newRev = 0
@@ -1487,18 +1560,22 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 					return err
 				}
 				for idx, d := range duts {
-					slotRows, err := tx.Query(`SELECT PIN_NAME FROM TP_TYPE_PIN WHERE TYPE_CODE = ? ORDER BY IS_REQUIRED DESC, SORT_ORDER ASC`, d.Type)
-					if err != nil {
-						return err
-					}
-					slots := []string{}
-					for slotRows.Next() {
-						var pn string
-						if err := slotRows.Scan(&pn); err == nil {
-							slots = append(slots, pn)
+					slots, cached := typePinSlots[d.Type]
+					if !cached {
+						slotRows, err := tx.Query(`SELECT PIN_NAME FROM TP_TYPE_PIN WHERE TYPE_CODE = ? ORDER BY IS_REQUIRED DESC, SORT_ORDER ASC`, d.Type)
+						if err != nil {
+							return err
 						}
+						slots = []string{}
+						for slotRows.Next() {
+							var pn string
+							if err := slotRows.Scan(&pn); err == nil {
+								slots = append(slots, pn)
+							}
+						}
+						_ = slotRows.Close()
+						typePinSlots[d.Type] = slots
 					}
-					_ = slotRows.Close()
 
 					pmap := make(map[string]string)
 					for pi, sn := range slots {
@@ -1526,9 +1603,7 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 						dutID = fmt.Sprintf("dut-%d-%s-%d", reqID, modName, idx+1)
 					}
 
-					if _, err := tx.Exec(
-						`INSERT INTO TP_DUT (DUT_ID, REV_ID, MODULE_NAME, DUT_NAME, GRP_NAME, TYPE_CODE, SUBTYPE, POLARITY, PINS_JSON, SPECS_JSON, SELECTED_CATS_JSON, SORT_ORDER, REV_NO, CREATED_AT, UPDATED_AT)
-						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					if _, err := dutStmt.Exec(
 						dutID, revID, modName, strings.TrimSpace(d.Dut), grp, d.Type, subtype, pol,
 						string(pinsJSON), string(specsJSON), string(catsJSON),
 						idx+1, newRev, ts, ts,
@@ -1539,12 +1614,18 @@ func (s *TestplanDB) applyApprovedChangesTx(tx *sql.Tx, reqID int64, ts string) 
 			}
 		}
 
-		if _, err := tx.Exec(`UPDATE TP_APPROVAL_CHANGE SET NEW_REV = ? WHERE CHANGE_ID = ?`, newRev, ch.ChangeID); err != nil {
+		if _, err := newRevStmt.Exec(newRev, ch.ChangeID); err != nil {
 			return err
 		}
 	}
 
-	_, err = s.rebuildPlanForRevTx(tx, revID)
+	// 모듈만 바뀐 승인은 변경 모듈만 증분 재빌드하고, 기준정보가 바뀐
+	// 승인은 영향 범위가 전체라 전체 재빌드한다. 변경이 없으면 건너뛴다.
+	if masterChanged {
+		_, err = s.rebuildPlanForRevTx(tx, revID)
+		return err
+	}
+	_, err = s.rebuildPlanForModulesTx(tx, revID, changedModules)
 	return err
 }
 
