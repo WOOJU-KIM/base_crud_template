@@ -15,7 +15,18 @@ var (
 	ptypeRe    = regexp.MustCompile(`\b(REAL_LIST|REAL|INTEGER|NUM_STRING|STRING)\b`)
 	domainRe   = regexp.MustCompile(`(?i)\b(device|test)\b`)
 	twoNumRe   = regexp.MustCompile(`^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s+[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$`)
+	// self 참조 형식: self."카테고리"[i_target=숫자].출력핀
+	// 카테고리는 쌍따옴표 유·무 모두 허용하고, 출력핀은 output_map
+	// 오른쪽 값(VTLIN 등)을 쓴다. 프론트 engine.ts SELF_REF_RE와 같은 규칙.
+	selfRefRe = regexp.MustCompile(`^self\.("[^"]+"|[A-Za-z_][A-Za-z0-9_]*)\[i_target=[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\]\.[A-Za-z_][A-Za-z0-9_]*$`)
 )
+
+// isSelfRefExpr는 값이 self. 참조로 시작하는지 본다. Algorithm 타입이
+// REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고 원문 그대로
+// 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
+func isSelfRefExpr(expr string) bool {
+	return strings.HasPrefix(strings.TrimSpace(expr), "self.")
+}
 
 func splitList(s string) []string {
 	var out []string

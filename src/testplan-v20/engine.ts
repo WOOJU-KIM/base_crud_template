@@ -566,6 +566,21 @@ function substituteStringParamVars(
   });
 }
 
+/**
+ * self 참조 형식: self."카테고리"[i_target=숫자].출력핀
+ * - 카테고리는 쌍따옴표 유·무 모두 허용: self.VT[...] / self."VT"[...]
+ * - 출력핀은 output_map 오른쪽 값(VTLIN 등)을 쓴다.
+ * 예: self.VT[i_target=100E-9].VTLIN
+ * Algorithm 타입이 REAL이어도 이 형식을 만족하면 숫자 평가를 건너뛰고
+ * 원문 그대로 params에 넣어 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
+ */
+const SELF_REF_RE =
+  /^self\.("[^"]+"|[A-Za-z_]\w*)\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\]\.[A-Za-z_]\w*$/;
+
+function isSelfRefExpr(expr: string): boolean {
+  return /^\s*self\./.test(expr);
+}
+
 function validPin(p: string): boolean {
   return /^[1-9]\d*(_[1-9]\d*)*$/.test(p);
 }
@@ -897,7 +912,17 @@ export function buildTestplan(state: TpState): BuildPlanResult {
               // 두 값 상수는 뺄셈 식으로 조용히 해석하지 않고 계산 실패로 잡는다.
               throw new Error('두 값 입력은 허용되지 않음');
             }
-            if (ptype === 'REAL_LIST') {
+            if (ptype === 'REAL' && isSelfRefExpr(defExpr)) {
+              // REAL이어도 self 참조 형식을 만족하면 형식만 검사하고
+              // 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+              const ref = defExpr.trim();
+              if (!SELF_REF_RE.test(ref)) {
+                throw new Error(
+                  'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 형식이어야 함'
+                );
+              }
+              rvParams[name] = ref;
+            } else if (ptype === 'REAL_LIST') {
               rvParams[name] = splitList(defExpr)
                 .map((x) => {
                   const n = toNum(x);

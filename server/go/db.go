@@ -911,8 +911,18 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 					errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (두 값 입력은 허용되지 않음)", pname))
 					continue
 				}
-				switch meta.ptype {
-				case "REAL_LIST":
+				switch {
+				case meta.ptype == "REAL" && isSelfRefExpr(expr):
+					// REAL이어도 self 참조 형식을 만족하면 형식만 검사하고
+					// 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+					ref := strings.TrimSpace(expr)
+					if !selfRefRe.MatchString(ref) {
+						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 형식 오류: self.\"카테고리\"[i_target=숫자].출력핀 형식이어야 함)", pname))
+					} else {
+						rv[pname] = ref
+						owners[pname] = meta.domain
+					}
+				case meta.ptype == "REAL_LIST":
 					var vals []string
 					var evalErr error
 					for _, tok := range splitList(expr) {
@@ -931,7 +941,7 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 						rv[pname] = strings.Join(vals, ",")
 						owners[pname] = meta.domain
 					}
-				case "STRING":
+				case meta.ptype == "STRING":
 					// 값 안의 소문자 변수명(required_specs)은 Test Plan 스펙값으로 치환한다.
 					sub, subErr := substituteStringParamVars(expr, splitList(cat.RequiredSpecs), specsMap)
 					if subErr != nil {
