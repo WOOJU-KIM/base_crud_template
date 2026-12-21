@@ -574,8 +574,8 @@ function substituteStringParamVars(
  * 예: self.VT[i_target=100E-9].VTLIN / self.VT.VTLIN
  * Algorithm 타입이 REAL이어도 이 형식을 만족하면 숫자 평가를 건너뛰고
  * 원문 그대로 params에 넣어 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
- * 참조 카테고리는 현재 DUT와 같은 Type에 묶여 있어야 하고, 출력핀은
- * 그 카테고리 output_map 오른쪽 값에 있어야 한다.
+ * 참조 카테고리는 기준정보에 존재하는 카테고리명이면 된다. 같은 Type
+ * 소속 여부와 출력핀 실존 여부는 검사하지 않는다.
  */
 const SELF_REF_RE =
   /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\])?\.([A-Za-z_]\w*)$/;
@@ -633,6 +633,10 @@ export function buildTestplan(state: TpState): BuildPlanResult {
     const k = a.algorithm.trim();
     if (k && !algByName.has(k)) algByName.set(k, a);
   }
+
+  const categoryNames = new Set(
+    state.items.map((it) => it.item.trim()).filter(Boolean)
+  );
 
   const itemMetaCache = new Map<
     string,
@@ -918,7 +922,7 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             if (ptype === 'REAL' && isSelfRefExpr(defExpr)) {
               // REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
               // 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
-              // 같은 Type에 묶인 카테고리의 output_map 출력핀만 허용한다.
+              // 참조 카테고리가 기준정보에 있는 카테고리명이면 된다.
               const ref = defExpr.trim();
               const match = SELF_REF_RE.exec(ref);
               if (!match) {
@@ -927,21 +931,9 @@ export function buildTestplan(state: TpState): BuildPlanResult {
                 );
               }
               const refCategory = match[1].replace(/^"|"$/g, '').trim();
-              const refOutput = match[2].trim();
-              const targetItem = typeItems.find(
-                (candidate) => candidate.item.trim() === refCategory
-              );
-              if (!targetItem) {
+              if (!categoryNames.has(refCategory)) {
                 throw new Error(
-                  `self 참조 오류: 카테고리 '${refCategory}'가 같은 Type '${typeName}'에 없음`
-                );
-              }
-              const targetOutputs = (
-                itemMetaCache.get(targetItem.id)?.outputPairs ?? []
-              ).map(([, code]) => code.trim());
-              if (!targetOutputs.includes(refOutput)) {
-                throw new Error(
-                  `self 참조 오류: 출력핀 '${refOutput}'가 카테고리 '${refCategory}' output_map에 없음`
+                  `self 참조 오류: 카테고리 '${refCategory}'가 기준정보에 없음`
                 );
               }
               rvParams[name] = ref;
