@@ -138,8 +138,6 @@
   background: var(--color-text-secondary, #a3a3a3);
 }
 .tp-chip-row::-webkit-scrollbar-track { background: transparent; }
-.tp-module-filter-row { align-items: center; min-height: 34px; }
-.tp-module-filter-row .tp-filter-label { padding-top: 0; }
 .tp-filter-chip {
   display: inline-flex;
   flex: 0 0 auto;

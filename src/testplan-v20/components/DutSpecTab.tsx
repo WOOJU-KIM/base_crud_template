@@ -180,9 +180,6 @@ export function DutSpecTab({
   // Filters & variant UI states
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('ALL');
-  const [filterModule, setFilterModule] = useState('ALL');
-  const [moduleText, setModuleText] = useState('');
-  const [dutText, setDutText] = useState('');
   const [onlyErrors, setOnlyErrors] = useState(false);
   const typeFilterRowRef = useSelectedChipScroll([filterType, onlyErrors]);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -203,21 +200,6 @@ export function DutSpecTab({
     [parts, selectedPartId]
   );
   const selectedProcessId = selectedPart?.process_id ?? pendingProcessId ?? '';
-  const isBaseTarget = !!selectedPart?.is_base;
-  // 기본 대상은 Module을 직접 입력해 부분 검색(부분 일치·대소문자 무시)하고,
-  // 그 외 대상은 Selector로 고른다. 입력값 자체를 DUT 추가 대상 Module로
-  // 쓰지는 않는다 — 정확히 일치하는 기존 모듈이 있을 때만 그 모듈에 추가한다.
-  const effectiveFilterModule = isBaseTarget
-    ? moduleText.trim() || 'ALL'
-    : filterModule;
-
-  // 공법·대상을 바꿔 재조회하면(applied 대상 변경) Module·DUT 필터는 초기화한다.
-  // 같은 대상 재조회는 ScopeQueryBar onQuery에서 초기화한다.
-  useEffect(() => {
-    setFilterModule('ALL');
-    setModuleText('');
-    setDutText('');
-  }, [selectedPartId]);
 
   const partsOfSelectedProcess = useMemo(
     () => parts.filter((p) => p.process_id === selectedProcessId),
@@ -551,28 +533,9 @@ export function DutSpecTab({
     const defaultType = fetType?.type ?? 'FET';
     const defaultCats = fetType?.categories ?? '';
 
-    // 추가 대상 Module: Selector로 고른 모듈, 또는 기본 대상 입력값과
-    // 정확히 일치(trim·대소문자 무시)하는 기존 모듈이 있을 때만 그 모듈.
-    // 부분 검색어만으로는 새 모듈을 만들지 않고 아래 폴백(선택/마지막 행)을 쓴다.
-    let targetMod: string | null = null;
-    if (isBaseTarget) {
-      const needle = moduleText.trim().toLowerCase();
-      if (needle) {
-        const exact = state.duts
-          .map((d) => (d.module ?? '').trim())
-          .find((m) => m && m.toLowerCase() === needle);
-        if (exact) targetMod = exact;
-      }
-    } else if (filterModule === '(미지정)') {
-      targetMod = '';
-    } else if (filterModule !== 'ALL') {
-      targetMod = filterModule;
-    }
-
-    if (targetMod !== null) {
-      // 특정 모듈 필터 선택/입력 중: 해당 모듈이 결재중이면 추가 차단
-      if (targetMod && checkModuleLock(targetMod, 'DUT 추가')) return;
-    } else if (position === 'below') {
+    // 추가 대상 Module: 선택 행(아래에 추가) 또는 마지막 행(맨 아래 추가)의 모듈.
+    let targetMod: string;
+    if (position === 'below') {
       const refDut = state.duts.find((d) => d.id === selectedDutId);
       const refMod = (refDut?.module ?? '').trim();
       // 전체 DUT 보기에서는 선택 행 모듈이 결재중이면 모듈명을 비워 새 모듈로 추가 허용
@@ -710,25 +673,10 @@ export function DutSpecTab({
     // 조회 전에는 표 틀(헤더)만 있고 데이터 행은 없다
     if (!hasQueriedScope) return [];
     const q = searchQuery.trim().toLowerCase();
-    const moduleNeedle = moduleText.trim().toLowerCase();
-    const dutNeedle = dutText.trim().toLowerCase();
     return state.duts
       .map((d, idx) => ({ ...d, rowNum: idx + 1 }))
       .filter((d) => {
         if (filterType !== 'ALL' && d.type !== filterType) return false;
-        const mod = (d.module ?? '').trim();
-        if (isBaseTarget) {
-          // 기본 대상: 부분 일치·대소문자 무시
-          if (moduleNeedle && !mod.toLowerCase().includes(moduleNeedle)) return false;
-        } else if (filterModule === '(미지정)') {
-          if (mod !== '') return false;
-        } else if (filterModule !== 'ALL' && mod !== filterModule.trim()) {
-          return false;
-        }
-        // DUT 이름 부분 검색(부분 일치·대소문자 무시), Module 조건과 함께 적용
-        if (dutNeedle && !(d.dut ?? '').toLowerCase().includes(dutNeedle)) {
-          return false;
-        }
         if (onlyErrors) {
           const info = plan.dutInfoMap[d.id];
           if (!info || (info.errs.length === 0 && info.errorRowCount === 0)) {
@@ -741,17 +689,7 @@ export function DutSpecTab({
         }
         return true;
       });
-  }, [dutText, filterModule, filterType, hasQueriedScope, isBaseTarget, moduleText, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
-
-  const moduleCounts = useMemo(() => {
-    if (!hasQueriedScope) return [] as Array<[string, number]>;
-    const m = new Map<string, number>();
-    for (const d of state.duts) {
-      const k = (d.module ?? '').trim() || '(미지정)';
-      m.set(k, (m.get(k) ?? 0) + 1);
-    }
-    return Array.from(m.entries());
-  }, [hasQueriedScope, state.duts]);
+  }, [filterType, hasQueriedScope, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
 
   const typeCounts = useMemo(() => {
     if (!hasQueriedScope) return [] as Array<[string, number]>;
@@ -872,22 +810,18 @@ export function DutSpecTab({
     [plan.rows, selectedDut]
   );
 
+  const passPctRaw =
+    plan.rows.length > 0 ? (plan.okCount / plan.rows.length) * 100 : 100;
+  const passPctRounded = Math.round(passPctRaw * 10) / 10;
   const passPct =
-    plan.rows.length > 0
-      ? Math.round((plan.okCount / plan.rows.length) * 100)
-      : 100;
+    plan.errCount > 0 ? Math.min(passPctRounded, 99.9) : passPctRounded;
 
   const hasActiveFilter =
-    effectiveFilterModule !== 'ALL' ||
-    dutText.trim().length > 0 ||
     filterType !== 'ALL' ||
     onlyErrors ||
     searchQuery.trim().length > 0;
 
   const clearAllFilters = () => {
-    setFilterModule('ALL');
-    setModuleText('');
-    setDutText('');
     setFilterType('ALL');
     setOnlyErrors(false);
     setSearchQuery('');
@@ -1883,25 +1817,6 @@ export function DutSpecTab({
         <Text type="supporting" color="secondary">
           필터 적용:
         </Text>
-        {effectiveFilterModule !== 'ALL' && (
-          <Token
-            size="sm"
-            color="blue"
-            label={`Module: ${effectiveFilterModule}`}
-            onRemove={() => {
-              setFilterModule('ALL');
-              setModuleText('');
-            }}
-          />
-        )}
-        {dutText.trim() && (
-          <Token
-            size="sm"
-            color="blue"
-            label={`DUT: ${dutText.trim()}`}
-            onRemove={() => setDutText('')}
-          />
-        )}
         {filterType !== 'ALL' && (
           <Token
             size="sm"
@@ -1955,9 +1870,6 @@ export function DutSpecTab({
           onPendingPartChange={onPendingPartChange}
           onQuery={() => {
             // 필터 초기화는 셀렉터 변경이 아니라 조회 시점에 한다
-            setFilterModule('ALL');
-            setModuleText('');
-            setDutText('');
             setFilterType('ALL');
             setSearchQuery('');
             setOnlyErrors(false);
@@ -1972,7 +1884,7 @@ export function DutSpecTab({
             <span>전체 DUT<strong>{hasQueriedScope ? state.duts.length : 0}</strong></span>
             <span>표시<strong>{dutRows.length}</strong></span>
             <span>오류<strong className={errorDutCount > 0 ? 'is-bad' : undefined}>{errorDutCount}</strong></span>
-            <span>검증 통과율<strong className={hasQueriedScope && plan.errCount > 0 ? 'is-bad' : undefined}>{hasQueriedScope ? `${passPct}%` : '-'}</strong></span>
+            <span>검증 통과율<strong className={hasQueriedScope && plan.errCount > 0 ? 'is-bad' : undefined}>{hasQueriedScope ? `${passPct.toFixed(1)}%` : '-'}</strong></span>
           </div>
         </div>
 
@@ -1983,7 +1895,7 @@ export function DutSpecTab({
           {toolbarBlock}
         </div>
 
-        {/* type / module 필터 칩 */}
+        {/* type 필터 칩 */}
         <div
           className="tp-filter-row"
           aria-disabled={!hasQueriedScope}
@@ -2017,60 +1929,6 @@ export function DutSpecTab({
           ))}
           </div>
         </div>
-        <div
-          className="tp-filter-row tp-module-filter-row"
-          aria-disabled={!hasQueriedScope}
-          style={hasQueriedScope ? undefined : { opacity: 0.55, pointerEvents: 'none' }}
-        >
-          <span className="tp-filter-label">Module</span>
-          {isBaseTarget ? (
-            <TextInput
-              label="Module"
-              isLabelHidden
-              size="sm"
-              width={240}
-              placeholder="Module 부분 검색"
-              value={moduleText}
-              isDisabled={!hasQueriedScope}
-              onChange={setModuleText}
-            />
-          ) : (
-            <Selector
-              label="Module"
-              isLabelHidden
-              size="sm"
-              width={240}
-              hasSearch
-              placeholder="전체 module"
-              value={filterModule}
-              isDisabled={!hasQueriedScope}
-              options={[
-                { value: 'ALL', label: '전체 module' },
-                ...moduleCounts.map(([mod, cnt]) => ({
-                  value: mod,
-                  label: lockMap.has(lockMapKey('module', mod))
-                    ? `${mod} · 결재중 (${cnt})`
-                    : `${mod} (${cnt})`,
-                })),
-              ]}
-              onChange={setFilterModule}
-            />
-          )}
-          <span className="tp-filter-label" style={{ flexBasis: 34 }}>
-            DUT
-          </span>
-          <TextInput
-            label="DUT"
-            isLabelHidden
-            size="sm"
-            width={240}
-            placeholder="DUT 부분 검색"
-            value={dutText}
-            isDisabled={!hasQueriedScope}
-            onChange={setDutText}
-          />
-        </div>
-
         {activeFilterStrip}
 
         {/* DUT 테이블 (전체 폭) */}

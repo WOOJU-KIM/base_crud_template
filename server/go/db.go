@@ -1132,7 +1132,8 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 // i_target이 없으면 i_target 조건 없이 매칭한다.
 // 대상 행의 i_target은 스펙 i_target과 params I_TARGET 둘 다 본다
 // (VT처럼 I_TARGET=i_target*width/length로 스케일되는 경우가 있다).
-// 매칭되는 행이 없으면 오류로 잡고 해당 params 값은 빼낸다.
+// 매칭되는 행이 없으면 오류로 잡지 않고 원문 그대로 통과시킨다.
+// 형식 오류와 없는 카테고리명만 오류로 잡고 해당 params 값은 빼낸다.
 // 프론트 engine.ts buildTestplan의 self 참조 치환 패스와 같은 규칙이다.
 func resolveSelfRefsInPlanRows(rows []PlanItemRow, duts []dutDBRow, mc *masterCache) []PlanItemRow {
 	specITargetByDutID := make(map[string]float64, len(duts))
@@ -1247,13 +1248,11 @@ func resolveSelfRefsInPlanRows(rows []PlanItemRow, duts []dutDBRow, mc *masterCa
 						}
 					}
 				}
+				// 매칭되면 item_out 값으로 치환하고, 매칭 안 되면 원문 그대로 둔다.
 				if matched != nil {
 					resolved = matched.itemOut
 				} else {
-					failMsg = fmt.Sprintf("self 참조 오류: 같은 모듈·DUT·그룹·타입에서 카테고리 '%s' 출력 '%s' 행을 찾을 수 없음", category, output)
-					if iTargetText != "" {
-						failMsg += fmt.Sprintf(" (i_target=%s)", iTargetText)
-					}
+					resolved = ref
 				}
 			}
 			changed = true

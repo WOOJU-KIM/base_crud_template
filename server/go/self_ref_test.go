@@ -13,7 +13,8 @@ import (
 // 같은 행의, 점 뒤 출력핀이 매칭되는 item_out으로 치환한다.
 // 치환 결과는 item_out에 언더바 그룹을 붙인 `DUT~출력_그룹` 형태이며
 // 그룹이 DEFAULT여도 `_DEFAULT`가 붙는다.
-// 매칭되는 행이 없으면 오류다.
+// 매칭되는 행이 없으면 오류로 잡지 않고 원문 그대로 통과시킨다.
+// 없는 카테고리명만 오류다.
 func selfRefMaster(paramsExpr string) *masterCache {
 	return &masterCache{
 		Types:    map[string]bool{"FET": true},
@@ -126,26 +127,29 @@ func TestSelfRefRealParamResolvesToItemOut(t *testing.T) {
 	}
 }
 
-// 매칭되는 행이 없으면 오류다: i_target 불일치, 같은 타입에 없는
-// 카테고리, output_map 오른쪽 값이 아닌 출력핀.
-func TestSelfRefNoMatchingRowIsError(t *testing.T) {
+// 매칭되는 행이 없어도 오류가 아니다: i_target 불일치, 같은 타입에 없는
+// 카테고리, output_map 오른쪽 값이 아닌 출력핀이면 원문 그대로 통과한다.
+func TestSelfRefNoMatchingRowPassesThrough(t *testing.T) {
 	for _, expr := range []string{
 		"VT_REF=self.VT[i_target=-1.5e-7].VTLIN",
 		"VT_REF=self.VT[i_target=10E-9].VTLIN",
+		"VT_REF=self.VT[i_target=100E-9].VTSAT",
 		"VT_REF=self.OTHER.OTHER_OUT",
 		"VT_REF=self.OTHER[i_target=100E-9].ANY_OUT",
 		"VT_REF=self.IDSAT[i_target=100E-9].NO_SUCH_OUT",
 		"VT_REF=self.VT.VT_LIN",
 	} {
 		row := selfRefVtRow(t, selfRefRows(t, expr))
-		if row.ErrCnt == 0 {
-			t.Fatalf("expected error row for %q: %+v", expr, row)
+		if row.ErrCnt != 0 {
+			t.Fatalf("expected no errors for %q: %s", expr, row.ErrsJSON)
 		}
-		if !strings.Contains(row.ErrsJSON, "행을 찾을 수 없음") {
-			t.Fatalf("error should be no matching row for %q: %s", expr, row.ErrsJSON)
+		want := strings.TrimPrefix(expr, "VT_REF=")
+		// VTSAT는 매칭되는 행이 있어 치환된다.
+		if expr == "VT_REF=self.VT[i_target=100E-9].VTSAT" {
+			want = "NFET_01~VTSAT_NOM"
 		}
-		if _, exists := selfRefResolved(t, row)["VT_REF"]; exists {
-			t.Fatalf("VT_REF should be removed on error for %q", expr)
+		if got := selfRefResolved(t, row)["VT_REF"]; got != want {
+			t.Fatalf("VT_REF should pass through for %q: got %v want %v", expr, got, want)
 		}
 	}
 }
