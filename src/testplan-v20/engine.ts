@@ -584,6 +584,43 @@ function isSelfRefExpr(expr: string): boolean {
   return /^\s*self\./.test(expr);
 }
 
+/** self 참조 형식을 검사하고, 참조 카테고리가 기준정보에 있으면 원문을 반환한다. */
+function validateSelfRef(ref: string, categoryNames: Set<string>): string {
+  const trimmed = ref.trim();
+  const match = SELF_REF_RE.exec(trimmed);
+  if (!match) {
+    throw new Error(
+      'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함'
+    );
+  }
+  const refCategory = match[1].replace(/^"|"$/g, '').trim();
+  if (!categoryNames.has(refCategory)) {
+    throw new Error(
+      `self 참조 오류: 카테고리 '${refCategory}'가 기준정보에 없음`
+    );
+  }
+  return trimmed;
+}
+
+/**
+ * params 식이 단일 스펙 변수이고 그 스펙값이 self 참조이면 그 값을 반환한다.
+ * 예: Category params VSTART=vstart + 스펙 vstart=self.VBD.BV
+ * 스펙 이름은 대소문자를 구분하지 않는다 (변수 연결과 같은 규칙).
+ */
+function selfRefFromSpecVar(
+  expr: string,
+  specValues: Record<string, string>
+): string | null {
+  const varName = expr.trim();
+  if (!/^[A-Za-z_]\w*$/.test(varName)) return null;
+  const entry = Object.entries(specValues).find(
+    ([k, v]) =>
+      k.trim().toLowerCase() === varName.toLowerCase() &&
+      isSelfRefExpr(String(v ?? ''))
+  );
+  return entry ? String(entry[1]).trim() : null;
+}
+
 function validPin(p: string): boolean {
   return /^[1-9]\d*(_[1-9]\d*)*$/.test(p);
 }
@@ -919,24 +956,19 @@ export function buildTestplan(state: TpState): BuildPlanResult {
               // 두 값 상수는 뺄셈 식으로 조용히 해석하지 않고 계산 실패로 잡는다.
               throw new Error('두 값 입력은 허용되지 않음');
             }
-            if (ptype === 'REAL' && isSelfRefExpr(defExpr)) {
+            const selfRef =
+              ptype === 'REAL'
+                ? isSelfRefExpr(defExpr)
+                  ? defExpr.trim()
+                  : selfRefFromSpecVar(defExpr, d.specValues)
+                : null;
+            if (selfRef !== null) {
               // REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
               // 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+              // params 식이 단일 스펙 변수이고 그 스펙값이 self 참조인
+              // 경우(VSTART=vstart + vstart=self.VBD.BV)도 같다.
               // 참조 카테고리가 기준정보에 있는 카테고리명이면 된다.
-              const ref = defExpr.trim();
-              const match = SELF_REF_RE.exec(ref);
-              if (!match) {
-                throw new Error(
-                  'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함'
-                );
-              }
-              const refCategory = match[1].replace(/^"|"$/g, '').trim();
-              if (!categoryNames.has(refCategory)) {
-                throw new Error(
-                  `self 참조 오류: 카테고리 '${refCategory}'가 기준정보에 없음`
-                );
-              }
-              rvParams[name] = ref;
+              rvParams[name] = validateSelfRef(selfRef, categoryNames);
             } else if (ptype === 'REAL_LIST') {
               rvParams[name] = splitList(defExpr)
                 .map((x) => {
@@ -1019,6 +1051,37 @@ export function buildTestplan(state: TpState): BuildPlanResult {
             k.trim().toLowerCase() === key && String(v).trim() !== ''
         );
         const sg = cp.signed ? vars.sign : 1;
+        if (
+          cp.type === 'REAL' &&
+          specEntry &&
+          isSelfRefExpr(String(specEntry[1]))
+        ) {
+          // 스펙값이 self 참조이면 숫자가 아니라 vars에 없어 조용히
+          // 누락되던 경로다. 명시 params와 같은 규칙으로 검사해 통과시키고,
+          // 형식 오류·없는 카테고리명은 오류로 잡는다.
+          try {
+            rvParams[name] = validateSelfRef(
+              String(specEntry[1]),
+              categoryNames
+            );
+            owners[name] = cp.domain;
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : '계산 오류';
+            pushPlanError(
+              re,
+              reMeta,
+              `[Category:${measCode} · Algorithm:${algLabel}] 인자 '${name}'(${cp.type}) 계산 실패: 식='${String(specEntry[1]).trim()}' (${msg})`,
+              {
+                scope: 'algorithm',
+                category: measCode,
+                algorithm: algLabel,
+                field: name,
+                specFields: [specEntry[0].trim()],
+              }
+            );
+          }
+          return;
+        }
         if (cp.type === 'STRING') {
           if (!specEntry) return;
           rvParams[name] = String(specEntry[1]).trim();
