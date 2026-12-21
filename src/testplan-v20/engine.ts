@@ -573,33 +573,57 @@ function substituteStringParamVars(
  * - 출력핀은 output_map 오른쪽 값(VTLIN 등)을 쓴다.
  * 예: self.VT[i_target=100E-9].VTLIN / self.VT.VTLIN
  * Algorithm 타입이 REAL이어도 이 형식을 만족하면 숫자 평가를 건너뛰고
- * 원문 그대로 params에 넣어 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
- * 참조 카테고리는 기준정보에 존재하는 카테고리명이면 된다. 같은 Type
- * 소속 여부와 출력핀 실존 여부는 검사하지 않는다.
+ * 통과시킨다 (다른 측정값을 가져다 쓰는 참조). 최종 Test Plan을 만들 때
+ * 같은 모듈·DUT·그룹·타입 안에서 참조 카테고리 행을 찾고, i_target이
+ * 있으면 그 값이 같은 행을 골라, 점 뒤 출력핀(output_map 오른쪽 값)이
+ * 매칭되는 row의 item_out에 언더바 그룹을 붙인 값으로 치환한다.
+ * 즉 `DUT~출력_그룹` 형태이며 그룹이 DEFAULT여도 `_DEFAULT`가 붙는다
+ * (예: TPL033_1FET_RP_PD~VTLIN_DEFAULT). 매칭되는 행이 없으면 오류다.
  */
 const SELF_REF_RE =
-  /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\])?\.([A-Za-z_]\w*)$/;
+  /^self\.("[^"]+"|[A-Za-z_]\w*)(?:\[i_target=([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\])?\.([A-Za-z_]\w*)$/;
 
 function isSelfRefExpr(expr: string): boolean {
   return /^\s*self\./.test(expr);
 }
 
+interface ParsedSelfRef {
+  category: string;
+  iTarget: number | null;
+  iTargetText: string;
+  output: string;
+}
+
+function parseSelfRef(ref: string): ParsedSelfRef | null {
+  const match = SELF_REF_RE.exec(ref.trim());
+  if (!match) return null;
+  return {
+    category: match[1].replace(/^"|"$/g, '').trim(),
+    iTarget: match[2] ? Number(match[2]) : null,
+    iTargetText: match[2] ?? '',
+    output: match[3],
+  };
+}
+
 /** self 참조 형식을 검사하고, 참조 카테고리가 기준정보에 있으면 원문을 반환한다. */
 function validateSelfRef(ref: string, categoryNames: Set<string>): string {
   const trimmed = ref.trim();
-  const match = SELF_REF_RE.exec(trimmed);
-  if (!match) {
+  const parsed = parseSelfRef(trimmed);
+  if (!parsed) {
     throw new Error(
       'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함'
     );
   }
-  const refCategory = match[1].replace(/^"|"$/g, '').trim();
-  if (!categoryNames.has(refCategory)) {
+  if (!categoryNames.has(parsed.category)) {
     throw new Error(
-      `self 참조 오류: 카테고리 '${refCategory}'가 기준정보에 없음`
+      `self 참조 오류: 카테고리 '${parsed.category}'가 기준정보에 없음`
     );
   }
   return trimmed;
+}
+
+function sameITarget(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.max(1e-18, Math.abs(b) * 1e-9);
 }
 
 /**
@@ -964,10 +988,10 @@ export function buildTestplan(state: TpState): BuildPlanResult {
                 : null;
             if (selfRef !== null) {
               // REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
-              // 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
+              // 통과시킨다 (부호 곱셈도 적용하지 않음). 실제 item_out
+              // 치환은 모든 행을 만든 뒤 self 참조 치환 패스에서 한다.
               // params 식이 단일 스펙 변수이고 그 스펙값이 self 참조인
               // 경우(VSTART=vstart + vstart=self.VBD.BV)도 같다.
-              // 참조 카테고리가 기준정보에 있는 카테고리명이면 된다.
               rvParams[name] = validateSelfRef(selfRef, categoryNames);
             } else if (ptype === 'REAL_LIST') {
               rvParams[name] = splitList(defExpr)
@@ -1158,6 +1182,103 @@ export function buildTestplan(state: TpState): BuildPlanResult {
       });
     });
   });
+
+  // self 참조 치환: params의 self."카테고리"[i_target=숫자].출력핀을
+  // 같은 모듈·DUT·그룹·타입 안에서 참조 카테고리 행을 찾아, i_target이
+  // 있으면 그 값이 같은 행을 고르고, 점 뒤 출력핀(output_map 오른쪽 값)이
+  // 매칭되는 row의 item_out에 언더바 그룹을 붙인 값(`DUT~출력_그룹`,
+  // 그룹 DEFAULT여도 `_DEFAULT` 포함)으로 바꾼다.
+  // i_target이 없으면 i_target 조건 없이 매칭한다.
+  // 대상 행의 i_target은 스펙 i_target과 params I_TARGET 둘 다 본다
+  // (VT처럼 I_TARGET=i_target*width/length로 스케일되는 경우가 있다).
+  // 매칭되는 행이 없으면 오류로 잡고 해당 params 값은 빼낸다.
+  const specITargetByDutId = new Map<string, number>();
+  for (const d of state.duts) {
+    for (const [k, v] of Object.entries(d.specValues)) {
+      if (k.trim().toLowerCase() === 'i_target') {
+        const n = toNum(v);
+        if (n !== null) specITargetByDutId.set(d.id, n);
+      }
+    }
+  }
+  interface SelfRefCandidate {
+    itemOut: string;
+    iTargets: number[];
+  }
+  const selfRefIndex = new Map<string, SelfRefCandidate[]>();
+  for (const r of rows) {
+    const iTargets: number[] = [];
+    const specITarget = specITargetByDutId.get(r.dutId);
+    if (specITarget !== undefined) iTargets.push(specITarget);
+    for (const [k, v] of Object.entries(r.params)) {
+      if (k.trim().toLowerCase() === 'i_target') {
+        const n = typeof v === 'number' ? v : toNum(v);
+        if (n !== null && !iTargets.some((x) => sameITarget(x, n))) {
+          iTargets.push(n);
+        }
+      }
+    }
+    for (const o of r.outputs) {
+      const key = [r.module, r.dut, r.group, r.dut_type, r.meas_code, o.code].join('\0');
+      const list = selfRefIndex.get(key) ?? [];
+      // item_out에 언더바 그룹을 붙인다. item_out이 이미 `_그룹`으로
+      // 끝나면 그대로 두고, 그룹 DEFAULT라 접미사가 없으면 `_DEFAULT`를 붙인다.
+      const itemOut = o.name.endsWith(`_${r.group}`)
+        ? o.name
+        : `${o.name}_${r.group}`;
+      list.push({ itemOut, iTargets });
+      selfRefIndex.set(key, list);
+    }
+  }
+  for (const r of rows) {
+    for (const [name, value] of Object.entries(r.params)) {
+      if (typeof value !== 'string' || !isSelfRefExpr(value)) continue;
+      const parsed = parseSelfRef(value);
+      let resolved: string | null = null;
+      let failMsg = '';
+      if (!parsed) {
+        failMsg =
+          'self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함';
+      } else if (!categoryNames.has(parsed.category)) {
+        failMsg = `self 참조 오류: 카테고리 '${parsed.category}'가 기준정보에 없음`;
+      } else {
+        const key = [r.module, r.dut, r.group, r.dut_type, parsed.category, parsed.output].join('\0');
+        const candidates = selfRefIndex.get(key) ?? [];
+        const matched =
+          parsed.iTarget === null
+            ? candidates[0]
+            : candidates.find((c) =>
+                c.iTargets.some((x) => sameITarget(x, parsed.iTarget as number))
+              );
+        if (matched) {
+          resolved = matched.itemOut;
+        } else {
+          failMsg =
+            `self 참조 오류: 같은 모듈·DUT·그룹·타입에서 카테고리 '${parsed.category}' ` +
+            `출력 '${parsed.output}' 행을 찾을 수 없음` +
+            (parsed.iTarget === null ? '' : ` (i_target=${parsed.iTargetText})`);
+        }
+      }
+      if (resolved !== null) {
+        r.params[name] = resolved;
+        r.resolved_values[name] = resolved;
+      } else {
+        delete r.params[name];
+        delete r.resolved_values[name];
+        pushPlanError(
+          r.errs,
+          r.errMeta,
+          `[Category:${r.meas_code} · Algorithm:${r.sdk_algorithm || '(미지정)'}] 인자 '${name}' 계산 실패: 식='${value.trim()}' (${failMsg})`,
+          {
+            scope: 'algorithm',
+            category: r.meas_code,
+            algorithm: r.sdk_algorithm || '(미지정)',
+            field: name,
+          }
+        );
+      }
+    }
+  }
 
   let okCount = 0;
   let errCount = 0;

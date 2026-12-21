@@ -18,14 +18,20 @@ var (
 	// self 참조 형식: self."카테고리"[i_target=숫자].출력핀
 	// i_target이 없으면 대괄호 없이 self."카테고리".출력핀도 허용한다.
 	// 카테고리는 쌍따옴표 유·무 모두 허용하고, 출력핀은 output_map
-	// 오른쪽 값(VTLIN 등)을 쓴다. 참조 카테고리는 기준정보에 존재하는
-	// 카테고리명이면 된다. 프론트 engine.ts SELF_REF_RE와 같은 규칙.
-	selfRefRe = regexp.MustCompile(`^self\.("[^"]+"|[A-Za-z_][A-Za-z0-9_]*)(\[i_target=[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\])?\.([A-Za-z_][A-Za-z0-9_]*)$`)
+	// 오른쪽 값(VTLIN 등)을 쓴다. 최종 Test Plan을 만들 때 같은
+	// 모듈·DUT·그룹·타입 안에서 참조 카테고리 행을 찾고, i_target이
+	// 있으면 그 값이 같은 행을 골라, 점 뒤 출력핀이 매칭되는 row의
+	// item_out에 언더바 그룹을 붙인 값으로 치환한다
+	// (resolveSelfRefsInPlanRows). 즉 `DUT~출력_그룹` 형태이며 그룹이
+	// DEFAULT여도 `_DEFAULT`가 붙는다 (예: TPL033_1FET_RP_PD~VTLIN_DEFAULT).
+	// 프론트 engine.ts SELF_REF_RE와 같은 규칙.
+	selfRefRe = regexp.MustCompile(`^self\.("[^"]+"|[A-Za-z_][A-Za-z0-9_]*)(?:\[i_target=([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\])?\.([A-Za-z_][A-Za-z0-9_]*)$`)
 )
 
 // isSelfRefExpr는 값이 self. 참조로 시작하는지 본다. Algorithm 타입이
-// REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고 원문 그대로
-// 통과시킨다 (다른 측정값을 가져다 쓰는 참조).
+// REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고 통과시킨다
+// (다른 측정값을 가져다 쓰는 참조). 실제 item_out 치환은 모든 행을
+// 만든 뒤 resolveSelfRefsInPlanRows에서 한다.
 func isSelfRefExpr(expr string) bool {
 	return strings.HasPrefix(strings.TrimSpace(expr), "self.")
 }
@@ -35,7 +41,7 @@ func isSelfRefExpr(expr string) bool {
 // 프론트 engine.ts validateSelfRef와 같은 규칙.
 func validateSelfRef(ref string, categoryExists func(string) bool) (string, string) {
 	trimmed := strings.TrimSpace(ref)
-	refCategory, _, ok := parseSelfRef(trimmed)
+	refCategory, _, _, _, ok := parseSelfRef(trimmed)
 	if !ok {
 		return "", `self 참조 형식 오류: self."카테고리"[i_target=숫자].출력핀 또는 self."카테고리".출력핀 형식이어야 함`
 	}
@@ -62,15 +68,24 @@ func selfRefFromSpecVar(expr string, specsMap map[string]string) (string, bool) 
 	return "", false
 }
 
-// parseSelfRef는 self 참조에서 카테고리와 출력핀을 꺼낸다.
-func parseSelfRef(expr string) (category string, output string, ok bool) {
+// parseSelfRef는 self 참조에서 카테고리·i_target·출력핀을 꺼낸다.
+// i_target이 없으면 hasITarget이 false다.
+func parseSelfRef(expr string) (category string, iTarget float64, iTargetText string, output string, ok bool) {
 	match := selfRefRe.FindStringSubmatch(strings.TrimSpace(expr))
 	if match == nil {
-		return "", "", false
+		return "", 0, "", "", false
 	}
 	category = strings.TrimSpace(strings.Trim(match[1], `"`))
-	output = strings.TrimSpace(match[5])
-	return category, output, true
+	iTargetText = match[2]
+	if iTargetText != "" {
+		iTarget, _ = strconv.ParseFloat(iTargetText, 64)
+	}
+	output = strings.TrimSpace(match[3])
+	return category, iTarget, iTargetText, output, true
+}
+
+func sameITarget(a, b float64) bool {
+	return math.Abs(a-b) <= math.Max(1e-18, math.Abs(b)*1e-9)
 }
 
 func splitList(s string) []string {
