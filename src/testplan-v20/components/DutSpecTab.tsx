@@ -182,6 +182,7 @@ export function DutSpecTab({
   const [filterType, setFilterType] = useState('ALL');
   const [filterModule, setFilterModule] = useState('ALL');
   const [moduleText, setModuleText] = useState('');
+  const [dutText, setDutText] = useState('');
   const [onlyErrors, setOnlyErrors] = useState(false);
   const typeFilterRowRef = useSelectedChipScroll([filterType, onlyErrors]);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -210,11 +211,12 @@ export function DutSpecTab({
     ? moduleText.trim() || 'ALL'
     : filterModule;
 
-  // 공법·대상을 바꿔 재조회하면(applied 대상 변경) Module 필터는 초기화한다.
+  // 공법·대상을 바꿔 재조회하면(applied 대상 변경) Module·DUT 필터는 초기화한다.
   // 같은 대상 재조회는 ScopeQueryBar onQuery에서 초기화한다.
   useEffect(() => {
     setFilterModule('ALL');
     setModuleText('');
+    setDutText('');
   }, [selectedPartId]);
 
   const partsOfSelectedProcess = useMemo(
@@ -709,6 +711,7 @@ export function DutSpecTab({
     if (!hasQueriedScope) return [];
     const q = searchQuery.trim().toLowerCase();
     const moduleNeedle = moduleText.trim().toLowerCase();
+    const dutNeedle = dutText.trim().toLowerCase();
     return state.duts
       .map((d, idx) => ({ ...d, rowNum: idx + 1 }))
       .filter((d) => {
@@ -720,6 +723,10 @@ export function DutSpecTab({
         } else if (filterModule === '(미지정)') {
           if (mod !== '') return false;
         } else if (filterModule !== 'ALL' && mod !== filterModule.trim()) {
+          return false;
+        }
+        // DUT 이름 부분 검색(부분 일치·대소문자 무시), Module 조건과 함께 적용
+        if (dutNeedle && !(d.dut ?? '').toLowerCase().includes(dutNeedle)) {
           return false;
         }
         if (onlyErrors) {
@@ -734,7 +741,7 @@ export function DutSpecTab({
         }
         return true;
       });
-  }, [filterModule, filterType, hasQueriedScope, isBaseTarget, moduleText, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
+  }, [dutText, filterModule, filterType, hasQueriedScope, isBaseTarget, moduleText, onlyErrors, plan.dutInfoMap, searchQuery, state.duts]);
 
   const moduleCounts = useMemo(() => {
     if (!hasQueriedScope) return [] as Array<[string, number]>;
@@ -872,6 +879,7 @@ export function DutSpecTab({
 
   const hasActiveFilter =
     effectiveFilterModule !== 'ALL' ||
+    dutText.trim().length > 0 ||
     filterType !== 'ALL' ||
     onlyErrors ||
     searchQuery.trim().length > 0;
@@ -879,6 +887,7 @@ export function DutSpecTab({
   const clearAllFilters = () => {
     setFilterModule('ALL');
     setModuleText('');
+    setDutText('');
     setFilterType('ALL');
     setOnlyErrors(false);
     setSearchQuery('');
@@ -1885,6 +1894,14 @@ export function DutSpecTab({
             }}
           />
         )}
+        {dutText.trim() && (
+          <Token
+            size="sm"
+            color="blue"
+            label={`DUT: ${dutText.trim()}`}
+            onRemove={() => setDutText('')}
+          />
+        )}
         {filterType !== 'ALL' && (
           <Token
             size="sm"
@@ -1940,6 +1957,7 @@ export function DutSpecTab({
             // 필터 초기화는 셀렉터 변경이 아니라 조회 시점에 한다
             setFilterModule('ALL');
             setModuleText('');
+            setDutText('');
             setFilterType('ALL');
             setSearchQuery('');
             setOnlyErrors(false);
@@ -2038,6 +2056,19 @@ export function DutSpecTab({
               onChange={setFilterModule}
             />
           )}
+          <span className="tp-filter-label" style={{ flexBasis: 34 }}>
+            DUT
+          </span>
+          <TextInput
+            label="DUT"
+            isLabelHidden
+            size="sm"
+            width={240}
+            placeholder="DUT 부분 검색"
+            value={dutText}
+            isDisabled={!hasQueriedScope}
+            onChange={setDutText}
+          />
         </div>
 
         {activeFilterStrip}
