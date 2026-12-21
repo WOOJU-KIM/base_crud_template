@@ -915,15 +915,13 @@ func computePlanRowsForDut(d dutDBRow, mc *masterCache, seqStart int) []PlanItem
 				case meta.ptype == "REAL" && isSelfRefExpr(expr):
 					// REAL이어도 self 참조 형식을 만족하면 숫자 평가를 건너뛰고
 					// 원문 그대로 통과시킨다 (부호 곱셈도 적용하지 않음).
-					// 같은 Type에 묶인 카테고리의 output_map 출력핀만 허용한다.
+					// 참조 카테고리가 기준정보에 있는 카테고리명이면 된다.
 					ref := strings.TrimSpace(expr)
-					refCategory, refOutput, ok := parseSelfRef(ref)
+					refCategory, _, ok := parseSelfRef(ref)
 					if !ok {
 						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 형식 오류: self.\"카테고리\"[i_target=숫자].출력핀 또는 self.\"카테고리\".출력핀 형식이어야 함)", pname))
-					} else if !containsString(mc.TypeCats[d.TypeCode], refCategory) {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 오류: 카테고리 '%s'가 같은 Type '%s'에 없음)", pname, refCategory, d.TypeCode))
-					} else if targetCat, exists := mc.Cats[refCategory]; !exists || !outputMapHasValue(targetCat.OutputMap, refOutput) {
-						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 오류: 출력핀 '%s'가 카테고리 '%s' output_map에 없음)", pname, refOutput, refCategory))
+					} else if _, exists := mc.Cats[refCategory]; !exists {
+						errs = append(errs, fmt.Sprintf("인자 계산 실패: %s (self 참조 오류: 카테고리 '%s'가 기준정보에 없음)", pname, refCategory))
 					} else {
 						rv[pname] = ref
 						owners[pname] = meta.domain
