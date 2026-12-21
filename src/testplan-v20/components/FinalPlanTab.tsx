@@ -51,6 +51,19 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
     [hasQueriedScope, plan]
   );
 
+  // 요약 카드만 펼친 행 기준으로 센다. plan.okCount 등은 검증 통과율·결재 게이트용 내부 행 기준이라 그대로 둔다.
+  const expandedCounts = useMemo(() => {
+    const counts = { ok: 0, err: 0, warn: 0 };
+    if (!hasQueriedScope) return counts;
+    for (const r of plan.rows) {
+      const expanded = Math.max(1, r.outputs.length);
+      if (r.errs.length > 0) counts.err += expanded;
+      else if (r.warns.length > 0) counts.warn += expanded;
+      else counts.ok += expanded;
+    }
+    return counts;
+  }, [hasQueriedScope, plan]);
+
   const columns: TableColumn<PlanTableRow>[] = useMemo(
     () => [
       {
@@ -180,17 +193,17 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">정상</div>
-          <div className="tp-summary-value">{hasQueriedScope ? plan.okCount : 0}</div>
+          <div className="tp-summary-value">{expandedCounts.ok}</div>
           <div className="tp-summary-sub">검증 통과 행</div>
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">오류</div>
-          <div className={`tp-summary-value${hasQueriedScope && plan.errCount > 0 ? ' is-bad' : ''}`}>{hasQueriedScope ? plan.errCount : 0}</div>
+          <div className={`tp-summary-value${expandedCounts.err > 0 ? ' is-bad' : ''}`}>{expandedCounts.err}</div>
           <div className="tp-summary-sub">수정 후 재계산 필요</div>
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">경고</div>
-          <div className="tp-summary-value">{hasQueriedScope ? plan.warnCount : 0}</div>
+          <div className="tp-summary-value">{expandedCounts.warn}</div>
           <div className="tp-summary-sub">확인 권장 행</div>
         </div>
       </div>
