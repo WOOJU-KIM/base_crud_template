@@ -934,6 +934,8 @@ export interface GanttSegment {
   wafers?: number;
   wafersDone?: number;
   estTestMin?: number;
+  /** 실제 Test 시간(분) — 완료 lot만. 예측(estTestMin)과의 정합성 확인용 */
+  actualTestMin?: number;
   minPerWafer?: number;
   priority?: WaitingLot['priority'];
   /** 후속 순서 (1부터, 대기 큐 lot만) */
@@ -965,6 +967,18 @@ export function ganttSchedule(line: LineData, eq: Equipment): GanttSegment[] {
     const wafers = Math.max(8, p.wafers - (rng() < 0.22 ? 1 : 0));
     const est = estimateTestTime(p, wafers, eq.process, rng);
     seq += 1 + Math.floor(rng() * 7);
+    // 완료 lot: 간트 구간 길이 = 실제 Test 시간. 예상 시간은 실제와
+    // ±12% 안팎 어긋나게 역산해 예측 정합성을 볼 수 있게 한다.
+    // 매당 시간도 예상 시간(셋업 포함)에서 역산해 서로 맞춘다.
+    const actualTestMin = kind === 'completed' ? Math.max(1, end - start) : undefined;
+    const estTestMin =
+      actualTestMin !== undefined
+        ? Math.max(1, Math.round(actualTestMin / (0.88 + rng() * 0.24)))
+        : Math.max(1, end - start);
+    const minPerWafer =
+      actualTestMin !== undefined
+        ? Math.max(0.1, Math.round(((estTestMin - est.setupMin) / wafers) * 10) / 10)
+        : est.minPerWafer;
     segments.push({
       key: `${eq.id}-${kind}-${start}`,
       kind,
@@ -977,8 +991,9 @@ export function ganttSchedule(line: LineData, eq: Equipment): GanttSegment[] {
       testItem: est.testItem,
       wafers,
       wafersDone: kind === 'completed' ? wafers : 0,
-      estTestMin: Math.max(1, end - start),
-      minPerWafer: est.minPerWafer,
+      estTestMin,
+      actualTestMin,
+      minPerWafer,
       note,
     });
   };

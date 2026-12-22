@@ -11,12 +11,10 @@ import {
   ganttSchedule,
   avgEtaMin,
   avgOee,
-  bottleneckProcess,
   endingSoonEquipment,
   errorEquipment,
   filterEquipment,
   nextLotsOf,
-  processStats,
   sortQueue,
   statusCounts,
   urgentLots,
@@ -36,7 +34,7 @@ import './mainDashboard.css';
  * 보고, KPI·지금 봐야 할 것·대기 큐는 전부 선택 라인
  * 기준으로 계산한다. 전체 합산은 탭 옆 작은 숫자로만 표시한다.
  * 온도 구간(상온/고온/저온/Retest)은 그룹 기준이 아니라 설비·lot
- * 속성으로만 표시하고, 병목 카드에서만 측정 구간 단위로 본다.
+ * 속성으로만 표시한다. 지금 봐야 할 것은 에러·종료 임박·긴급 대기·Hold Lot이다.
  * 대기 lot에는 예상 Test 시간(셋업·온도 안정화 + 매수 × 매당 시간)을 표시한다.
  * 설비현황은 00~24시 타임 간트다. 그룹 없이 설비 행만 쭉 나오고,
  * 완료/진행 중/진행 예정 lot을 색으로 구분한다. lot에 마우스를 올리면
@@ -60,7 +58,6 @@ const fmtRemain = (min: number) =>
 const fmtWait = (min: number) =>
   min < 60 ? `${min}분 대기` : `${Math.floor(min / 60)}시간 ${min % 60}분 대기`;
 /** 예상 Test 시간 등 분 단위 소요 시간 */
-const shortProcess = (process: string) => process.split(' · ')[0];
 const fmtDuration = (min: number) =>
   min < 60 ? `${min}분` : `${Math.floor(min / 60)}시간 ${min % 60}분`;
 
@@ -411,7 +408,7 @@ function GanttTooltip({ hover }: { hover: GanttHover }) {
   const { eq, seg } = hover;
   const W = 320;
   const x = Math.max(8, Math.min(hover.x + 14, window.innerWidth - W - 8));
-  const y = Math.max(8, Math.min(hover.y + 16, window.innerHeight - 300));
+  const y = Math.max(8, Math.min(hover.y + 16, window.innerHeight - 340));
   const progress =
     seg.wafers && seg.wafersDone !== undefined
       ? Math.round((seg.wafersDone / seg.wafers) * 100)
@@ -459,6 +456,27 @@ function GanttTooltip({ hover }: { hover: GanttHover }) {
             </dd>
           </div>
         )}
+        {seg.kind === 'completed' &&
+          seg.actualTestMin !== undefined &&
+          seg.estTestMin !== undefined &&
+          (() => {
+            const diff = seg.actualTestMin - seg.estTestMin;
+            const pct = (diff / seg.estTestMin) * 100;
+            const sign = diff > 0 ? '+' : '';
+            return (
+              <div>
+                <dt>실제 Test 시간</dt>
+                <dd>
+                  {fmtDuration(seg.actualTestMin)}{' '}
+                  <span className={diff > 0 ? 'md-gantt-tip-over' : 'md-gantt-tip-under'}>
+                    ({sign}
+                    {diff}분 · {sign}
+                    {pct.toFixed(1)}%)
+                  </span>
+                </dd>
+              </div>
+            );
+          })()}
         {seg.queueOrder !== undefined && (
           <div>
             <dt>후속 순서</dt>
@@ -860,7 +878,7 @@ export function MainDashboardPage() {
   }, [queue, queueQuery, queuePriority, queueState]);
   const wip = useMemo(() => wipSummary(line), [line]);
   const urgent = useMemo(() => urgentLots(line), [line]);
-  const bn = useMemo(() => bottleneckProcess(line), [line]);
+  const holdLots = useMemo(() => line.equipment.filter((e) => e.holdLot && e.lot), [line]);
 
   const filtering = statusFilter !== 'all' || query.trim() !== '';
   const visible = useMemo(
@@ -879,14 +897,6 @@ export function MainDashboardPage() {
   const utilization = line.equipment.length
     ? Math.round((counts.running / line.equipment.length) * 100)
     : 0;
-  // 병목 카드용 측정 구간별 앞단 대기 순위 (설비 1대당 대기 lot 순)
-  const processRanking = useMemo(
-    () =>
-      [...processStats(line)].sort(
-        (a, b) => b.waitingLots / Math.max(1, b.total) - a.waitingLots / Math.max(1, a.total)
-      ),
-    [line]
-  );
   const popupEq = popup
     ? (line.equipment.find((e) => e.id === popup.id) ?? null)
     : null;
@@ -1003,12 +1013,6 @@ export function MainDashboardPage() {
     scrollToId(`md-gantt-row-${id}`);
   };
 
-  // 병목 카드에서 측정 구간을 고르면 그 구간 설비만 검색해 보여준다
-  const jumpToProcess = (process: string) => {
-    setStatusFilter('all');
-    setQuery(process);
-    scrollToId('md-groups');
-  };
 
   return (
     <div className="md-page">
@@ -1193,7 +1197,7 @@ export function MainDashboardPage() {
                 <p className="md-attention-empty">에러 설비가 없습니다.</p>
               ) : (
                 <ul>
-                  {errors.slice(0, 3).map((eq) => (
+                  {errors.slice(0, 2).map((eq) => (
                     <li key={eq.id} className={`md-alarm-row${newAlarmIds.has(eq.id) ? ' is-new' : ''}`}>
                       <button
                         type="button"
@@ -1226,7 +1230,7 @@ export function MainDashboardPage() {
                   ))}
                 </ul>
               )}
-              {errors.length > 3 && (
+              {errors.length > 2 && (
                 <button
                   type="button"
                   className="md-attention-more"
@@ -1235,7 +1239,7 @@ export function MainDashboardPage() {
                     scrollToId('md-groups');
                   }}
                 >
-                  에러 설비만 보기 (외 {errors.length - 3}대)
+                  에러 설비만 보기 (외 {errors.length - 2}대)
                 </button>
               )}
             </article>
@@ -1252,7 +1256,7 @@ export function MainDashboardPage() {
                 <p className="md-attention-empty">1시간 내 종료 예정 lot이 없습니다.</p>
               ) : (
                 <ul>
-                  {endingSoon.slice(0, 6).map((eq) => (
+                  {endingSoon.slice(0, 3).map((eq) => (
                     <li key={eq.id}>
                       <button
                         type="button"
@@ -1288,7 +1292,7 @@ export function MainDashboardPage() {
                 <p className="md-attention-empty">긴급 대기 lot이 없습니다.</p>
               ) : (
                 <ul>
-                  {urgent.slice(0, 6).map((w) => (
+                  {urgent.slice(0, 3).map((w) => (
                     <li key={w.lotId}>
                       <button
                         type="button"
@@ -1313,35 +1317,40 @@ export function MainDashboardPage() {
 
             <article className="md-attention-card">
               <header>
-                <span className="md-attention-title">병목 측정 구간</span>
+                <span className="md-attention-title">Hold Lot</span>
+                <strong className={holdLots.length > 0 ? 'is-alert' : ''}>
+                  <CountUp value={holdLots.length} flashKey={tick} />
+                  <span className="md-kpi-unit">건</span>
+                </strong>
               </header>
-              <p className="md-bn-process">{shortProcess(bn.process)}</p>
-              <p className="md-attention-bn">
-                앞 대기 {bn.waitingLots} lot · 평균 대기 {fmtDuration(bn.avgWaitMin)} · 가동률{' '}
-                {bn.utilization}%
-              </p>
-              <ul>
-                {processRanking.map((stat, idx) => (
-                  <li key={stat.process}>
-                    <button
-                      type="button"
-                      className="md-attention-row is-compact"
-                      onClick={() => jumpToProcess(stat.process)}
-                      title={`${stat.process} 설비만 보기`}
-                    >
-                      <span className="md-attention-row-top">
-                        <span className="md-bn-rank">{idx + 1}</span>
-                        <span>{shortProcess(stat.process)}</span>
-                        <span className="md-attention-row-side">
-                          앞 대기 {stat.waitingLots} lot · 대당{' '}
-                          {(stat.waitingLots / Math.max(1, stat.total)).toFixed(1)} · 가동률{' '}
-                          {stat.utilization}%
+              {holdLots.length === 0 ? (
+                <p className="md-attention-empty">Hold 중인 lot이 없습니다.</p>
+              ) : (
+                <ul>
+                  {holdLots.slice(0, 3).map((eq) => (
+                    <li key={eq.id}>
+                      <button
+                        type="button"
+                        className="md-attention-row"
+                        onClick={() => jumpToEquipment(eq.id)}
+                        title={`${eq.id} 상세 보기`}
+                      >
+                        <span className="md-attention-row-top">
+                          <strong>{eq.lot?.lotId}</strong>
+                          <span>{eq.lot?.product}</span>
+                          <span className="md-hold">홀드</span>
+                          <span className="md-attention-row-side">{eq.id}</span>
                         </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                        <span className="md-attention-row-sub">
+                          {eq.process} · {eq.lot?.testItem} · wafer {eq.lot?.wafersDone}/{eq.lot?.wafersTotal}매
+                          {eq.since ? ` · ${eq.since}부터` : ''}
+                          {eq.alarm ? ` · 경과 ${fmtDuration(eq.alarm.elapsedMin)} · 담당 ${eq.alarm.owner}` : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </article>
           </div>
         </section>
