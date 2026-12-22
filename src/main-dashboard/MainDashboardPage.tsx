@@ -42,7 +42,7 @@ import './mainDashboard.css';
  * 설비 전체를 한 번에 펼치지 않는다. 에러 설비 셀만 먼저 보여주고,
  * 전체 보기를 누르거나 검색·필터할 때만 셀 그리드 전체가 나온다.
  * 우측 레일은 없고 설비현황이 전체 폭을 쓴다. 설비 상세는 셀에
- * 마우스를 올리면 1초 뒤 팝업으로 뜬다(기존 툴팁 정보 + 상세).
+ * 마우스를 올리면 바로 팝업으로 뜬다(기존 툴팁 정보 + 상세). 클릭 고정은 없다.
  * 실제 MES 연동 전이라 시뮬레이션 데이터. 모든 숫자는
  * mainDashboardData의 같은 데이터에서 계산한다.
  */
@@ -322,7 +322,6 @@ function EquipmentCell({
   selected,
   showProcess,
   animIndex,
-  onSelect,
   onHoverStart,
   onHoverEnd,
 }: {
@@ -330,7 +329,6 @@ function EquipmentCell({
   selected: boolean;
   showProcess: boolean;
   animIndex: number;
-  onSelect: (id: string, el: HTMLElement) => void;
   onHoverStart: (id: string, el: HTMLElement) => void;
   onHoverEnd: (id: string) => void;
 }) {
@@ -357,7 +355,6 @@ function EquipmentCell({
           ...(animIndex < 24 ? { animationDelay: `${animIndex * 18}ms` } : {}),
         } as React.CSSProperties
       }
-      onClick={(e) => onSelect(eq.id, e.currentTarget)}
       onMouseEnter={(e) => onHoverStart(eq.id, e.currentTarget)}
       onMouseLeave={() => onHoverEnd(eq.id)}
       onFocus={(e) => onHoverStart(eq.id, e.currentTarget)}
@@ -619,16 +616,13 @@ export function MainDashboardPage() {
   // 라인 탭 — 한 라인을 골라 본다. 설비 그리드는 기본 전체 표시.
   const [selectedLineId, setSelectedLineId] = useState(LINE_DATA[0].id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // 설비 상세 팝업 — 셀 호버 1초 뒤 표시, 클릭하면 고정
+  // 설비 상세 팝업 — 셀 호버 즉시 표시, 클릭 고정은 없다
   const [popup, setPopup] = useState<{
     id: string;
     x: number;
     y: number;
-    pinned: boolean;
   } | null>(null);
-  const hoverTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
-  const closedHoverIdRef = useRef<string | null>(null);
   const popupRef = useRef<HTMLElement | null>(null);
   const [tick, setTick] = useState(0);
   const [updatedAt, setUpdatedAt] = useState(() => new Date());
@@ -819,47 +813,31 @@ export function MainDashboardPage() {
     const y = Math.max(8, Math.min(r.top, window.innerHeight - 568));
     return { x, y };
   };
-  const clearHoverTimer = () => {
-    if (hoverTimerRef.current !== null) {
-      window.clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-  };
   const clearHideTimer = () => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
   };
-  const openPopup = (id: string, el: HTMLElement, pinned: boolean) => {
-    clearHoverTimer();
+  const openPopup = (id: string, el: HTMLElement) => {
     clearHideTimer();
     setSelectedId(id);
-    setPopup({ id, ...popupPos(el), pinned });
+    setPopup({ id, ...popupPos(el) });
   };
-  // 셀에 마우스를 올리면 1초 뒤 상세 팝업 (기존 툴팁 + 상세)
+  // 셀에 마우스를 올리면 바로 상세 팝업 (기존 툴팁 + 상세)
   const hoverStart = (id: string, el: HTMLElement) => {
     clearHideTimer();
     if (popup?.id === id) return;
-    if (closedHoverIdRef.current === id) return;
-    clearHoverTimer();
-    hoverTimerRef.current = window.setTimeout(() => {
-      hoverTimerRef.current = null;
-      if (document.body.contains(el)) openPopup(id, el, false);
-    }, 1000);
+    openPopup(id, el);
   };
   const hoverEnd = (id: string) => {
-    clearHoverTimer();
-    if (closedHoverIdRef.current === id) closedHoverIdRef.current = null;
-    if (popup?.id === id && !popup.pinned) {
+    if (popup?.id === id) {
       clearHideTimer();
       hideTimerRef.current = window.setTimeout(() => setPopup(null), 160);
     }
   };
   const closePopup = () => {
-    clearHoverTimer();
     clearHideTimer();
-    if (popup && !popup.pinned) closedHoverIdRef.current = popup.id;
     setPopup(null);
   };
   // 팝업 실제 높이에 맞춰 화면 밖으로 나가지 않게 보정
@@ -877,10 +855,10 @@ export function MainDashboardPage() {
     };
     const onScroll = (e: Event) => {
       if (popupRef.current?.contains(e.target as Node)) return;
-      if (!popup.pinned) setPopup(null);
+      setPopup(null);
     };
     const onResize = () => setPopup(null);
-    // 팝업·셀 바깥 아무데나 누르면 닫힌다 (고정 상태 포함)
+    // 팝업·셀 바깥 아무데나 누르면 닫힌다
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (popupRef.current?.contains(target)) return;
@@ -924,21 +902,17 @@ export function MainDashboardPage() {
     setQuery('');
     setSelectedId(null);
     setPopup(null);
-    clearHoverTimer();
     setQueueQuery('');
   };
 
-  // 큐·요약에서 설비를 고르면 필터를 풀고 셀로 이동한 뒤
-  // 상세 팝업을 고정으로 띄운다
+  // 큐·요약에서 설비를 고르면 필터를 풀고 셀로 이동만 한다.
+  // 상세 팝업은 셀에 마우스를 올렸을 때만 뜬다.
   const jumpToEquipment = (id: string) => {
     setStatusFilter('all');
     setQuery('');
     setSelectedId(id);
+    setPopup(null);
     scrollToId(`md-cell-${id}`);
-    window.setTimeout(() => {
-      const el = document.getElementById(`md-cell-${id}`);
-      if (el) openPopup(id, el, true);
-    }, 420);
   };
 
   // 병목 카드에서 측정 구간을 고르면 그 구간 설비만 검색해 보여준다
@@ -1371,7 +1345,7 @@ export function MainDashboardPage() {
             <div className="md-groups-head">
               <Heading level={5}>설비 현황</Heading>
               <Text type="supporting" color="secondary">
-                설비에 마우스를 올리면 1초 뒤 상세가 뜹니다
+                설비에 마우스를 올리면 상세가 뜹니다
               </Text>
             </div>
             <section
@@ -1418,10 +1392,6 @@ export function MainDashboardPage() {
                         selected={eq.id === selectedId}
                         showProcess
                         animIndex={animCounter++}
-                        onSelect={(id, el) => {
-                          if (popup?.id === id && popup.pinned) closePopup();
-                          else openPopup(id, el, true);
-                        }}
                         onHoverStart={hoverStart}
                         onHoverEnd={hoverEnd}
                       />
@@ -1592,7 +1562,7 @@ export function MainDashboardPage() {
         </section>
       </VStack>
 
-      {/* 설비 상세 팝업 — 셀 호버 1초 뒤, 클릭하면 고정 */}
+      {/* 설비 상세 팝업 — 셀 호버 즉시 표시 */}
       {popup && popupEq && (
         <DetailPanel
           line={line}
@@ -1604,10 +1574,8 @@ export function MainDashboardPage() {
           popupRef={popupRef}
           onPopupEnter={clearHideTimer}
           onPopupLeave={() => {
-            if (!popup.pinned) {
-              clearHideTimer();
-              hideTimerRef.current = window.setTimeout(() => setPopup(null), 160);
-            }
+            clearHideTimer();
+            hideTimerRef.current = window.setTimeout(() => setPopup(null), 160);
           }}
         />
       )}
