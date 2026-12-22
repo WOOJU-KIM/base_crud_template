@@ -1299,7 +1299,7 @@ export function MainDashboardPage() {
         <>
         {/* 툴바: 검색 + 상태 칩 + 밀도 */}
         <div className="md-toolbar">
-          <div className="md-search md-search-pill">
+          <div className="md-search md-search-equip">
             <input
               type="search"
               value={query}
@@ -1367,12 +1367,6 @@ export function MainDashboardPage() {
         <div className="md-layout">
           {/* 선택 라인 설비 — 기본 전체 표시, 필터·검색 시 매칭만 */}
           <div id="md-groups" className="md-groups">
-            <div className="md-groups-head">
-              <Heading level={5}>설비 현황</Heading>
-              <Text type="supporting" color="secondary">
-                lot에 마우스를 올리면 상세가 바로 뜹니다
-              </Text>
-            </div>
             <section
               className={`md-group is-open${errors.length > 0 ? ' has-error' : ''}`}
               aria-label="설비 현황"
@@ -1484,14 +1478,6 @@ export function MainDashboardPage() {
         {/* DC 대기 Lot 큐 테이블 (예상 Test 시간 포함) */}
         <section id="md-queue" className="md-queue-table-section" aria-label="DC 대기 Lot 큐">
           <div className="md-queue-top">
-            <div className="md-queue-table-head">
-              <Heading level={5}>DC 대기 Lot 큐</Heading>
-              <Text type="supporting" color="secondary">
-                총 {queue.length} lot · {fmt(queue.reduce((sum, w) => sum + w.wafers, 0))} wafer ·
-                긴급 {urgent.length}건 · 총 예상 Test 시간{' '}
-                {fmtDuration(queue.reduce((sum, w) => sum + w.estTestMin, 0))}
-              </Text>
-            </div>
             <div className="md-queue-controls">
               <div className="md-search">
                 <input
