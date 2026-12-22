@@ -1153,17 +1153,6 @@ button.md-kpi-item:hover:not(:disabled) {
   font-weight: 500;
   color: var(--color-text-secondary, #737373);
 }
-.md-line-tab-error {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--color-error, #dc2626);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.55;
-  text-align: center;
-}
 .md-line-total {
   font-size: 12px;
   color: var(--color-text-secondary, #737373);
@@ -1376,7 +1365,6 @@ button.md-kpi-item:hover:not(:disabled) {
   font-weight: 750;
 }
 .md-line-tab-count { font-size: 12px; font-weight: 500; color: var(--color-text-secondary, #737373); }
-.md-line-tab-error { min-width: 22px; padding: 0 6px; }
 .md-line-tab.is-active {
   background: #eff6ff;
   border-color: #93c5fd;
@@ -1744,27 +1732,27 @@ button.md-kpi-item:hover:not(:disabled) {
    라인 전환 행 stagger · 숫자 하이라이트(CountUp) · 툴팁 scale+fade.
    흰색 Astryx 톤 유지, 과하지 않게. */
 
-/* 현재 시각선: 은은한 맥동 + tick(30초)마다 1분씩 오른쪽으로.
-   left 전환을 tick 간격과 같은 30초 linear로 둬 끊기지 않고 흐른다. */
+/* 현재 시각선: 실제 시스템 시각 기준, 분 단위 갱신.
+   left 전환을 60초 linear로 둬 다음 분까지 끊기지 않고 흐른다. */
 @keyframes md-now-pulse {
   0%, 100% { opacity: 0.55; box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
   50% { opacity: 0.95; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0); }
 }
 .md-gantt-now {
   animation: md-now-pulse 2.2s ease-in-out infinite;
-  transition: left 30s linear;
+  transition: left 60s linear;
 }
 .md-gantt-now-label {
   animation: md-now-pulse 2.2s ease-in-out infinite;
   border-radius: 3px; padding: 0 2px;
-  transition: left 30s linear;
+  transition: left 60s linear;
 }
 
 /* 진행 중 lot: 사선 shimmer 없이, 채움 끝이 현재 세로선에 붙어
    현재선이 갈수록 점점 넓어진다. 따로 움직이는 애니메이션 없음. */
 .md-gantt-seg.is-running .md-gantt-seg-progress {
   background-color: #2563eb;
-  transition: width 30s linear;
+  transition: width 60s linear;
 }
 
 /* 에러 lot: 빨간 현재 lot 박스 점멸 */
