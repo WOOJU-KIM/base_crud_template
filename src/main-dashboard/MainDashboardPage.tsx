@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Heading } from '@astryxdesign/core/Heading';
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from '@astryxdesign/core/SegmentedControl';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   ALL_LINES,
+  GANTT_NOW_MIN,
   LINE_DATA,
+  ganttClock,
+  ganttSchedule,
   avgEtaMin,
   avgOee,
   bottleneckProcess,
@@ -18,7 +17,6 @@ import {
   filterEquipment,
   nextLotsOf,
   processStats,
-  sortEquipment,
   sortQueue,
   statusCounts,
   urgentLots,
@@ -27,6 +25,7 @@ import {
   type Equipment,
   type EquipmentStatus,
   type EquipmentType,
+  type GanttSegment,
   type LineData,
 } from './mainDashboardData';
 import './mainDashboard.css';
@@ -39,10 +38,9 @@ import './mainDashboard.css';
  * 온도 구간(상온/고온/저온/Retest)은 그룹 기준이 아니라 설비·lot
  * 속성으로만 표시하고, 병목 카드에서만 측정 구간 단위로 본다.
  * 대기 lot에는 예상 Test 시간(셋업·온도 안정화 + 매수 × 매당 시간)을 표시한다.
- * 설비 전체를 한 번에 펼치지 않는다. 에러 설비 셀만 먼저 보여주고,
- * 전체 보기를 누르거나 검색·필터할 때만 셀 그리드 전체가 나온다.
- * 우측 레일은 없고 설비현황이 전체 폭을 쓴다. 설비 상세는 셀에
- * 마우스를 올리면 바로 팝업으로 뜬다(기존 툴팁 정보 + 상세). 클릭 고정은 없다.
+ * 설비현황은 00~24시 타임 간트다. 그룹 없이 설비 행만 쭉 나오고,
+ * 완료/진행 중/진행 예정 lot을 색으로 구분한다. lot에 마우스를 올리면
+ * lot 상세가 바로 뜨고, 설비명에 올리면 설비 상세 팝업이 뜬다.
  * 실제 MES 연동 전이라 시뮬레이션 데이터. 모든 숫자는
  * mainDashboardData의 같은 데이터에서 계산한다.
  */
@@ -299,91 +297,177 @@ function EquipmentIcon({ type }: { type: EquipmentType }) {
   }
 }
 
-/* ---------- 설비 셀 ---------- */
+/* ---------- 설비 타임 간트 (00~24시) ---------- */
 
-function cellTitle(eq: Equipment): string {
-  const parts = [`${eq.id} ${eq.name} · ${eq.process} · ${STATUS_META[eq.status].label}`];
-  if (eq.lot) {
-    parts.push(
-      `${eq.lot.lotId} ${eq.lot.product} (${eq.lot.device}) ${eq.lot.wafersDone}/${eq.lot.wafersTotal} wafer`
-    );
-    parts.push(
-      eq.status === 'running'
-        ? `종료 ${eq.lot.eta} · ${fmtRemain(eq.lot.remainMin)} 남음`
-        : 'lot 홀드 중'
-    );
-  }
-  if (eq.note) parts.push(`${eq.since ? `${eq.since}부터 ` : ''}${eq.note}`);
-  return parts.join('\n');
+const GANTT_KIND_META: Record<GanttSegment['kind'], string> = {
+  completed: '완료',
+  running: '진행 중',
+  upcoming: '진행 예정',
+  error: '에러 · 홀드',
+  maintenance: '점검',
+  idle: '대기 · 유휴',
+};
+
+interface GanttHover {
+  eq: Equipment;
+  seg: GanttSegment;
+  x: number;
+  y: number;
 }
 
-function EquipmentCell({
+function GanttRow({
+  line,
   eq,
   selected,
-  showProcess,
-  animIndex,
-  onHoverStart,
-  onHoverEnd,
+  onHoverLot,
+  onLeaveLot,
+  onHoverEquip,
+  onLeaveEquip,
 }: {
+  line: LineData;
   eq: Equipment;
   selected: boolean;
-  showProcess: boolean;
-  animIndex: number;
-  onHoverStart: (id: string, el: HTMLElement) => void;
-  onHoverEnd: (id: string) => void;
+  onHoverLot: (hover: GanttHover) => void;
+  onLeaveLot: () => void;
+  onHoverEquip: (id: string, el: HTMLElement) => void;
+  onLeaveEquip: (id: string) => void;
 }) {
+  const segments = useMemo(() => ganttSchedule(line, eq), [line, eq]);
   const meta = STATUS_META[eq.status];
-  const progress = eq.lot ? (eq.lot.wafersDone / eq.lot.wafersTotal) * 100 : 0;
-  const topRight =
-    eq.status === 'running' && eq.lot
-      ? eq.lot.eta
-      : eq.status === 'error'
-        ? '에러'
-        : meta.label;
+  const pct = (min: number) => `${(min / 1440) * 100}%`;
   return (
-    <button
-      type="button"
-      id={`md-cell-${eq.id}`}
-      aria-pressed={selected}
-      aria-label={cellTitle(eq).replace(/\n/g, ', ')}
-      className={`md-cell is-${eq.status}${selected ? ' is-selected' : ''}${
-        animIndex < 24 ? ' md-anim-in' : ''
-      }`}
-      style={
-        {
-          '--cell-status': meta.color,
-          ...(animIndex < 24 ? { animationDelay: `${animIndex * 18}ms` } : {}),
-        } as React.CSSProperties
-      }
-      onMouseEnter={(e) => onHoverStart(eq.id, e.currentTarget)}
-      onMouseLeave={() => onHoverEnd(eq.id)}
-      onFocus={(e) => onHoverStart(eq.id, e.currentTarget)}
-      onBlur={() => onHoverEnd(eq.id)}
+    <div
+      id={`md-gantt-row-${eq.id}`}
+      className={`md-gantt-row${selected ? ' is-selected' : ''}`}
     >
-      <span className="md-cell-top">
-        <span className={`md-status-dot${eq.status === 'error' ? ' is-pulse' : eq.status === 'maintenance' ? ' is-breathe' : ''}`} />
-        <strong className="md-cell-id">{eq.id}</strong>
-        <span className="md-cell-eta">{topRight}</span>
-      </span>
-      <span className="md-cell-lot">
-        {eq.lot ? eq.lot.lotId : eq.status === 'maintenance' ? '점검 중' : 'lot 없음'}
-        {eq.holdLot && <span className="md-hold"> 홀드</span>}
-      </span>
-      <span className="md-cell-sub">
-        {showProcess && <span className="md-cell-process">{eq.process} · </span>}
-        {eq.lot
-          ? `${eq.lot.product} · ${eq.lot.wafersDone}/${eq.lot.wafersTotal}`
-          : eq.since
-            ? `${eq.since}부터`
-            : ''}
-      </span>
-      <span className="md-cell-bar" aria-hidden="true">
+      <button
+        type="button"
+        id={`md-cell-${eq.id}`}
+        className="md-gantt-equip"
+        aria-label={`${eq.id} ${eq.name} ${eq.process} ${meta.label} 상세`}
+        onMouseEnter={(e) => onHoverEquip(eq.id, e.currentTarget)}
+        onMouseLeave={() => onLeaveEquip(eq.id)}
+        onFocus={(e) => onHoverEquip(eq.id, e.currentTarget)}
+        onBlur={() => onLeaveEquip(eq.id)}
+      >
         <span
-          className="md-cell-bar-fill"
-          style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+          className={`md-status-dot${eq.status === 'error' ? ' is-pulse' : eq.status === 'maintenance' ? ' is-breathe' : ''}`}
+          style={{ background: meta.color }}
         />
-      </span>
-    </button>
+        <span className="md-gantt-equip-main">
+          <strong>{eq.id}</strong>
+          <span>{eq.process}</span>
+        </span>
+        <span className="md-gantt-equip-status" style={{ color: meta.color }}>
+          {meta.label}
+        </span>
+      </button>
+      <div className="md-gantt-track">
+        {segments.map((seg) => {
+          const progress =
+            seg.kind === 'running' && seg.wafers
+              ? Math.round(((seg.wafersDone ?? 0) / seg.wafers) * 100)
+              : null;
+          const label =
+            seg.lotId ??
+            (seg.kind === 'maintenance' ? '점검' : seg.kind === 'idle' ? '대기' : '');
+          return (
+            <button
+              key={seg.key}
+              type="button"
+              className={`md-gantt-seg is-${seg.kind}${seg.priority === '긴급' ? ' is-urgent' : ''}`}
+              style={{ left: pct(seg.startMin), width: pct(seg.endMin - seg.startMin) }}
+              aria-label={`${GANTT_KIND_META[seg.kind]} ${seg.lotId ?? ''} ${ganttClock(seg.startMin)}부터 ${ganttClock(seg.endMin)}까지`}
+              onMouseEnter={(e) =>
+                onHoverLot({ eq, seg, x: e.clientX, y: e.clientY })
+              }
+              onMouseMove={(e) =>
+                onHoverLot({ eq, seg, x: e.clientX, y: e.clientY })
+              }
+              onMouseLeave={onLeaveLot}
+              onFocus={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                onHoverLot({ eq, seg, x: r.left, y: r.bottom });
+              }}
+              onBlur={onLeaveLot}
+            >
+              {progress !== null && (
+                <span className="md-gantt-seg-progress" style={{ width: `${progress}%` }} />
+              )}
+              <span className="md-gantt-seg-label">
+                {label}
+                {seg.queueOrder ? <em>후속{seg.queueOrder}</em> : null}
+              </span>
+            </button>
+          );
+        })}
+        <span className="md-gantt-now" style={{ left: pct(GANTT_NOW_MIN) }} aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+function GanttTooltip({ hover }: { hover: GanttHover }) {
+  const { eq, seg } = hover;
+  const W = 320;
+  const x = Math.max(8, Math.min(hover.x + 14, window.innerWidth - W - 8));
+  const y = Math.max(8, Math.min(hover.y + 16, window.innerHeight - 300));
+  const progress =
+    seg.wafers && seg.wafersDone !== undefined
+      ? Math.round((seg.wafersDone / seg.wafers) * 100)
+      : null;
+  return (
+    <div
+      className={`md-gantt-tip is-${seg.kind}`}
+      style={{ left: x, top: y, width: W }}
+      role="tooltip"
+    >
+      <div className="md-gantt-tip-head">
+        <span className="md-gantt-tip-kind">{GANTT_KIND_META[seg.kind]}</span>
+        <strong>{seg.lotId ?? eq.id}</strong>
+        {seg.priority && seg.priority !== '일반' && (
+          <span className={seg.priority === '긴급' ? 'md-urgent' : 'md-high'}>
+            {seg.priority}
+          </span>
+        )}
+        <span className="md-gantt-tip-time">
+          {ganttClock(seg.startMin)} ~ {ganttClock(seg.endMin)}
+        </span>
+      </div>
+      <dl>
+        <div><dt>설비</dt><dd>{eq.id} · {eq.name}</dd></div>
+        {seg.product && (
+          <div><dt>제품</dt><dd>{seg.product}{seg.device ? ` · ${seg.device}` : ''}</dd></div>
+        )}
+        <div><dt>측정 구간</dt><dd>{seg.process}{seg.testItem ? ` · ${seg.testItem}` : ''}</dd></div>
+        {seg.wafers !== undefined && (
+          <div>
+            <dt>웨이퍼</dt>
+            <dd>
+              {seg.kind === 'running' || seg.kind === 'error'
+                ? `${seg.wafersDone ?? 0} / ${seg.wafers}매 (${progress}%)`
+                : `${seg.wafers}매`}
+            </dd>
+          </div>
+        )}
+        {seg.estTestMin !== undefined && (
+          <div>
+            <dt>예상 Test 시간</dt>
+            <dd>
+              {fmtDuration(seg.estTestMin)}
+              {seg.minPerWafer ? ` (${seg.minPerWafer}분/매)` : ''}
+            </dd>
+          </div>
+        )}
+        {seg.queueOrder !== undefined && (
+          <div>
+            <dt>후속 순서</dt>
+            <dd>{seg.queueOrder}번째{seg.waitMin !== undefined ? ` · ${fmtWait(seg.waitMin)}` : ''}</dd>
+          </div>
+        )}
+        {seg.note && <div><dt>비고</dt><dd>{seg.note}</dd></div>}
+      </dl>
+    </div>
   );
 }
 
@@ -607,12 +691,9 @@ function DetailPanel({
 
 /* ---------- 화면 ---------- */
 
-type Density = 'compact' | 'normal';
-
 export function MainDashboardPage() {
   const [statusFilter, setStatusFilter] = useState<EquipmentStatus | 'all'>('all');
   const [query, setQuery] = useState('');
-  const [density, setDensity] = useState<Density>('compact');
   // 라인 탭 — 한 라인을 골라 본다. 설비 그리드는 기본 전체 표시.
   const [selectedLineId, setSelectedLineId] = useState(LINE_DATA[0].id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -622,6 +703,7 @@ export function MainDashboardPage() {
     x: number;
     y: number;
   } | null>(null);
+  const [ganttHover, setGanttHover] = useState<GanttHover | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const popupRef = useRef<HTMLElement | null>(null);
   const [tick, setTick] = useState(0);
@@ -785,9 +867,15 @@ export function MainDashboardPage() {
     () => filterEquipment(line, statusFilter, query),
     [line, statusFilter, query]
   );
-  // 설비 그리드 — 에러 우선·종료 임박 순. 기본은 전체 설비를 다 보여주고,
-  // 상태 필터·검색 시에는 매칭 셀만 나온다.
-  const shownEquipment = useMemo(() => sortEquipment(visible), [visible]);
+  // 간트 행 — 그룹 없이. 에러·홀드 설비가 맨 위, 그 아래는 기존 순서 유지.
+  const shownEquipment = useMemo(() => {
+    const priority = (eq: (typeof visible)[number]) =>
+      eq.status === 'error' || eq.holdLot ? 0 : 1;
+    return visible
+      .map((eq, index) => ({ eq, index }))
+      .sort((a, b) => priority(a.eq) - priority(b.eq) || a.index - b.index)
+      .map(({ eq }) => eq);
+  }, [visible]);
   const utilization = line.equipment.length
     ? Math.round((counts.running / line.equipment.length) * 100)
     : 0;
@@ -912,7 +1000,7 @@ export function MainDashboardPage() {
     setQuery('');
     setSelectedId(id);
     setPopup(null);
-    scrollToId(`md-cell-${id}`);
+    scrollToId(`md-gantt-row-${id}`);
   };
 
   // 병목 카드에서 측정 구간을 고르면 그 구간 설비만 검색해 보여준다
@@ -921,8 +1009,6 @@ export function MainDashboardPage() {
     setQuery(process);
     scrollToId('md-groups');
   };
-
-  let animCounter = 0;
 
   return (
     <div className="md-page">
@@ -1325,27 +1411,15 @@ export function MainDashboardPage() {
               )}
             </span>
           </div>
-          <div className="md-density">
-            <span className="md-density-label">밀도</span>
-            <SegmentedControl
-              label="밀도"
-              size="sm"
-              value={density}
-              onChange={(v) => setDensity(v as Density)}
-            >
-              <SegmentedControlItem value="compact" label="조밀" />
-              <SegmentedControlItem value="normal" label="보통" />
-            </SegmentedControl>
-          </div>
         </div>
 
         <div className="md-layout">
           {/* 선택 라인 설비 — 기본 전체 표시, 필터·검색 시 매칭만 */}
-          <div id="md-groups" className={`md-groups is-${density}`}>
+          <div id="md-groups" className="md-groups">
             <div className="md-groups-head">
               <Heading level={5}>설비 현황</Heading>
               <Text type="supporting" color="secondary">
-                설비에 마우스를 올리면 상세가 뜹니다
+                lot에 마우스를 올리면 상세가 바로 뜹니다
               </Text>
             </div>
             <section
@@ -1381,19 +1455,49 @@ export function MainDashboardPage() {
                 {errors.length > 0 && (
                   <span className="md-group-error">에러 {errors.length}대</span>
                 )}
+                <span className="md-gantt-legend" aria-label="간트 색 범례">
+                  <span><i className="is-completed" />완료</span>
+                  <span><i className="is-running" />진행 중</span>
+                  <span><i className="is-upcoming" />진행 예정</span>
+                  <span><i className="is-error" />에러</span>
+                  <span><i className="is-maintenance" />점검</span>
+                </span>
               </div>
-              <div className="md-group-body">
+              <div className="md-group-body md-gantt-body">
                 {shownEquipment.length > 0 ? (
-                  <div className="md-cell-grid" key={`${selectedLineId}-${statusFilter}`}>
+                  <div className="md-gantt" key={selectedLineId}>
+                    <div className="md-gantt-head">
+                      <span className="md-gantt-head-equip">
+                        설비 · 현재 {ganttClock(GANTT_NOW_MIN)}
+                      </span>
+                      <span className="md-gantt-head-track">
+                        {Array.from({ length: 25 }, (_, h) => (
+                          <span
+                            key={h}
+                            className="md-gantt-hour"
+                            style={{ left: `${(h / 24) * 100}%` }}
+                          >
+                            {String(h).padStart(2, '0')}
+                          </span>
+                        ))}
+                        <span
+                          className="md-gantt-now-label"
+                          style={{ left: `${(GANTT_NOW_MIN / 1440) * 100}%` }}
+                        >
+                          현재
+                        </span>
+                      </span>
+                    </div>
                     {shownEquipment.map((eq) => (
-                      <EquipmentCell
+                      <GanttRow
                         key={eq.id}
+                        line={line}
                         eq={eq}
                         selected={eq.id === selectedId}
-                        showProcess
-                        animIndex={animCounter++}
-                        onHoverStart={hoverStart}
-                        onHoverEnd={hoverEnd}
+                        onHoverLot={setGanttHover}
+                        onLeaveLot={() => setGanttHover(null)}
+                        onHoverEquip={hoverStart}
+                        onLeaveEquip={hoverEnd}
                       />
                     ))}
                   </div>
@@ -1562,7 +1666,10 @@ export function MainDashboardPage() {
         </section>
       </VStack>
 
-      {/* 설비 상세 팝업 — 셀 호버 즉시 표시 */}
+      {/* 간트 lot 호버 상세 — 즉시 표시 */}
+      {ganttHover && <GanttTooltip hover={ganttHover} />}
+
+      {/* 설비 상세 팝업 — 설비명 호버 즉시 표시 */}
       {popup && popupEq && (
         <DetailPanel
           line={line}

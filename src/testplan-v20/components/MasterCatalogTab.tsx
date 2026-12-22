@@ -2815,10 +2815,10 @@ export function MasterCatalogTab({
             icon={<Download size={13} />}
             label={
               activeSection === 'type'
-                ? 'Type 엑셀 내보내기'
+                ? 'Type 내보내기'
                 : activeSection === 'category'
-                ? 'Category 엑셀 내보내기'
-                : 'Algorithm 엑셀 내보내기'
+                ? 'Category 내보내기'
+                : 'Algorithm 내보내기'
             }
             onClick={handleExportMasterExcel}
           />

@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAB M14 · DC Test — DC 측정 라인운영 & 병목 인사이트</title>
+  <style>
+    :root {
+      --bg-canvas: #070b12; --bg-surface: #0d131f; --bg-elevated: #121a2a; --bg-hover: #172236;
+      --border-subtle: rgba(148, 163, 184, 0.14); --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #e8eef7; --text-secondary: #9fb0c7; --text-muted: #6c7f99;
+      --accent-cyan: #22d3ee; --accent-emerald: #10b981; --accent-sky: #38bdf8;
+      --accent-indigo: #818cf8; --accent-violet: #a78bfa; --accent-amber: #f59e0b; --accent-red: #f43f5e;
+      --gantt-idle-bg: rgba(30, 41, 59, 0.72); --gantt-idle-stripe: rgba(148, 163, 184, 0.22);
+      --gantt-grid: rgba(148, 163, 184, 0.08); --gantt-row-alt: rgba(255, 255, 255, 0.015);
+      --shadow-panel: 0 8px 24px rgba(0, 0, 0, 0.35);
+      --font-sans: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Inter", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+    html[data-theme="light"] {
+      --bg-canvas: #eef2f6; --bg-surface: #ffffff; --bg-elevated: #f5f7fa; --bg-hover: #e8eef5;
+      --border-subtle: rgba(15, 23, 42, 0.10); --border-strong: rgba(15, 23, 42, 0.22);
+      --text-primary: #0f172a; --text-secondary: #334155; --text-muted: #64748b;
+      --accent-cyan: #0891b2; --accent-emerald: #059669; --accent-sky: #0284c7;
+      --accent-indigo: #4f46e5; --accent-violet: #7c3aed; --accent-amber: #d97706; --accent-red: #e11d48;
+      --gantt-idle-bg: rgba(203, 213, 225, 0.55); --gantt-idle-stripe: rgba(71, 85, 105, 0.22);
+      --gantt-grid: rgba(15, 23, 42, 0.08); --gantt-row-alt: rgba(15, 23, 42, 0.02);
+      --shadow-panel: 0 4px 16px rgba(15, 23, 42, 0.07);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: 13px; line-height: 1.4; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .app { max-width: 1920px; margin: 0 auto; padding: 12px 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 16px; box-shadow: var(--shadow-panel); flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark { width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(135deg, rgba(34,211,238,0.2), rgba(167,139,250,0.22)); border: 1px solid rgba(34,211,238,0.45); display: grid; place-items: center; flex-shrink: 0; }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+    .pill-live { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: var(--accent-emerald); border: 1px solid rgba(16, 185, 129, 0.35); white-space: nowrap; }
+    .dot-live { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-emerald); box-shadow: 0 0 8px var(--accent-emerald); animation: livePulse 2s ease-in-out infinite; }
+    @keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .meta-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
+    .btn-ctrl { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 7px; background: var(--bg-elevated); border: 1px solid var(--border-strong); color: var(--text-primary); font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; white-space: nowrap; }
+    .btn-ctrl:hover { background: var(--bg-hover); border-color: var(--accent-cyan); }
+    .btn-ctrl.btn-sim-active { background: rgba(34, 211, 238, 0.14); border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .exec-strip { display: grid; grid-template-columns: 1.32fr 1.15fr 1fr 1.12fr 1.05fr; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow-panel); }
+    .exec-cell { padding: 11px 14px; border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 4px; position: relative; transition: background 0.18s ease; min-width: 0; }
+    .exec-cell:last-child { border-right: none; }
+    .exec-cell.bottleneck-accent { background: linear-gradient(90deg, rgba(244, 63, 94, 0.12), transparent 85%); }
+    .exec-cell.bottleneck-accent::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent-red); box-shadow: 0 0 10px var(--accent-red); }
+    .exec-label { font-size: 10.5px; font-weight: 600; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+    .exec-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .exec-value-row { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+    .exec-value { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary); }
+    .exec-delta { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; white-space: nowrap; flex-shrink: 0; }
+    .delta-bad { color: var(--accent-red); background: rgba(244, 63, 94, 0.14); }
+    .delta-warn { color: var(--accent-amber); background: rgba(245, 158, 11, 0.14); }
+    .delta-good { color: var(--accent-emerald); background: rgba(16, 185, 129, 0.14); }
+    .delta-info { color: var(--accent-cyan); background: rgba(34, 211, 238, 0.14); }
+    .exec-sub { font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-progress { width: 100%; height: 4px; border-radius: 99px; background: var(--border-subtle); overflow: hidden; margin-top: 2px; }
+    .mini-progress > span { display: block; height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+    .panel { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: var(--shadow-panel); overflow: hidden; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-elevated); flex-wrap: wrap; }
+    .panel-title { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
+    .panel-title .tag { font-size: 10px; font-weight: 600; color: var(--text-muted); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--bg-surface); }
+    .state-badge { font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 99px; white-space: nowrap; flex-shrink: 0; }
+    .badge-bottleneck { background: rgba(244, 63, 94, 0.2); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.42); }
+    .badge-starving { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border: 1px dashed rgba(167, 139, 250, 0.65); }
+    .badge-normal { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    html[data-theme="light"] .badge-bottleneck { color: #be123c; }
+    html[data-theme="light"] .badge-warn { color: #b45309; }
+    html[data-theme="light"] .badge-starving { color: #6d28d9; }
+    html[data-theme="light"] .badge-normal { color: #047857; }
+    .main-grid { display: grid; grid-template-columns: minmax(0, 1fr) 375px; gap: 12px; align-items: start; }
+    .left-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .right-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: sticky; top: 12px; }
+    .gantt-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .filter-pills { display: inline-flex; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+    .pill-btn { border: none; background: transparent; color: var(--text-secondary); font-family: var(--font-sans); font-size: 10.5px; font-weight: 600; padding: 3px 7px; border-radius: 4px; cursor: pointer; transition: all 0.14s ease; white-space: nowrap; }
+    .pill-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
+    .pill-btn.active { background: rgba(34, 211, 238, 0.18); color: var(--accent-cyan); }
+    .search-box { background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 6px; padding: 4px 8px; font-size: 11px; color: var(--text-primary); font-family: var(--font-sans); width: 185px; outline: none; }
+    .search-box:focus { border-color: var(--accent-cyan); }
+    .toggle-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); cursor: pointer; user-select: none; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-surface); }
+    .toggle-check input { accent-color: var(--accent-cyan); cursor: pointer; }
+    .gantt-legend { display: flex; align-items: center; gap: 11px; padding: 6px 14px; border-bottom: 1px solid var(--border-subtle); font-size: 10.5px; color: var(--text-secondary); flex-wrap: wrap; background: rgba(0, 0, 0, 0.08); }
+    html[data-theme="light"] .gantt-legend { background: rgba(15, 23, 42, 0.02); }
+    .leg-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .leg-swatch { width: 12px; height: 9px; border-radius: 2px; display: inline-block; }
+    .sw-run { background: linear-gradient(90deg, #0e7490, #059669); }
+    .sw-card { background: linear-gradient(90deg, #4338ca, #6366f1); }
+    .sw-temp { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    .sw-retest { background: linear-gradient(90deg, #6d28d9, #a78bfa); }
+    .sw-alarm { background: #e11d48; }
+    .sw-pm { background: #d97706; }
+    .sw-idle { background: repeating-linear-gradient(-45deg, var(--gantt-idle-bg), var(--gantt-idle-bg) 3px, var(--gantt-idle-stripe) 3px, var(--gantt-idle-stripe) 6px); border: 1px dashed var(--border-strong); }
+    .sw-hot { background: rgba(251, 191, 36, 0.25); border: 1.5px solid #fbbf24; }
+    .sw-sim { background: rgba(34, 211, 238, 0.22); border: 1.5px dashed var(--accent-cyan); }
+    .gantt-scroll { overflow-x: auto; position: relative; }
+    .gantt-table { min-width: 1500px; width: 100%; position: relative; }
+    .gantt-axis-row { display: grid; grid-template-columns: 186px 1fr; border-bottom: 1px solid var(--border-strong); background: var(--bg-elevated); position: sticky; top: 0; z-index: 6; }
+    .gantt-axis-label { padding: 6px 10px; font-size: 10.5px; font-weight: 700; color: var(--text-muted); border-right: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; }
+    .gantt-axis-track { position: relative; height: 28px; }
+    .axis-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--gantt-grid); padding-left: 4px; font-size: 10px; color: var(--text-muted); display: flex; align-items: center; font-family: var(--font-mono); }
+    .axis-tick.major { border-left-color: var(--border-strong); color: var(--text-secondary); font-weight: 600; }
+    .axis-now-tag { position: absolute; top: 2px; transform: translateX(-50%); background: var(--accent-cyan); color: #031318; font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px; z-index: 12; box-shadow: 0 0 12px rgba(34, 211, 238, 0.55); white-space: nowrap; pointer-events: none; }
+    .gantt-group-header { display: grid; grid-template-columns: 186px 1fr; background: rgba(148, 163, 184, 0.06); border-bottom: 1px solid var(--border-subtle); font-size: 10.5px; font-weight: 700; color: var(--text-secondary); }
+    .gantt-group-left { padding: 4px 10px; display: flex; align-items: center; justify-content: space-between; border-right: 1px solid var(--border-subtle); }
+    .gantt-group-right { padding: 4px 10px; font-size: 10px; font-weight: 500; color: var(--text-muted); display: flex; align-items: center; gap: 12px; }
+    .gantt-row { display: grid; grid-template-columns: 186px 1fr; border-bottom: 1px solid var(--border-subtle); min-height: 38px; transition: background 0.14s ease; }
+    .gantt-row:nth-child(even) { background: var(--gantt-row-alt); }
+    .gantt-row:hover { background: var(--bg-hover); }
+    .gantt-row.row-selected { background: rgba(34, 211, 238, 0.09); }
+    .gantt-row.row-sim { background: rgba(34, 211, 238, 0.07); }
+    .gantt-eq-cell { padding: 5px 10px; border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; justify-content: center; cursor: pointer; gap: 2px; }
+    .eq-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .eq-name { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--text-primary); }
+    .eq-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .eq-meta { font-size: 9.5px; color: var(--text-muted); display: flex; justify-content: space-between; gap: 4px; }
+    .gantt-track { position: relative; height: 38px; overflow: hidden; }
+    .track-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--gantt-grid); pointer-events: none; }
+    .track-now-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent-cyan); box-shadow: 0 0 10px rgba(34, 211, 238, 0.65); z-index: 8; pointer-events: none; transform: translateX(-50%); }
+    .track-future-tint { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(34, 211, 238, 0.03); pointer-events: none; z-index: 0; }
+    .seg { position: absolute; top: 6px; height: 26px; border-radius: 4px; padding: 0 5px; display: flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 600; color: #f8fafc; overflow: hidden; white-space: nowrap; cursor: pointer; z-index: 3; border: 1px solid rgba(255,255,255,0.12); transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease; }
+    .seg:hover { transform: translateY(-1px); filter: brightness(1.14); z-index: 9; box-shadow: 0 4px 10px rgba(0,0,0,0.38); }
+    .seg.seg-run { background: linear-gradient(90deg, #0e7490, #059669); }
+    .seg.seg-future { opacity: 0.85; }
+    .seg.seg-card { background: linear-gradient(90deg, #4338ca, #6366f1); }
+    .seg.seg-temp { background: linear-gradient(90deg, #0369a1, #0ea5e9); }
+    .seg.seg-retest { background: linear-gradient(90deg, #6d28d9, #8b5cf6); }
+    .seg.seg-alarm { background: repeating-linear-gradient(-45deg, #be123c, #be123c 6px, #e11d48 6px, #e11d48 12px); border-color: rgba(251, 113, 133, 0.85); }
+    .seg.seg-pm { background: linear-gradient(90deg, #b45309, #d97706); }
+    .seg.seg-idle { background: repeating-linear-gradient(-45deg, var(--gantt-idle-bg), var(--gantt-idle-bg) 4px, var(--gantt-idle-stripe) 4px, var(--gantt-idle-stripe) 8px); border: 1px dashed rgba(148, 163, 184, 0.45); color: var(--text-secondary); z-index: 2; }
+    .seg.seg-idle.highlight-idle { border-color: #c084fc; color: #e9d5ff; box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.45); }
+    html[data-theme="light"] .seg.seg-idle { color: #334155; }
+    html[data-theme="light"] .seg.seg-idle.highlight-idle { border-color: #7c3aed; color: #5b21b6; }
+    .seg.seg-idle.idle-hidden { opacity: 0.14; border-style: dotted; }
+    .seg.is-hot { border: 2px solid #fbbf24 !important; box-shadow: 0 0 10px rgba(251, 191, 36, 0.42); }
+    .seg.seg-sim { background: rgba(34, 211, 238, 0.24) !important; border: 2px dashed var(--accent-cyan) !important; color: var(--text-primary) !important; box-shadow: 0 0 14px rgba(34, 211, 238, 0.45); z-index: 7; animation: simBlink 1.8s ease-in-out infinite; }
+    @keyframes simBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+    .seg.is-match { box-shadow: 0 0 0 2px #22d3ee, 0 0 16px rgba(34, 211, 238, 0.7); z-index: 10; }
+    .seg.is-dimmed { opacity: 0.22; }
+    .seg-hot-tag { background: #fbbf24; color: #1c1917; font-size: 8px; font-weight: 800; padding: 0 3px; border-radius: 2px; flex-shrink: 0; }
+    .seg-temp-tag { background: rgba(12, 74, 110, 0.85); color: #bae6fd; font-size: 8px; font-weight: 700; padding: 0 3px; border-radius: 2px; flex-shrink: 0; }
+    .seg-lbl { overflow: hidden; text-overflow: ellipsis; }
+    .bottom-grid { display: grid; grid-template-columns: 0.98fr 1.32fr; gap: 12px; }
+    .heatmap-wrap { padding: 12px 14px; overflow-x: auto; }
+    .hm-table { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: 11px; }
+    .hm-table th { font-size: 10px; font-weight: 600; color: var(--text-muted); padding: 4px 5px; text-align: center; white-space: nowrap; }
+    .hm-table th:first-child { text-align: left; }
+    .hm-stage-cell { font-weight: 700; color: var(--text-primary); white-space: nowrap; padding-right: 6px; font-size: 11px; }
+    .hm-cell { text-align: center; padding: 8px 6px; border-radius: 5px; font-family: var(--font-mono); font-weight: 700; font-size: 11.5px; border: 1px solid transparent; transition: transform 0.12s ease, border-color 0.12s ease; }
+    .hm-total { text-align: right; font-family: var(--font-mono); font-weight: 700; color: var(--text-secondary); padding-left: 6px; }
+    .lot-list-wrap { max-height: 270px; overflow-y: auto; }
+    .lot-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .lot-table th { position: sticky; top: 0; background: var(--bg-elevated); color: var(--text-muted); font-weight: 600; text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; z-index: 2; }
+    .lot-table td { padding: 7px 9px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); vertical-align: middle; }
+    .lot-table tbody tr { cursor: pointer; transition: background 0.12s ease; }
+    .lot-table tbody tr:hover { background: var(--bg-hover); }
+    .lot-table tbody tr.active-lot { background: rgba(34, 211, 238, 0.12); }
+    .badge-hot { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: rgba(251, 191, 36, 0.2); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.55); white-space: nowrap; }
+    .badge-hold { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: rgba(244, 63, 94, 0.2); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.55); white-space: nowrap; }
+    .badge-rt { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: rgba(167, 139, 250, 0.2); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.55); white-space: nowrap; }
+    html[data-theme="light"] .badge-hot { color: #92400e; }
+    html[data-theme="light"] .badge-hold { color: #be123c; }
+    html[data-theme="light"] .badge-rt { color: #6d28d9; }
+    .issue-tag { font-size: 9.5px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: rgba(148, 163, 184, 0.14); color: var(--text-primary); white-space: nowrap; border: 1px solid var(--border-subtle); }
+    .insights-list { padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; max-height: 490px; overflow-y: auto; }
+    .insight-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-left: 3px solid var(--border-strong); border-radius: 8px; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; transition: border-color 0.16s ease, background 0.16s ease; }
+    .insight-card.sev-crit { border-left-color: var(--accent-red); }
+    .insight-card.sev-warn { border-left-color: var(--accent-amber); }
+    .insight-card.sev-info { border-left-color: var(--accent-violet); }
+    .insight-card.sim-on { border-color: rgba(34, 211, 238, 0.72); border-left-color: var(--accent-cyan); background: linear-gradient(180deg, rgba(34, 211, 238, 0.10), var(--bg-elevated)); }
+    .ic-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ic-cat { font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+    .ic-cat.crit { background: rgba(244,63,94,0.18); color: #fb7185; }
+    .ic-cat.warn { background: rgba(245,158,11,0.18); color: #fbbf24; }
+    .ic-cat.info { background: rgba(167,139,250,0.18); color: #c4b5fd; }
+    html[data-theme="light"] .ic-cat.crit { color: #be123c; }
+    html[data-theme="light"] .ic-cat.warn { color: #b45309; }
+    html[data-theme="light"] .ic-cat.info { color: #6d28d9; }
+    .ic-time { font-size: 10px; color: var(--text-muted); font-family: var(--font-mono); }
+    .ic-title { font-size: 11.8px; font-weight: 700; color: var(--text-primary); line-height: 1.35; }
+    .ic-desc { font-size: 10.8px; color: var(--text-secondary); line-height: 1.45; }
+    .ic-impact { display: flex; flex-wrap: wrap; gap: 5px; font-size: 10px; font-weight: 700; color: var(--accent-emerald); }
+    .ic-impact span { background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.28); padding: 1px 6px; border-radius: 4px; }
+    .btn-sim { width: 100%; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text-primary); font-family: var(--font-sans); font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+    .btn-sim:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .btn-sim.active { background: var(--accent-cyan); border-color: var(--accent-cyan); color: #04151a; }
+    .inspector-body { padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 11.5px; }
+    .insp-empty { color: var(--text-muted); font-size: 11px; padding: 10px 0; text-align: center; line-height: 1.5; }
+    .insp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .insp-kv { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 8px; }
+    .insp-k { font-size: 9.5px; color: var(--text-muted); }
+    .insp-v { font-size: 11.5px; font-weight: 700; color: var(--text-primary); margin-top: 1px; }
+    .insp-card-life { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; }
+    .insp-note { background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.35); border-radius: 6px; padding: 7px 9px; font-size: 10.8px; color: #fda4af; line-height: 1.45; }
+    html[data-theme="light"] .insp-note { color: #9f1239; }
+    .insp-note.ok { background: rgba(34, 211, 238, 0.09); border-color: rgba(34, 211, 238, 0.32); color: var(--text-secondary); }
+    .tooltip { position: fixed; z-index: 999; pointer-events: none; background: rgba(9, 14, 24, 0.96); border: 1px solid rgba(34, 211, 238, 0.45); border-radius: 8px; padding: 9px 11px; color: #e8eef7; font-size: 11px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); max-width: 300px; display: none; backdrop-filter: blur(6px); }
+    .tt-title { font-weight: 700; font-size: 11.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .tt-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 2px; color: #b8c7dc; }
+    .tt-row b { color: #f8fafc; font-weight: 600; text-align: right; }
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(15, 23, 42, 0.96); color: #e2e8f0; border: 1px solid var(--accent-cyan); padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; box-shadow: 0 10px 26px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transition: opacity 0.22s ease, transform 0.22s ease; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 1400px) { .main-grid { grid-template-columns: 1fr; } .right-col { position: static; display: grid; grid-template-columns: 1.2fr 0.8fr; } }
+    @media (max-width: 1024px) { .exec-strip { grid-template-columns: repeat(2, 1fr); } .bottom-grid { grid-template-columns: 1fr; } .right-col { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .exec-strip { grid-template-columns: 1fr; } .exec-cell { border-right: none; border-bottom: 1px solid var(--border-subtle); } .app { padding: 8px 10px 16px; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="8.5" stroke="#22d3ee" stroke-width="1.6"/>
+            <path d="M5 12h3.5l2-4 3 8 2-4H19" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="3.5" r="1.5" fill="#fbbf24"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            FAB M14 · DC Test — DC 측정 라인운영 &amp; 병목 인사이트
+            <span class="pill-live"><span class="dot-live"></span>WAT / PCM 실시간 관제 (샘플 데이터)</span>
+          </div>
+          <div class="brand-sub">D1b DRAM · Vth / Idsat / Ioff / Rc / BV 파라미터 측정 · 프로브카드 수명 · 온도전환 · Retest 병목 콘솔</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="meta-chip mono">A조 주간 · 06:00~14:00</span>
+        <span class="meta-chip mono" id="liveClock">2026-12-22 11:13:02 KST</span>
+        <button class="btn-ctrl" id="btnThemeToggle">라이트 모드</button>
+      </div>
+    </header>
+    <section class="exec-strip" aria-label="DC 측정 핵심 운영 인사이트">
+      <div class="exec-cell bottleneck-accent">
+        <div class="exec-label"><span>현재 최대 병목 구간</span><span class="exec-delta delta-bad" id="kpiBnBadge">고온 적체</span></div>
+        <div class="exec-value-row"><span class="exec-value">DC 본측정</span><span class="mono" style="font-size:11.5px;color:var(--accent-red);font-weight:700;" id="kpiBnQueue">19 Lot 대기</span></div>
+        <div class="exec-sub" id="kpiBnSub">85°C 대기 5건 · PC-3NM-04 수명 96%</div>
+      </div>
+      <div class="exec-cell">
+        <div class="exec-label"><span>금일 측정 완료 예측 (Projected Out)</span><span class="exec-delta delta-warn mono" id="kpiOutPct">89.4%</span></div>
+        <div class="exec-value-row"><span class="exec-value mono" id="kpiOutVal">118</span><span class="mono" style="font-size:11px;color:var(--text-muted);">/ 132 Lot</span><span class="exec-delta delta-bad mono" id="kpiOutDiff">-14 Lot</span></div>
+        <div class="mini-progress"><span id="kpiOutBar" style="width:89.4%;background:linear-gradient(90deg,#f59e0b,#22d3ee);"></span></div>
+      </div>
+      <div class="exec-cell">
+        <div class="exec-label"><span>HOT Lot 정시율 &amp; 지연 위험</span><span class="exec-delta delta-bad mono" id="kpiHotRisk">위험 3건</span></div>
+        <div class="exec-value-row"><span class="exec-value mono" id="kpiHotRate">78.6%</span><span class="mono" style="font-size:10.5px;color:var(--text-muted);">전체 14 Lot 중 11건 정시</span></div>
+        <div class="exec-sub" id="kpiHotSub">최긴급: L2612-0024 (Retest +48분)</div>
+      </div>
+      <div class="exec-cell">
+        <div class="exec-label"><span>카드·온도전환·유휴 손실</span><span class="exec-delta delta-info mono" id="kpiGapSaved">Loss 합계</span></div>
+        <div class="exec-value-row"><span class="exec-value mono" id="kpiGapVal">5h 12m</span><span class="mono" style="font-size:10px;color:var(--text-muted);">Card/Temp/Idle</span></div>
+        <div class="exec-sub">Card 1h40m · Temp 1h52m · Idle 1h40m</div>
+      </div>
+      <div class="exec-cell">
+        <div class="exec-label"><span>평균 Retest 비율 &amp; 대기</span><span class="exec-delta delta-warn mono" id="kpiRetestBadge">목표 ≤ 4%</span></div>
+        <div class="exec-value-row"><span class="exec-value mono" id="kpiRetestVal">8.4%</span><span class="mono" style="font-size:11px;color:var(--text-secondary);" id="kpiAvgQVal">대기 49.5분</span></div>
+        <div class="mini-progress"><span id="kpiRetestBar" style="width:76%;background:linear-gradient(90deg,#a78bfa,#f43f5e);"></span></div>
+      </div>
+    </section>
+    <div class="main-grid">
+      <div class="left-col">
+        <section class="panel" aria-label="Prober-Tester 간트 타임라인">
+          <div class="panel-head">
+            <div class="panel-title"><span>Prober-Tester 간트 타임라인</span><span class="tag" id="rangeLabel">00~24시 · 진행·후속 lot 배치</span></div>
+            <div class="gantt-controls">
+              <div class="filter-pills" id="stageFilterPills">
+                <button class="pill-btn active" data-stage="ALL">전체</button>
+                <button class="pill-btn" data-stage="TEST_25">상온 DC</button>
+                <button class="pill-btn" data-stage="TEST_85">고온 DC</button>
+                <button class="pill-btn" data-stage="RETEST">재측정</button>
+                <button class="pill-btn" data-stage="CARD">카드세정</button>
+                <button class="pill-btn" data-stage="SETUP">핸들러</button>
+              </div>
+              <label class="toggle-check"><input type="checkbox" id="chkIdleHighlight" checked /><span>Idle Gap 강조</span></label>
+              <input type="text" class="search-box" id="searchInput" placeholder="Lot / 설비 / 프로브카드 검색..." />
+            </div>
+          </div>
+          <div class="gantt-legend">
+            <span class="leg-item"><i class="leg-swatch sw-run"></i>DC 본측정</span>
+            <span class="leg-item"><i class="leg-swatch sw-card"></i>카드 교체/세정</span>
+            <span class="leg-item"><i class="leg-swatch sw-temp"></i>온도 전환</span>
+            <span class="leg-item"><i class="leg-swatch sw-retest"></i>재측정 (Retest)</span>
+            <span class="leg-item"><i class="leg-swatch sw-alarm"></i>알람/컨택불량</span>
+            <span class="leg-item"><i class="leg-swatch sw-pm"></i>PM/캘리브레이션</span>
+            <span class="leg-item"><i class="leg-swatch sw-idle"></i>유휴/기아</span>
+            <span class="leg-item"><i class="leg-swatch sw-hot"></i>HOT Lot</span>
+          </div>
+          <div class="gantt-scroll"><div class="gantt-table" id="ganttContainer"></div></div>
+        </section>
+        <div class="bottom-grid">
+          <section class="panel" aria-label="DC 단계별 WIP Aging 히트맵">
+            <div class="panel-head"><div class="panel-title"><span>WIP Aging 히트맵 (DC 공정 체류 분포)</span><span class="tag">단위: Lot</span></div></div>
+            <div class="heatmap-wrap" id="heatmapWrap"></div>
+          </section>
+          <section class="panel" aria-label="HOT / Retest / Spec-HOLD 우선순위 목록">
+            <div class="panel-head"><div class="panel-title"><span>HOT / Retest / Spec-HOLD 긴급 목록</span><span class="tag" id="lotListCount">7건</span></div><span style="font-size:10.5px;color:var(--text-muted);">행 클릭 시 Gantt·인스펙터 강조</span></div>
+            <div class="lot-list-wrap">
+              <table class="lot-table">
+                <thead><tr><th>Lot ID</th><th>구분</th><th>설비 / 온도</th><th>이슈 태그</th><th>대기 / ETA</th><th>권장 조치</th></tr></thead>
+                <tbody id="hotLotTbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+      <aside class="right-col">
+        <section class="panel" aria-label="상세 인스펙터">
+          <div class="panel-head"><div class="panel-title"><span>상세 인스펙터 (Tester / Card)</span><span class="tag" id="inspTag">미선택</span></div></div>
+          <div class="inspector-body" id="inspectorBody">
+            <div class="insp-empty">Gantt의 <b>세그먼트</b> 또는 <b>테스터명</b>을 클릭하면<br />측정 항목(Vth/Idsat/Ioff/Rc/BV), 온도, 프로브카드 수명,<br />Retest 횟수 및 예상 완료 시각(ETA)이 표시됩니다.</div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+  <div class="tooltip" id="tooltip" role="tooltip"></div>
+  <div class="toast" id="toast"></div>
+  <script>
+    const NOW_MIN = 11 * 60 + 13;
+    function fmtTime(totalMin) { if (totalMin === 1440) return '24:00';
+      const m = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+      return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    }
+    function fmtDur(min) {
+      const m = Math.max(0, Math.round(min));
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      if (h === 0) return `${r}분`;
+      if (r === 0) return `${h}시간`;
+      return `${h}h ${String(r).padStart(2, '0')}m`;
+    }
+    const STAGES = [
+      { id: 'STOCKER', name: '입고/버퍼', en: 'Stocker', filterKey: 'ALL', state: 'normal', stateLabel: '정상', wip: 12, avgWait: 18, util: 74, aging: [8, 3, 1, 0] },
+      { id: 'SETUP', name: '카드장착·얼라인', en: 'Card Setup / Align', filterKey: 'SETUP', state: 'warn', stateLabel: '대기 상승', wip: 9, avgWait: 44, util: 86, aging: [3, 4, 2, 0] },
+      { id: 'DC_TEST', name: 'DC 파라미터 측정', en: 'Vth/Idsat/Ioff/Rc/BV', filterKey: 'TEST_85', state: 'bottleneck', stateLabel: '병목/적체', wip: 19, avgWait: 88, util: 95, aging: [2, 5, 7, 5] },
+      { id: 'RETEST', name: '재측정', en: 'Retest / Verify', filterKey: 'RETEST', state: 'warn', stateLabel: '루프 지연', wip: 8, avgWait: 58, util: 91, aging: [1, 3, 3, 1] },
+      { id: 'JUDGE', name: '스펙판정·홀드리뷰', en: 'Spec Judge / HOLD', filterKey: 'ALL', state: 'starving', stateLabel: '리뷰 대기', wip: 5, avgWait: 62, util: 58, aging: [1, 1, 2, 1] },
+      { id: 'RELEASE', name: '출하/이송', en: 'Release', filterKey: 'ALL', state: 'normal', stateLabel: '정상', wip: 7, avgWait: 14, util: 81, aging: [6, 1, 0, 0] }
+    ];
+    const CARDS = {
+      'PC-3NM-01': { count: 142000, limit: 250000, note: '핀 컨택 양호 (Rc 0.42Ω)' },
+      'PC-3NM-02': { count: 188500, limit: 250000, note: '정상 범위 (Rc 0.51Ω)' },
+      'PC-3NM-04': { count: 240200, limit: 250000, note: '수명 96% 임계! Rc 1.84Ω 상승 감지 (즉시 교체·세정 권장)' },
+      'PC-3NM-06': { count: 112000, limit: 250000, note: '신규 세정 완료 (Rc 0.36Ω)' },
+      'PC-HT-03':  { count: 175400, limit: 200000, note: '85°C 고온 전용 카드 (87.7%)' },
+      'PC-HT-05':  { count: 96300,  limit: 200000, note: '고온 대응 양호 (48.2%)' },
+      'PC-RT-01':  { count: 64200,  limit: 180000, note: '재측정 정밀 검증용 (35.7%)' },
+      'PC-RT-02':  { count: 132000, limit: 180000, note: '정상 (73.3%)' }
+    };
+    const ZONE_META = {
+      TEST_25: { label: 'DC 테스터 · 상온 (25°C)', info: '안정 가동 · 전환 여유 확보' },
+      TEST_85: { label: 'DC 테스터 · 고온/전환 (85°C/-40°C)', info: '85°C 대기 5건 · PC-3NM-04 컨택 경고' },
+      RETEST:  { label: '재측정 전용 (Retest Bay)', info: '평균 Retest 루프 58분 · 지연' },
+      CARD:    { label: '프로브카드 세정/점검 (PCC)', info: 'PC-3NM-04 긴급 세정 슬롯 예약 가능' },
+      SETUP:   { label: '자동 핸들러/얼라이너', info: '카드 장착·얼라인 처리 중' }
+    };
+    const EQUIPMENTS = [
+      { id: 'DC-TST-01', prober: 'P-300A', zone: 'TEST_25', stage: 'DC_TEST', status: 'RUN', oee: 91, card: 'PC-3NM-01', temp: '25°C', segments: [
+        { s: 420, e: 550, type: 'run', lot: 'L2612-0104', device: 'D1b-16Gb', params: 'Vth, Idsat, Ioff', temp: '25°C', card: 'PC-3NM-01', retest: 0 },
+        { s: 550, e: 585, type: 'card', lot: 'CARD-CLN', device: 'Maintenance', params: 'Tip Clean', temp: '25°C', card: 'PC-3NM-01', retest: 0, reason: '정기 프로브 팁 세정' },
+        { s: 585, e: 730, type: 'run', lot: 'L2612-0118', device: 'D1b-16Gb', params: 'Vth, Idsat, Rc', temp: '25°C', card: 'PC-3NM-01', retest: 0, hot: true },
+        { s: 730, e: 865, type: 'run', lot: 'L2612-0129', device: 'D1b-24Gb', params: 'Vth, Ioff, BV', temp: '25°C', card: 'PC-3NM-01', retest: 0, future: true },
+        { s: 0, e: 420, type: 'run', lot: 'L2612-0081', device: 'D1b-16Gb', params: 'Vth, Idsat', temp: '25°C', card: 'PC-3NM-01', retest: 0, wideOnly: true },
+        { s: 865, e: 1260, type: 'run', lot: 'L2612-0162', device: 'D1b-24Gb', params: 'Vth, Idsat, Rc', temp: '25°C', card: 'PC-3NM-01', retest: 0, wideOnly: true }
+      ]},
+      { id: 'DC-TST-02', prober: 'P-300B', zone: 'TEST_25', stage: 'DC_TEST', status: 'RUN', oee: 88, card: 'PC-3NM-02', temp: '25°C', segments: [
+        { s: 420, e: 565, type: 'run', lot: 'L2612-0109', device: 'D1b-24Gb', params: 'Vth, Ioff, Rc', temp: '25°C', card: 'PC-3NM-02', retest: 0 },
+        { s: 565, e: 605, type: 'idle', lot: 'IDLE 40m', device: '-', params: 'Wait FOUP', temp: '25°C', card: 'PC-3NM-02', retest: 0, reason: 'Stocker 반송 대기' },
+        { s: 605, e: 755, type: 'run', lot: 'L2612-0121', device: 'D1b-16Gb', params: 'Idsat, Ioff, BV', temp: '25°C', card: 'PC-3NM-02', retest: 0 },
+        { s: 755, e: 890, type: 'run', lot: 'L2612-0136', device: 'D1b-16Gb', params: 'Vth, Idsat, Rc', temp: '25°C', card: 'PC-3NM-02', retest: 0, future: true },
+        { s: 30, e: 420, type: 'run', lot: 'L2612-0085', device: 'D1b-24Gb', params: 'Vth, Idsat', temp: '25°C', card: 'PC-3NM-02', retest: 0, wideOnly: true },
+        { s: 890, e: 1260, type: 'run', lot: 'L2612-0165', device: 'D1b-16Gb', params: 'Vth, Ioff', temp: '25°C', card: 'PC-3NM-02', retest: 0, wideOnly: true }
+      ]},
+      { id: 'DC-TST-03', prober: 'P-300C', zone: 'TEST_85', stage: 'DC_TEST', status: 'ALARM', oee: 46, card: 'PC-3NM-04', temp: '85°C', segments: [
+        { s: 420, e: 540, type: 'run', lot: 'L2612-0011', device: 'D1b-16Gb', params: 'Vth, Ioff, Rc', temp: '85°C', card: 'PC-3NM-04', retest: 1 },
+        { s: 540, e: 600, type: 'alarm', lot: 'CONTACT FAIL', device: 'D1b-16Gb', params: 'Rc > 1.8Ω', temp: '85°C', card: 'PC-3NM-04', retest: 2, reason: 'PC-3NM-04 터치다운 96% 도달, 핀 컨택 저항 상승으로 알람 반복' },
+        { s: 600, e: 695, type: 'run', lot: 'L2612-0024', device: 'D1b-16Gb', params: 'Vth, Idsat, Ioff', temp: '85°C', card: 'PC-3NM-04', retest: 2, hot: true },
+        { s: 695, e: 745, type: 'card', lot: 'CARD-SWAP', device: 'Swap/Clean', params: 'Replace PC-3NM-04', temp: '25°C', card: 'PC-3NM-04', retest: 0, future: true, simTarget: 'INS-1', reason: '카드 교체 및 세정 권장 구간' },
+        { s: 745, e: 900, type: 'run', lot: 'L2612-0038', device: 'D1b-24Gb', params: 'Vth, Ioff, BV', temp: '85°C', card: 'PC-3NM-06', retest: 0, future: true },
+        { s: 0, e: 420, type: 'run', lot: 'L2612-0001', device: 'D1b-16Gb', params: 'Vth, Rc', temp: '85°C', card: 'PC-3NM-04', retest: 0, wideOnly: true },
+        { s: 900, e: 1260, type: 'run', lot: 'L2612-0061', device: 'D1b-24Gb', params: 'Vth, Idsat', temp: '85°C', card: 'PC-3NM-06', retest: 0, wideOnly: true }
+      ]},
+      { id: 'DC-TST-04', prober: 'P-300D', zone: 'TEST_85', stage: 'DC_TEST', status: 'RUN', oee: 93, card: 'PC-HT-03', temp: '85°C', segments: [
+        { s: 420, e: 575, type: 'run', lot: 'L2612-0014', device: 'D1b-24Gb', params: 'Vth, Idsat, BV', temp: '85°C', card: 'PC-HT-03', retest: 0 },
+        { s: 575, e: 725, type: 'run', lot: 'L2612-0027', device: 'D1b-24Gb', params: 'Vth, Ioff, Rc', temp: '85°C', card: 'PC-HT-03', retest: 0, hot: true },
+        { s: 725, e: 880, type: 'run', lot: 'L2612-0039', device: 'D1b-24Gb', params: 'Vth, Idsat, BV', temp: '85°C', card: 'PC-HT-03', retest: 0, future: true },
+        { s: 40, e: 420, type: 'run', lot: 'L2612-0004', device: 'D1b-24Gb', params: 'Vth, Ioff', temp: '85°C', card: 'PC-HT-03', retest: 0, wideOnly: true },
+        { s: 880, e: 1250, type: 'run', lot: 'L2612-0067', device: 'D1b-24Gb', params: 'Vth, Idsat', temp: '85°C', card: 'PC-HT-03', retest: 0, wideOnly: true }
+      ]},
+      { id: 'DC-TST-05', prober: 'P-300E', zone: 'TEST_85', stage: 'DC_TEST', status: 'TEMP', oee: 74, card: 'PC-HT-05', temp: '25→85°C', segments: [
+        { s: 420, e: 555, type: 'run', lot: 'L2612-0112', device: 'D1b-16Gb', params: 'Vth, Idsat', temp: '25°C', card: 'PC-HT-05', retest: 0 },
+        { s: 555, e: 605, type: 'temp', lot: 'RAMP -40°C', device: 'Chiller', params: '25→-40°C', temp: '-40°C', card: 'PC-HT-05', retest: 0, reason: '저온 특성 Lot 측정 전환' },
+        { s: 605, e: 685, type: 'run', lot: 'L2612-0022', device: 'D1b-16Gb', params: 'BV, Ioff', temp: '-40°C', card: 'PC-HT-05', retest: 0 },
+        { s: 685, e: 730, type: 'idle', lot: 'IDLE 45m', device: '-', params: 'Wait Temp Cmd', temp: '25°C', card: 'PC-HT-05', retest: 0, reason: '85°C 사전 온도전환 투입 시 고온 병목 42분 해소', simTarget: 'INS-2' },
+        { s: 730, e: 895, type: 'run', lot: 'L2612-0041', device: 'D1b-16Gb', params: 'Vth, Idsat, Ioff', temp: '85°C', card: 'PC-HT-05', retest: 0, future: true },
+        { s: 0, e: 420, type: 'run', lot: 'L2612-0092', device: 'D1b-16Gb', params: 'Vth, Rc', temp: '25°C', card: 'PC-HT-05', retest: 0, wideOnly: true },
+        { s: 895, e: 1260, type: 'run', lot: 'L2612-0070', device: 'D1b-16Gb', params: 'Vth, Ioff', temp: '85°C', card: 'PC-HT-05', retest: 0, wideOnly: true }
+      ]},
+      { id: 'DC-TST-06', prober: 'P-300F', zone: 'TEST_85', stage: 'DC_TEST', status: 'PM', oee: 65, card: 'PC-3NM-06', temp: '85°C', segments: [
+        { s: 420, e: 560, type: 'run', lot: 'L2612-0016', device: 'D1b-24Gb', params: 'Vth, Ioff, Rc', temp: '85°C', card: 'PC-3NM-06', retest: 0 },
+        { s: 560, e: 665, type: 'pm', lot: 'PM/CAL', device: 'SMU Cal', params: 'Source Measure Cal', temp: '25°C', card: 'PC-3NM-06', retest: 0, reason: '정기 SMU 캘리브레이션 및 정밀도 검증' },
+        { s: 665, e: 705, type: 'temp', lot: 'RAMP 85°C', device: 'Chuck Heat', params: '25→85°C', temp: '85°C', card: 'PC-3NM-06', retest: 0, future: true },
+        { s: 705, e: 880, type: 'run', lot: 'L2612-0044', device: 'D1b-24Gb', params: 'Vth, Idsat, BV', temp: '85°C', card: 'PC-3NM-06', retest: 0, future: true },
+        { s: 20, e: 420, type: 'run', lot: 'L2612-0008', device: 'D1b-24Gb', params: 'Vth, Ioff', temp: '85°C', card: 'PC-3NM-06', retest: 0, wideOnly: true },
+        { s: 880, e: 1240, type: 'run', lot: 'L2612-0074', device: 'D1b-24Gb', params: 'Vth, Idsat', temp: '85°C', card: 'PC-3NM-06', retest: 0, wideOnly: true }
+      ]},
+      { id: 'RT-01', prober: 'P-300R1', zone: 'RETEST', stage: 'RETEST', status: 'RUN', oee: 89, card: 'PC-RT-01', temp: '85°C', segments: [
+        { s: 420, e: 550, type: 'retest', lot: 'L2612-0009', device: 'D1b-16Gb', params: 'Ioff Spike Verify', temp: '85°C', card: 'PC-RT-01', retest: 1 },
+        { s: 550, e: 690, type: 'retest', lot: 'L2612-0019', device: 'D1b-24Gb', params: 'Vth Shift Check', temp: '85°C', card: 'PC-RT-01', retest: 1 },
+        { s: 690, e: 745, type: 'idle', lot: 'IDLE 55m', device: '-', params: 'Retest Queue', temp: '85°C', card: 'PC-RT-01', retest: 0, reason: 'HOT Lot L2612-0024 우선 할당 가능 구간', simTarget: 'INS-3' },
+        { s: 745, e: 880, type: 'retest', lot: 'L2612-0031', device: 'D1b-16Gb', params: 'Rc Contact Verify', temp: '85°C', card: 'PC-RT-01', retest: 2, future: true },
+        { s: 0, e: 420, type: 'retest', lot: 'L2611-0992', device: 'D1b-16Gb', params: 'Vth Verify', temp: '85°C', card: 'PC-RT-01', retest: 1, wideOnly: true },
+        { s: 880, e: 1250, type: 'retest', lot: 'L2612-0058', device: 'D1b-24Gb', params: 'Ioff Verify', temp: '85°C', card: 'PC-RT-01', retest: 1, wideOnly: true }
+      ]},
+      { id: 'RT-02', prober: 'P-300R2', zone: 'RETEST', stage: 'RETEST', status: 'RUN', oee: 84, card: 'PC-RT-02', temp: '25°C', segments: [
+        { s: 420, e: 575, type: 'retest', lot: 'L2612-0102', device: 'D1b-16Gb', params: 'BV Drift Verify', temp: '25°C', card: 'PC-RT-02', retest: 1 },
+        { s: 575, e: 605, type: 'card', lot: 'PIN-CHK', device: 'Needle Inspect', params: 'Planarity Check', temp: '25°C', card: 'PC-RT-02', retest: 0 },
+        { s: 605, e: 750, type: 'retest', lot: 'L2612-0035', device: 'D1b-24Gb', params: 'Vth Shift Check', temp: '25°C', card: 'PC-RT-02', retest: 1, hot: true },
+        { s: 750, e: 890, type: 'retest', lot: 'L2612-0049', device: 'D1b-16Gb', params: 'Vth/Idsat Verify', temp: '25°C', card: 'PC-RT-02', retest: 2, future: true },
+        { s: 40, e: 420, type: 'retest', lot: 'L2611-0997', device: 'D1b-24Gb', params: 'Rc Verify', temp: '25°C', card: 'PC-RT-02', retest: 1, wideOnly: true },
+        { s: 890, e: 1240, type: 'retest', lot: 'L2612-0062', device: 'D1b-16Gb', params: 'BV Verify', temp: '25°C', card: 'PC-RT-02', retest: 1, wideOnly: true }
+      ]},
+      { id: 'PCC-01', prober: 'Cleaner', zone: 'CARD', stage: 'SETUP', status: 'RUN', oee: 78, card: 'PC-3NM-06', temp: '25°C', segments: [
+        { s: 420, e: 510, type: 'card', lot: 'PC-3NM-06', device: 'Probe Card', params: 'Auto Clean + AOI', temp: '25°C', card: 'PC-3NM-06', retest: 0 },
+        { s: 510, e: 635, type: 'idle', lot: 'IDLE 125m', device: '-', params: 'Standby', temp: '25°C', card: '-', retest: 0, reason: '세정 대기 카드 없음 (PC-3NM-04 투입 예정)' },
+        { s: 635, e: 700, type: 'card', lot: 'PC-HT-03', device: 'Probe Card', params: 'Tip Lapping', temp: '25°C', card: 'PC-HT-03', retest: 0 },
+        { s: 700, e: 790, type: 'card', lot: 'PC-3NM-04', device: 'Probe Card', params: '긴급 세정·핀교체', temp: '25°C', card: 'PC-3NM-04', retest: 0, future: true },
+        { s: 790, e: 900, type: 'idle', lot: 'STANDBY', device: '-', params: 'Standby', temp: '25°C', card: '-', retest: 0, future: true },
+        { s: 120, e: 420, type: 'card', lot: 'PC-RT-01', device: 'Probe Card', params: 'Regular Clean', temp: '25°C', card: 'PC-RT-01', retest: 0, wideOnly: true },
+        { s: 900, e: 1240, type: 'card', lot: 'PC-3NM-02', device: 'Probe Card', params: 'Regular Clean', temp: '25°C', card: 'PC-3NM-02', retest: 0, wideOnly: true }
+      ]},
+      { id: 'HND-ALN-01', prober: 'Aligner-1', zone: 'SETUP', stage: 'SETUP', status: 'RUN', oee: 86, card: 'PC-3NM-01', temp: '25°C', segments: [
+        { s: 420, e: 560, type: 'card', lot: 'LOAD-01', device: 'Card Align', params: 'Wafer/Card Align', temp: '25°C', card: 'PC-3NM-01', retest: 0 },
+        { s: 560, e: 715, type: 'run', lot: 'L2612-0041', device: 'D1b-16Gb', params: 'Pre-Align', temp: '25°C', card: 'PC-HT-05', retest: 0 },
+        { s: 715, e: 860, type: 'run', lot: 'L2612-0047', device: 'D1b-24Gb', params: 'Pre-Align', temp: '25°C', card: 'PC-HT-03', retest: 0, future: true },
+        { s: 0, e: 420, type: 'run', lot: 'BATCH-AM', device: 'Handler', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-01', retest: 0, wideOnly: true },
+        { s: 860, e: 1260, type: 'run', lot: 'BATCH-PM', device: 'Handler', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-02', retest: 0, wideOnly: true }
+      ]},
+      { id: 'HND-ALN-02', prober: 'Aligner-2', zone: 'SETUP', stage: 'SETUP', status: 'RUN', oee: 83, card: 'PC-3NM-02', temp: '25°C', segments: [
+        { s: 420, e: 590, type: 'run', lot: 'L2612-0029', device: 'D1b-24Gb', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-02', retest: 0 },
+        { s: 590, e: 630, type: 'pm', lot: 'CAL-ALN', device: 'Aligner', params: 'Optical Cal', temp: '25°C', card: '-', retest: 0, reason: '얼라인 카메라 초점 보정' },
+        { s: 630, e: 785, type: 'run', lot: 'L2612-0044', device: 'D1b-24Gb', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-06', retest: 0 },
+        { s: 785, e: 900, type: 'run', lot: 'L2612-0052', device: 'D1b-16Gb', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-01', retest: 0, future: true },
+        { s: 30, e: 420, type: 'run', lot: 'BATCH-AM2', device: 'Handler', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-02', retest: 0, wideOnly: true },
+        { s: 900, e: 1260, type: 'run', lot: 'BATCH-PM2', device: 'Handler', params: 'Pre-Align', temp: '25°C', card: 'PC-3NM-06', retest: 0, wideOnly: true }
+      ]}
+    ];
+
+    // 00~24시: 설비마다 진행 lot + 후속 lot을 시간 순서로 배치, 빈 시간은 유휴
+    (function expandDay() {
+      let seq = 200;
+      const paramsCycle = ['Vth, Idsat, Ioff', 'Vth, Ioff, Rc', 'Idsat, Ioff, BV', 'Vth, Idsat, Rc'];
+      EQUIPMENTS.forEach((eq, ei) => {
+        let segs = eq.segments.map(x => ({ ...x })).sort((a, b) => a.s - b.s);
+        // 긴 lot 구간은 개별 lot으로 분할
+        const split = [];
+        segs.forEach(seg => {
+          if ((seg.type === 'run' || seg.type === 'retest') && seg.e - seg.s > 180) {
+            let cur = seg.s, k = 0;
+            while (cur < seg.e) {
+              const len = Math.min(seg.e - cur, 115 + ((ei * 17 + k * 23) % 40));
+              split.push({ ...seg, s: cur, e: cur + len, lot: k === 0 ? seg.lot : `L2612-${String(seq++).padStart(4, '0')}`, future: cur >= NOW_MIN });
+              cur += len; k++;
+            }
+          } else split.push(seg);
+        });
+        segs = split;
+        // 빈 구간 채우기: 45분 이상은 후속 lot, 미만은 유휴
+        const filled = [];
+        let cursor = 0;
+        const fillGap = (a, b) => {
+          let cur = a;
+          while (b - cur >= 45) {
+            const len = Math.min(b - cur, 110 + ((seq * 13) % 45));
+            const type = eq.zone === 'RETEST' ? 'retest' : eq.zone === 'CARD' ? 'card' : 'run';
+            filled.push({ s: cur, e: cur + len, type, lot: type === 'card' ? eq.card : `L2612-${String(seq++).padStart(4, '0')}`,
+              device: seq % 2 ? 'D1b-16Gb' : 'D1b-24Gb', params: paramsCycle[seq % 4], temp: eq.temp.includes('→') ? '85°C' : eq.temp,
+              card: eq.card, retest: type === 'retest' ? 1 : 0, future: cur >= NOW_MIN });
+            cur += len;
+          }
+          if (b > cur) filled.push({ s: cur, e: b, type: 'idle', lot: `IDLE ${b - cur}m`, device: '-', params: 'Wait', temp: eq.temp, card: eq.card, retest: 0, reason: '후속 lot 대기' });
+        };
+        segs.forEach(seg => { if (seg.s > cursor) fillGap(cursor, seg.s); filled.push(seg); cursor = Math.max(cursor, seg.e); });
+        if (cursor < 1440) fillGap(cursor, 1440);
+        eq.segments = filled.sort((a, b) => a.s - b.s);
+      });
+    })();
+    const PRIORITY_LOTS = [
+      { id: 'L2612-0024', type: 'HOT', stage: 'DC_TEST', eq: 'DC-TST-03', temp: '85°C', issue: 'Rc Contact Fail', waitEta: '112분 / +48분', action: 'RT-01 우선 할당' },
+      { id: 'L2612-0031', type: 'HOLD', stage: 'JUDGE', eq: 'RT-01', temp: '85°C', issue: 'Vth Shift', waitEta: '134분 / 리뷰대기', action: '엔지니어 판정 승인' },
+      { id: 'L2612-0049', type: 'HOLD', stage: 'JUDGE', eq: 'RT-02', temp: '25°C', issue: 'Vth Shift', waitEta: '96분 / 리뷰대기', action: '엔지니어 판정 승인' },
+      { id: 'L2612-0035', type: 'RT', stage: 'RETEST', eq: 'RT-02', temp: '25°C', issue: 'Ioff Spike', waitEta: '68분 / +18분', action: '재측정 결과 추적' },
+      { id: 'L2612-0027', type: 'HOT', stage: 'DC_TEST', eq: 'DC-TST-04', temp: '85°C', issue: 'Temp Wait', waitEta: '54분 / +12분', action: '진행 중 (정상 추적)' },
+      { id: 'L2612-0041', type: 'HOT', stage: 'DC_TEST', eq: 'DC-TST-05', temp: '85°C', issue: 'Temp Wait', waitEta: '62분 / +22분', action: '사전 램핑 투입' },
+      { id: 'L2612-0118', type: 'HOT', stage: 'DC_TEST', eq: 'DC-TST-01', temp: '25°C', issue: 'Card Wait', waitEta: '24분 / -5분', action: '정상 가동 중' }
+    ];
+    const state = { zoneFilter: 'ALL', highlightIdle: true, searchQuery: '', selectedLotId: null, selectedInsp: null, theme: 'dark' };
+    const BASE_KPI = { out: 118, target: 132, hotRate: 78.6, hotRisks: 3, gapMin: 312, retestPct: 8.4, avgQ: 49.5 };
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+    function stageColor(st) {
+      if (st === 'bottleneck') return '#f43f5e';
+      if (st === 'warn') return '#f59e0b';
+      if (st === 'starving') return '#a78bfa';
+      return '#10b981';
+    }
+    function renderKPIs() {
+      const out = BASE_KPI.out, pct = (out / BASE_KPI.target) * 100, diff = out - BASE_KPI.target;
+      document.getElementById('kpiOutVal').textContent = out;
+      document.getElementById('kpiOutPct').textContent = `${pct.toFixed(1)}%`;
+      document.getElementById('kpiOutDiff').textContent = `${diff} Lot`;
+      document.getElementById('kpiOutBar').style.width = `${pct}%`;
+      document.getElementById('kpiHotRate').textContent = `${BASE_KPI.hotRate.toFixed(1)}%`;
+      document.getElementById('kpiHotRisk').textContent = `위험 ${BASE_KPI.hotRisks}건`;
+      document.getElementById('kpiGapVal').textContent = fmtDur(BASE_KPI.gapMin);
+      document.getElementById('kpiRetestVal').textContent = `${BASE_KPI.retestPct.toFixed(1)}%`;
+      document.getElementById('kpiAvgQVal').textContent = `대기 ${BASE_KPI.avgQ.toFixed(1)}분`;
+      document.getElementById('kpiRetestBar').style.width = `${Math.min(100,(BASE_KPI.retestPct/11)*100)}%`;
+    }
+    function renderGantt() {
+      const container = document.getElementById('ganttContainer');
+      const win = { start: 0, end: 1440, span: 1440 };
+      const q = state.searchQuery.trim().toLowerCase();
+      const stepMin = 60;
+      const majorStep = 180;
+      const firstTick = Math.ceil(win.start / stepMin) * stepMin;
+      const nowPct = ((NOW_MIN - win.start) / win.span) * 100;
+      let ticksHtml = '';
+      for (let t = firstTick; t <= win.end; t += stepMin) {
+        const pct = ((t - win.start) / win.span) * 100;
+        if (pct > 99) continue;
+        ticksHtml += `<div class="axis-tick ${t % majorStep === 0 ? 'major' : ''}" style="left:${pct}%">${fmtTime(t)}</div>`;
+      }
+      let html = `<div class="gantt-axis-row"><div class="gantt-axis-label"><span>Tester / Prober</span><span class="mono">OEE</span></div><div class="gantt-axis-track">${ticksHtml}<div class="axis-now-tag mono" style="left:${nowPct}%">현재 ${fmtTime(NOW_MIN)}</div></div></div>`;
+      const zones = state.zoneFilter === 'ALL' ? Object.keys(ZONE_META) : [state.zoneFilter];
+      let rendered = 0;
+      zones.forEach(zKey => {
+        const eqs = EQUIPMENTS.filter(eq => {
+          if (eq.zone !== zKey) return false;
+          if (!q) return true;
+          const m1 = eq.id.toLowerCase().includes(q) || eq.card.toLowerCase().includes(q) || eq.prober.toLowerCase().includes(q);
+          const m2 = eq.segments.some(s => (s.lot || '').toLowerCase().includes(q) || (s.card || '').toLowerCase().includes(q) || (s.params || '').toLowerCase().includes(q));
+          return m1 || m2;
+        });
+        if (!eqs.length) return;
+        const zm = ZONE_META[zKey];
+        html += `<div class="gantt-group-header"><div class="gantt-group-left"><span>${zm.label}</span></div><div class="gantt-group-right"><span>${zm.info}</span></div></div>`;
+        eqs.forEach(eq => {
+          rendered++;
+          const stCol = eq.status === 'ALARM' ? '#f43f5e' : eq.status === 'PM' ? '#f59e0b' : eq.status === 'TEMP' ? '#38bdf8' : '#10b981';
+          const isRowSel = state.selectedInsp && state.selectedInsp.eqId === eq.id;
+          const cObj = CARDS[eq.card];
+          const cardWarn = cObj && (cObj.count / cObj.limit) >= 0.9;
+          let gridHtml = '';
+          for (let t = firstTick; t <= win.end; t += stepMin) {
+            gridHtml += `<div class="track-gridline" style="left:${((t - win.start) / win.span) * 100}%"></div>`;
+          }
+          let segHtml = '';
+          eq.segments.forEach((seg, idx) => {
+            const cs = Math.max(seg.s, win.start), ce = Math.min(seg.e, win.end);
+            if (ce <= cs) return;
+            const leftPct = ((cs - win.start) / win.span) * 100;
+            const widthPct = Math.max(0.9, ((ce - cs) / win.span) * 100);
+            const cls = ['seg', `seg-${seg.type}`];
+            if (seg.future && seg.type === 'run') cls.push('seg-future');
+            if (seg.hot) cls.push('is-hot');
+            if (seg.type === 'idle') cls.push(state.highlightIdle ? 'highlight-idle' : 'idle-hidden');
+            const mQ = q && ((seg.lot || '').toLowerCase().includes(q) || (seg.card || '').toLowerCase().includes(q) || (seg.params || '').toLowerCase().includes(q));
+            const mLot = state.selectedLotId && seg.lot === state.selectedLotId;
+            if (mQ || mLot) cls.push('is-match');
+            if (state.selectedLotId && !mLot) cls.push('is-dimmed');
+            segHtml += `<div class="${cls.join(' ')}" style="left:${leftPct}%;width:${widthPct}%;" data-eq="${eq.id}" data-idx="${idx}">${seg.hot && widthPct > 7 ? '<span class="seg-hot-tag">HOT</span>' : ''}${seg.temp === '85°C' && seg.type === 'run' && widthPct > 11 ? '<span class="seg-temp-tag">85°C</span>' : ''}${widthPct > 4 ? `<span class="seg-lbl mono">${seg.lot}</span>` : ''}</div>`;
+          });
+          html += `<div class="gantt-row ${isRowSel ? 'row-selected' : ''}" data-eq-row="${eq.id}">
+              <div class="gantt-eq-cell" data-eq-click="${eq.id}">
+                <div class="eq-line"><span class="eq-name"><span class="eq-dot" style="background:${stCol};"></span>${eq.id}</span><span class="mono" style="font-size:10px;font-weight:700;color:${eq.oee < 65 ? 'var(--accent-red)' : eq.oee < 80 ? 'var(--accent-amber)' : 'var(--text-secondary)'};">${eq.oee}%</span></div>
+                <div class="eq-meta"><span class="mono" style="color:${cardWarn ? 'var(--accent-red)' : 'var(--text-muted)'};font-weight:${cardWarn ? '700' : '400'};">${eq.card}${cardWarn ? '!' : ''}</span><span class="mono">${eq.temp}</span></div>
+              </div>
+              <div class="gantt-track">${gridHtml}<div class="track-future-tint" style="left:${nowPct}%;"></div>${segHtml}<div class="track-now-line" style="left:${nowPct}%;"></div></div>
+            </div>`;
+        });
+      });
+      if (!rendered) html += `<div style="padding:28px;text-align:center;color:var(--text-muted);">조건에 일치하는 테스터/Lot/프로브카드가 없습니다.</div>`;
+      container.innerHTML = html;
+      container.querySelectorAll('.seg[data-eq]').forEach(el => {
+        el.addEventListener('mouseenter', onSegHover);
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', () => { document.getElementById('tooltip').style.display = 'none'; });
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const eqId = el.dataset.eq;
+          const eq = EQUIPMENTS.find(x => x.id === eqId);
+          state.selectedInsp = { kind: 'seg', eqId, seg: eq.segments[Number(el.dataset.idx)] };
+          renderInspector(); renderGantt();
+        });
+      });
+      container.querySelectorAll('[data-eq-click]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.selectedInsp = { kind: 'eq', eqId: el.dataset.eqClick, seg: null };
+          renderInspector(); renderGantt();
+        });
+      });
+    }
+    const tooltip = document.getElementById('tooltip');
+    function onSegHover(e) {
+      const el = e.currentTarget;
+      const eq = EQUIPMENTS.find(x => x.id === el.dataset.eq);
+      const seg = eq.segments[Number(el.dataset.idx)];
+      const card = CARDS[seg.card] || CARDS[eq.card];
+      const lifeTxt = card ? `${card.count.toLocaleString()} / ${card.limit.toLocaleString()} (${((card.count/card.limit)*100).toFixed(1)}%)` : '-';
+      const dur = seg.e - seg.s;
+      const isLot = seg.type === 'run' || seg.type === 'retest';
+      const wafers = 20 + ([...String(seg.lot)].reduce((a, c) => a + c.charCodeAt(0), 0) % 6);
+      const setup = seg.temp === '85°C' || seg.temp === '-40°C' ? 35 : seg.type === 'retest' ? 5 : 10;
+      const perWafer = Math.max(0.5, (dur - setup) / wafers);
+      const status = seg.e <= NOW_MIN ? '완료' : seg.s <= NOW_MIN ? '진행 중' : '후속 대기';
+      const progress = status === '진행 중' ? Math.round(((NOW_MIN - seg.s) / dur) * 100) : status === '완료' ? 100 : 0;
+      tooltip.innerHTML = `
+        <div class="tt-title"><span>${seg.lot}</span>${seg.hot ? '<span class="seg-hot-tag">HOT</span>' : ''}<span style="font-size:9.5px;color:#7dd3fc;">${status}${status === '진행 중' ? ` · ${progress}%` : ''}</span></div>
+        <div class="tt-row"><span>설비 / Prober</span><b class="mono">${eq.id} / ${eq.prober}</b></div>
+        <div class="tt-row"><span>제품 / 디바이스</span><b>${seg.device}</b></div>
+        <div class="tt-row"><span>측정 항목</span><b>${seg.params}</b></div>
+        <div class="tt-row"><span>온도 조건</span><b class="mono">${seg.temp}</b></div>
+        ${isLot ? `<div class="tt-row"><span>예상 Test 시간</span><b class="mono">${fmtDur(dur)} (${perWafer.toFixed(1)}분/매 × ${wafers}매 + 셋업 ${setup}분)</b></div>` : ''}
+        <div class="tt-row"><span>프로브카드</span><b class="mono">${seg.card}</b></div>
+        <div class="tt-row"><span>터치다운 수명</span><b class="mono" style="color:${card && card.count/card.limit>=0.9 ? '#fb7185' : '#e2e8f0'}">${lifeTxt}</b></div>
+        <div class="tt-row"><span>Retest 횟수</span><b class="mono">${seg.retest}회</b></div>
+        <div class="tt-row"><span>시작 ~ 종료</span><b class="mono">${fmtTime(seg.s)} ~ ${fmtTime(seg.e)} (${fmtDur(dur)})</b></div>
+        ${seg.reason ? `<div class="tt-row" style="margin-top:4px;border-top:1px solid rgba(148,163,184,0.2);padding-top:4px;"><span>사유</span><b style="color:#fda4af;max-width:175px;">${seg.reason}</b></div>` : ''}
+      `;
+      tooltip.style.display = 'block';
+      moveTooltip(e);
+    }
+    function moveTooltip(e) {
+      let x = e.clientX + 14, y = e.clientY + 14;
+      const w = tooltip.offsetWidth || 260, h = tooltip.offsetHeight || 170;
+      if (x + w > window.innerWidth - 10) x = e.clientX - w - 14;
+      if (y + h > window.innerHeight - 10) y = e.clientY - h - 14;
+      tooltip.style.left = `${x}px`; tooltip.style.top = `${y}px`;
+    }
+    function renderHeatmap() {
+      const buckets = ['30분 미만', '30~60분', '1~2시간', '2시간 이상'];
+      const rows = STAGES.map(st => {
+        const sum = st.aging.reduce((a, b) => a + b, 0);
+        const cells = st.aging.map((cnt, i) => {
+          let bg = 'rgba(148,163,184,0.06)', color = 'var(--text-muted)';
+          if (cnt > 0) {
+            if (i === 3) { bg = `rgba(244,63,94,${Math.min(0.78, 0.28 + cnt * 0.1)})`; color = '#fff1f2'; }
+            else if (i === 2) { bg = `rgba(245,158,11,${Math.min(0.72, 0.2 + cnt * 0.08)})`; color = cnt >= 4 ? '#fffbeb' : 'var(--text-primary)'; }
+            else if (i === 1) { bg = `rgba(34,211,238,${Math.min(0.45, 0.14 + cnt * 0.05)})`; color = 'var(--text-primary)'; }
+            else { bg = `rgba(16,185,129,${Math.min(0.42, 0.12 + cnt * 0.04)})`; color = 'var(--text-primary)'; }
+          }
+          return `<td class="hm-cell" style="background:${bg};color:${color};" title="${st.name} · ${buckets[i]}: ${cnt} Lot">${cnt || '—'}</td>`;
+        }).join('');
+        return `<tr><td class="hm-stage-cell"><span style="color:${stageColor(st.state)};margin-right:4px;">●</span>${st.name}</td>${cells}<td class="hm-total">${sum}</td></tr>`;
+      }).join('');
+      document.getElementById('heatmapWrap').innerHTML = `<table class="hm-table"><thead><tr><th>DC 공정 단계</th>${buckets.map(b => `<th>${b}</th>`).join('')}<th style="text-align:right;">합계</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    function renderHotLots() {
+      const list = PRIORITY_LOTS;
+      document.getElementById('lotListCount').textContent = `${list.length}건`;
+      const tbody = document.getElementById('hotLotTbody');
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--text-muted);">선택 단계에 긴급 Lot이 없습니다.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(l => {
+        const bCls = l.type === 'HOT' ? 'badge-hot' : l.type === 'HOLD' ? 'badge-hold' : 'badge-rt';
+        return `<tr class="${state.selectedLotId === l.id ? 'active-lot' : ''}" data-lot-id="${l.id}" data-lot-eq="${l.eq}">
+            <td class="mono" style="font-weight:700;color:var(--text-primary);">${l.id}</td>
+            <td><span class="${bCls}">${l.type}</span></td>
+            <td class="mono" style="font-size:10.5px;">${l.eq} <span style="color:var(--text-muted);">${l.temp}</span></td>
+            <td><span class="issue-tag">${l.issue}</span></td>
+            <td class="mono" style="font-size:10.5px;">${l.waitEta}</td>
+            <td style="font-size:10.5px;color:var(--text-secondary);">${l.action}</td>
+          </tr>`;
+      }).join('');
+      tbody.querySelectorAll('tr[data-lot-id]').forEach(tr => {
+        tr.addEventListener('click', () => {
+          const lotId = tr.dataset.lotId, eqId = tr.dataset.lotEq;
+          if (state.selectedLotId === lotId) state.selectedLotId = null;
+          else {
+            state.selectedLotId = lotId;
+            state.zoneFilter = 'ALL';
+            const eq = EQUIPMENTS.find(e => e.id === eqId);
+            const seg = eq?.segments.find(s => s.lot === lotId) || null;
+            state.selectedInsp = seg ? { kind: 'seg', eqId, seg } : { kind: 'eq', eqId, seg: null };
+            showToast(`${lotId} 위치와 프로브카드 정보를 표시했습니다.`);
+            setTimeout(() => document.querySelector(`[data-eq-row="${eqId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+          }
+          renderAll();
+        });
+      });
+    }
+    function renderInspector() {
+      const body = document.getElementById('inspectorBody');
+      const tag = document.getElementById('inspTag');
+      if (!state.selectedInsp) {
+        tag.textContent = '미선택';
+        body.innerHTML = `<div class="insp-empty">Gantt의 <b>세그먼트</b> 또는 <b>테스터명</b>을 클릭하면<br />측정 항목(Vth/Idsat/Ioff/Rc/BV), 온도, 프로브카드 수명,<br />Retest 횟수 및 예상 완료 시각(ETA)이 표시됩니다.</div>`;
+        return;
+      }
+      const eq = EQUIPMENTS.find(e => e.id === state.selectedInsp.eqId);
+      const seg = state.selectedInsp.seg;
+      const cardId = (seg && CARDS[seg.card]) ? seg.card : eq.card;
+      const card = CARDS[cardId];
+      const lifePct = card ? Math.min(100, (card.count / card.limit) * 100) : 0;
+      const lifeCol = lifePct >= 90 ? '#f43f5e' : lifePct >= 75 ? '#f59e0b' : '#10b981';
+      tag.textContent = seg ? seg.lot : eq.id;
+      body.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <b class="mono" style="font-size:13.5px;">${seg ? seg.lot : eq.id}</b>
+          <span class="state-badge ${eq.status==='ALARM'?'badge-bottleneck':eq.status==='PM'?'badge-warn':'badge-normal'}">${seg ? seg.temp : eq.temp} · ${eq.status}</span>
+        </div>
+        <div class="insp-grid">
+          <div class="insp-kv"><div class="insp-k">테스터 / Prober</div><div class="insp-v mono">${eq.id} / ${eq.prober}</div></div>
+          <div class="insp-kv"><div class="insp-k">측정 항목</div><div class="insp-v">${seg ? seg.params : 'Vth/Idsat/Ioff/Rc'}</div></div>
+          <div class="insp-kv"><div class="insp-k">ETA / 소요</div><div class="insp-v mono">${seg ? `${fmtTime(seg.e)} (${fmtDur(seg.e - seg.s)})` : '가동 중'}</div></div>
+          <div class="insp-kv"><div class="insp-k">Retest 횟수</div><div class="insp-v mono">${seg ? seg.retest : 0}회</div></div>
+        </div>
+        ${card ? `
+          <div class="insp-card-life">
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;"><span>프로브카드 <b class="mono">${cardId}</b></span><b class="mono" style="color:${lifeCol};">${lifePct.toFixed(1)}%</b></div>
+            <div class="mini-progress"><span style="width:${lifePct}%;background:${lifeCol};"></span></div>
+            <div style="font-size:10px;color:var(--text-muted);" class="mono">${card.count.toLocaleString()} / ${card.limit.toLocaleString()} Touchdowns</div>
+          </div>
+          <div class="insp-note ${lifePct >= 90 || (seg && seg.type === 'alarm') ? '' : 'ok'}">${seg && seg.reason ? seg.reason : card.note}</div>
+        ` : ''}`;
+    }
+    function renderAll() {
+      renderKPIs(); renderGantt(); renderHeatmap(); renderHotLots(); renderInspector();
+    }
+    function applyTheme(t) {
+      state.theme = t;
+      document.documentElement.setAttribute('data-theme', t);
+      document.getElementById('btnThemeToggle').textContent = t === 'dark' ? '라이트 모드' : '다크 모드';
+      try { localStorage.setItem('m14_dc_theme', t); } catch (_) {}
+    }
+    document.getElementById('btnThemeToggle').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
+    document.querySelectorAll('#stageFilterPills .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.zoneFilter = btn.dataset.stage;
+        document.querySelectorAll('#stageFilterPills .pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderGantt();
+      });
+    });
+    document.getElementById('chkIdleHighlight').addEventListener('change', (e) => { state.highlightIdle = e.target.checked; renderGantt(); });
+    document.getElementById('searchInput').addEventListener('input', (e) => { state.searchQuery = e.target.value; renderGantt(); });
+    let sec = 2;
+    setInterval(() => {
+      sec = (sec + 1) % 60;
+      const el = document.getElementById('liveClock');
+      if (el) el.textContent = `2026-12-22 11:13:${String(sec).padStart(2, '0')} KST`;
+    }, 1000);
+    try {
+      const saved = localStorage.getItem('m14_dc_theme');
+      if (saved === 'light' || saved === 'dark') state.theme = saved;
+    } catch (_) {}
+    applyTheme(state.theme);
+    renderAll();
+  </script>
+</body>
+</html>

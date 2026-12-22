@@ -906,3 +906,196 @@ export const ALL_LINES: LineData = (() => {
     ),
   };
 })();
+
+/* ---------- 타임 간트 일정 (00~24시) ---------- */
+
+/** 간트 기준 시각(분) — 데이터 기준 시각 07:51 */
+export const GANTT_NOW_MIN = BASE_MIN;
+export const ganttClock = fmtClock;
+
+export type GanttSegmentKind =
+  | 'completed'
+  | 'running'
+  | 'upcoming'
+  | 'error'
+  | 'maintenance'
+  | 'idle';
+
+export interface GanttSegment {
+  key: string;
+  kind: GanttSegmentKind;
+  startMin: number;
+  endMin: number;
+  lotId?: string;
+  product?: string;
+  device?: string;
+  process: string;
+  testItem?: string;
+  wafers?: number;
+  wafersDone?: number;
+  estTestMin?: number;
+  minPerWafer?: number;
+  priority?: WaitingLot['priority'];
+  /** 후속 순서 (1부터, 대기 큐 lot만) */
+  queueOrder?: number;
+  waitMin?: number;
+  note?: string;
+}
+
+const LOT_PREFIX_BY_LINE: Record<string, string> = {
+  'DC 1라인': 'D26A',
+  'DC 2라인': 'D26C',
+  'DC 3라인': 'D26E',
+};
+
+/**
+ * 설비 1대의 하루 일정 — 완료 lot(00시~현재 lot 시작) → 진행 중 lot →
+ * 후속 대기 큐 lot → 이후 예정 lot 순으로 24시까지 채운다.
+ * 전부 같은 시뮬레이션 데이터에서 파생하므로 KPI·큐와 어긋나지 않는다.
+ */
+export function ganttSchedule(line: LineData, eq: Equipment): GanttSegment[] {
+  const rng = mulberry32(hashOf(`gantt-${eq.id}`));
+  const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)];
+  const prefix = LOT_PREFIX_BY_LINE[eq.line] ?? 'D26A';
+  let seq = 4000 + (hashOf(eq.id) % 900);
+  const segments: GanttSegment[] = [];
+
+  const syntheticLot = (kind: 'completed' | 'upcoming', start: number, end: number, note?: string) => {
+    const p = pick(PRODUCTS);
+    const wafers = Math.max(8, p.wafers - (rng() < 0.22 ? 1 : 0));
+    const est = estimateTestTime(p, wafers, eq.process, rng);
+    seq += 1 + Math.floor(rng() * 7);
+    segments.push({
+      key: `${eq.id}-${kind}-${start}`,
+      kind,
+      startMin: start,
+      endMin: end,
+      lotId: `${prefix}${seq}`,
+      product: p.product,
+      device: pick(p.devices),
+      process: eq.process,
+      testItem: est.testItem,
+      wafers,
+      wafersDone: kind === 'completed' ? wafers : 0,
+      estTestMin: Math.max(1, end - start),
+      minPerWafer: est.minPerWafer,
+      note,
+    });
+  };
+
+  // 현재 구간 시작점
+  const anchorStart = eq.lot
+    ? clockToMin(eq.lot.startedAt)
+    : eq.since
+      ? clockToMin(eq.since)
+      : BASE_MIN - 60;
+
+  // 00시 ~ 현재 구간 시작: 완료 lot (+가끔 짧은 유휴)
+  let cursor = 0;
+  while (cursor < anchorStart) {
+    const remain = anchorStart - cursor;
+    if (remain > 70 && rng() < 0.14) {
+      const gap = Math.min(remain - 40, 15 + Math.floor(rng() * 25));
+      segments.push({
+        key: `${eq.id}-idle-${cursor}`,
+        kind: 'idle',
+        startMin: cursor,
+        endMin: cursor + gap,
+        process: eq.process,
+        note: 'lot 교체·셋업 대기',
+      });
+      cursor += gap;
+      continue;
+    }
+    const dur = Math.min(remain, 75 + Math.floor(rng() * 95));
+    syntheticLot('completed', cursor, cursor + dur);
+    cursor += dur;
+  }
+
+  // 현재 구간
+  let nextStart: number;
+  if (eq.status === 'running' && eq.lot) {
+    nextStart = Math.min(1440, BASE_MIN + eq.lot.remainMin);
+    segments.push({
+      key: `${eq.id}-running`,
+      kind: 'running',
+      startMin: anchorStart,
+      endMin: nextStart,
+      lotId: eq.lot.lotId,
+      product: eq.lot.product,
+      device: eq.lot.device,
+      process: eq.process,
+      testItem: eq.lot.testItem,
+      wafers: eq.lot.wafersTotal,
+      wafersDone: eq.lot.wafersDone,
+      estTestMin: eq.lot.estTestMin,
+      minPerWafer: eq.lot.minPerWafer,
+      note: `종료 예정 ${eq.lot.eta} · ${eq.lot.remainMin}분 남음`,
+    });
+  } else if (eq.status === 'error') {
+    nextStart = Math.min(1440, BASE_MIN + 75);
+    segments.push({
+      key: `${eq.id}-error`,
+      kind: 'error',
+      startMin: anchorStart,
+      endMin: nextStart,
+      lotId: eq.lot?.lotId,
+      product: eq.lot?.product,
+      device: eq.lot?.device,
+      process: eq.process,
+      testItem: eq.lot?.testItem,
+      wafers: eq.lot?.wafersTotal,
+      wafersDone: eq.lot?.wafersDone,
+      estTestMin: eq.lot?.estTestMin,
+      minPerWafer: eq.lot?.minPerWafer,
+      note: eq.note,
+    });
+  } else {
+    const planned = eq.status === 'maintenance' ? 90 : 35;
+    nextStart = Math.min(1440, BASE_MIN + planned);
+    segments.push({
+      key: `${eq.id}-${eq.status}`,
+      kind: eq.status === 'maintenance' ? 'maintenance' : 'idle',
+      startMin: anchorStart,
+      endMin: nextStart,
+      process: eq.process,
+      note: eq.note,
+    });
+  }
+
+  // 후속: 대기 큐 lot 먼저, 그다음 예정 lot으로 24시까지
+  cursor = nextStart;
+  const queueLots = nextLotsOf(line, eq.id);
+  queueLots.forEach((w, idx) => {
+    if (cursor >= 1440) return;
+    const end = Math.min(1440, cursor + w.estTestMin);
+    segments.push({
+      key: `${eq.id}-up-${w.lotId}`,
+      kind: 'upcoming',
+      startMin: cursor,
+      endMin: end,
+      lotId: w.lotId,
+      product: w.product,
+      device: w.device,
+      process: w.process,
+      testItem: w.testItem,
+      wafers: w.wafers,
+      wafersDone: 0,
+      estTestMin: w.estTestMin,
+      minPerWafer: w.minPerWafer,
+      priority: w.priority,
+      queueOrder: idx + 1,
+      waitMin: w.waitMin,
+      note: w.state === '보류' ? '보류 중 — 설비 조치 후 투입' : undefined,
+    });
+    cursor = end + 10; // lot 교체 시간
+  });
+  while (cursor < 1440) {
+    const dur = Math.min(1440 - cursor, 85 + Math.floor(rng() * 100));
+    if (dur < 25) break;
+    syntheticLot('upcoming', cursor, cursor + dur, '예정 lot (배정 전)');
+    cursor += dur + 10;
+  }
+
+  return segments.filter((s) => s.endMin > s.startMin);
+}

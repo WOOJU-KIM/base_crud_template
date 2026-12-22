@@ -21,6 +21,7 @@ import {
 
 export type ActivePageTab =
   | 'main-dashboard'
+  | 'dashboard-2'
   | 'analysis-spec'
   | 'spreadsheet-io'
   | 'spec-workbench'
@@ -104,6 +105,16 @@ const RAW_NAV_MENU_ITEMS: (Omit<NavMenuItem, 'number'> & { number?: number })[] 
     label: '메인',
     shortLabel: '메인',
     description: '생산현황 · 설비상태 · 에러설비',
+    icon: <LayoutDashboard size={15} />,
+  },
+  {
+    // 대시보드2도 00번 — 기존 메뉴 번호(01~10)를 밀지 않고 메인 바로 다음에 둔다
+    id: 'dashboard-2',
+    number: 0,
+    group: 'main',
+    label: '대시보드2',
+    shortLabel: '대시보드2',
+    description: 'FAB M14 DC 병목 인사이트 (비교용)',
     icon: <LayoutDashboard size={15} />,
   },
   {
@@ -191,7 +202,8 @@ const RAW_NAV_MENU_ITEMS: (Omit<NavMenuItem, 'number'> & { number?: number })[] 
 export const NAV_MENU_ITEMS: NavMenuItem[] = RAW_NAV_MENU_ITEMS.map(
   (item, index) => ({
     ...item,
-    number: item.number ?? index,
+    // 메인·대시보드2가 둘 다 00번이라 이후 메뉴는 index-1로 기존 01~10 유지
+    number: item.number ?? index - 1,
   })
 );
 

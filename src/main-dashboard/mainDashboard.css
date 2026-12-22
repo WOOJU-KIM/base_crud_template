@@ -1459,17 +1459,25 @@ button.md-kpi-item:hover:not(:disabled) {
 .md-density { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .md-density-label { font-size: 12.5px; color: var(--color-text-secondary, #737373); font-weight: 600; }
 
-/* 설비 현황: 고정 높이 540px, 그룹 헤더 옅은 회색 / 에러 시 옅은 빨강 */
+/* 설비 현황: 고정 높이 540px, 그룹 헤더 옅은 회색 (제목·헤더는 빨강 금지, 에러는 간트 안에서만 강하게) */
 .md-layout { --md-panel-height: 540px; }
 @media (max-width: 1180px) { .md-layout { --md-panel-height: 540px; } }
 @media (max-width: 760px) { .md-layout { --md-panel-height: 540px; } }
+.md-groups-head h1, .md-groups-head h2, .md-groups-head h3,
+.md-groups-head h4, .md-groups-head h5, .md-groups-head h6 {
+  color: var(--color-text-primary, #171717);
+}
 .md-group-head,
 .md-group-head.is-static:hover { background: #f8fafc; }
-.md-group.has-error { border-color: color-mix(in srgb, var(--color-error, #dc2626) 55%, var(--md-surface)); }
+.md-group.has-error { border-color: var(--md-border); }
 .md-group.has-error .md-group-head,
 .md-group.has-error .md-group-head.is-static:hover {
-  background: color-mix(in srgb, var(--color-error, #dc2626) 6%, var(--md-surface));
-  border-bottom-color: color-mix(in srgb, var(--color-error, #dc2626) 35%, var(--md-surface));
+  background: #f8fafc;
+  border-bottom-color: var(--md-border);
+}
+.md-group-head .md-group-error {
+  color: #475569;
+  background: #f1f5f9;
 }
 
 /* 설비 선택: 검은 테두리 없이 옅은 파랑 */
@@ -1514,3 +1522,133 @@ button.md-kpi-item:hover:not(:disabled) {
 .md-kpi-hint { color: #2563eb; }
 .md-attention-card.is-error-card .md-attention-row-sub { white-space: normal; }
 .md-queue-controls .md-search input { width: 340px; }
+
+/* ---------- 설비 타임 간트 (00~24시, 흰색 Astryx 톤) ---------- */
+.md-gantt-body { overflow: auto; }
+.md-gantt { min-width: 1080px; }
+.md-gantt-head {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; align-items: stretch;
+  background: #f8fafc; border-bottom: 1px solid var(--md-border, #e5e7eb);
+  height: 30px;
+}
+.md-gantt-head-equip {
+  position: sticky; left: 0; z-index: 7; flex: 0 0 196px;
+  display: flex; align-items: center; padding: 0 10px;
+  background: #f8fafc; border-right: 1px solid var(--md-border, #e5e7eb);
+  font-size: 11.5px; font-weight: 700; color: var(--color-text-secondary, #737373);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.md-gantt-head-track { position: relative; flex: 1 1 auto; }
+.md-gantt-hour {
+  position: absolute; top: 7px; transform: translateX(-50%);
+  font-size: 10.5px; color: var(--color-text-secondary, #737373);
+  font-variant-numeric: tabular-nums;
+}
+.md-gantt-hour:first-child { transform: none; }
+.md-gantt-hour:nth-child(25) { transform: translateX(-100%); }
+.md-gantt-now-label {
+  position: absolute; top: 2px; transform: translateX(-50%);
+  font-size: 9.5px; font-weight: 800; color: #dc2626; white-space: nowrap;
+}
+.md-gantt-row {
+  display: flex; align-items: stretch; height: 32px;
+  border-bottom: 1px solid #f1f5f9; background: var(--md-surface, #fff);
+}
+.md-gantt-row:hover { background: #f8fafc; }
+.md-gantt-row.is-selected { background: #eff6ff; }
+.md-gantt-equip {
+  position: sticky; left: 0; z-index: 5; flex: 0 0 196px;
+  display: flex; align-items: center; gap: 7px; padding: 0 10px;
+  background: inherit; border: 0; border-right: 1px solid var(--md-border, #e5e7eb);
+  cursor: pointer; text-align: left; font: inherit; min-width: 0;
+}
+.md-gantt-equip-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.md-gantt-equip-main strong { font-size: 12px; line-height: 1.15; }
+.md-gantt-equip-main span {
+  font-size: 10px; line-height: 1.15; color: var(--color-text-secondary, #737373);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.md-gantt-equip-status { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.md-gantt-track {
+  position: relative; flex: 1 1 auto;
+  background-image: linear-gradient(to right, #eef2f7 1px, transparent 1px);
+  background-size: calc(100% / 24) 100%;
+}
+.md-gantt-seg {
+  position: absolute; top: 5px; height: 22px; min-width: 3px;
+  border-radius: 5px; border: 1px solid transparent; padding: 0 5px;
+  display: flex; align-items: center; overflow: hidden; cursor: pointer;
+  font: inherit; text-align: left;
+}
+.md-gantt-seg-label {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.md-gantt-seg-label em {
+  font-style: normal; font-size: 9px; font-weight: 800;
+  border-radius: 999px; padding: 0 4px; background: rgba(37, 99, 235, 0.14);
+}
+.md-gantt-seg.is-completed { background: #e2e8f0; border-color: #cbd5e1; color: #64748b; }
+.md-gantt-seg.is-running {
+  background: #93c5fd; border-color: #2563eb; color: #172554;
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.25);
+}
+.md-gantt-seg-progress {
+  position: absolute; inset: 0 auto 0 0; background: #2563eb; opacity: 0.85;
+}
+.md-gantt-seg.is-running .md-gantt-seg-label { color: #172554; }
+.md-gantt-seg.is-upcoming {
+  background: #eff6ff; border-color: #93c5fd; border-style: dashed; color: #1d4ed8;
+}
+.md-gantt-seg.is-upcoming.is-urgent { border-color: #dc2626; color: #b91c1c; background: #fef2f2; }
+.md-gantt-seg.is-error { background: #dc2626; border-color: #991b1b; color: #fff; }
+.md-gantt-seg.is-maintenance { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.md-gantt-seg.is-idle {
+  background: repeating-linear-gradient(45deg, #f8fafc 0 6px, #eef2f7 6px 12px);
+  border-color: #e2e8f0; color: #94a3b8;
+}
+.md-gantt-seg:hover, .md-gantt-seg:focus-visible {
+  outline: 2px solid #2563eb; outline-offset: 1px; z-index: 3;
+}
+.md-gantt-now {
+  position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+  background: #dc2626; opacity: 0.75; z-index: 2; pointer-events: none;
+}
+.md-gantt-legend {
+  display: inline-flex; gap: 10px; margin-left: auto; flex-wrap: wrap;
+  font-size: 11px; color: var(--color-text-secondary, #737373); font-weight: 600;
+}
+.md-gantt-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.md-gantt-legend i { width: 14px; height: 9px; border-radius: 3px; border: 1px solid transparent; display: inline-block; }
+.md-gantt-legend i.is-completed { background: #e2e8f0; border-color: #cbd5e1; }
+.md-gantt-legend i.is-running { background: #2563eb; }
+.md-gantt-legend i.is-upcoming { background: #eff6ff; border-color: #93c5fd; border-style: dashed; }
+.md-gantt-legend i.is-error { background: #dc2626; }
+.md-gantt-legend i.is-maintenance { background: #fef3c7; border-color: #f59e0b; }
+.md-gantt-tip {
+  position: fixed; z-index: 130; pointer-events: none;
+  background: var(--md-surface, #fff); color: var(--color-text-primary, #171717);
+  border: 1px solid var(--md-border, #e5e7eb); border-radius: 10px;
+  box-shadow: 0 16px 44px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.12);
+  padding: 10px 12px; font-size: 12px;
+}
+.md-gantt-tip-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
+.md-gantt-tip-head strong { font-size: 13px; }
+.md-gantt-tip-kind {
+  font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 1px 7px;
+  background: #e2e8f0; color: #475569;
+}
+.md-gantt-tip.is-running .md-gantt-tip-kind { background: #2563eb; color: #fff; }
+.md-gantt-tip.is-upcoming .md-gantt-tip-kind { background: #dbeafe; color: #1d4ed8; }
+.md-gantt-tip.is-error .md-gantt-tip-kind { background: #dc2626; color: #fff; }
+.md-gantt-tip.is-maintenance .md-gantt-tip-kind { background: #fef3c7; color: #92400e; }
+.md-gantt-tip-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--color-text-secondary, #737373); font-weight: 700; }
+.md-gantt-tip dl { margin: 0; display: grid; gap: 4px; }
+.md-gantt-tip dl > div { display: grid; grid-template-columns: 86px 1fr; gap: 8px; }
+.md-gantt-tip dt { color: var(--color-text-secondary, #737373); font-weight: 600; }
+.md-gantt-tip dd { margin: 0; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .md-gantt-seg.is-running .md-gantt-seg-progress { transition: width 0.6s ease; }
+}

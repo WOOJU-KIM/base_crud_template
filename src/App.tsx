@@ -41,6 +41,7 @@ import { SpecWorkbenchCrudTemplate } from './templates/spec-workbench-crud';
 import { FlatTableCrudTemplate } from './templates/flat-table-crud';
 import { DesignMasterPage } from './design-master';
 import { MainDashboardPage } from './main-dashboard/MainDashboardPage';
+import { Dashboard2Page } from './dashboard2/Dashboard2Page';
 import { TestplanV20Page, type TestplanShellStatus } from './testplan-v20';
 import {
   analysisSpecDomainConfig,
@@ -172,7 +173,9 @@ export function App() {
             }
             endContent={
               <HStack gap={2} vAlign="center">
-                {!isWaferTab && activeTab !== 'main-dashboard' && (
+                {!isWaferTab &&
+                  activeTab !== 'main-dashboard' &&
+                  activeTab !== 'dashboard-2' && (
                   <Button
                     label="가이드"
                     size="sm"
@@ -213,6 +216,7 @@ export function App() {
             key={activeTab.startsWith('testplan-') ? 'testplan' : activeTab}
           >
             {activeTab === 'main-dashboard' && <MainDashboardPage />}
+            {activeTab === 'dashboard-2' && <Dashboard2Page />}
             {activeTab === 'analysis-spec' && (
               <MasterDataCrudTemplate
                 key="analysis-spec"
