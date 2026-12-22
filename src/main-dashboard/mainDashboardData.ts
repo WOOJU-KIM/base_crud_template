@@ -230,13 +230,13 @@ const dcGroups = (n: number, counts: [number, number, number, number]): EquipGro
 ];
 
 const LINE_SPECS: LineSpec[] = [
-  { id: 'dc-1', label: 'DC 1라인', seed: 20261222, lotPrefix: 'D26A', groups: dcGroups(1, [72, 32, 16, 12]),
+  { id: 'dc-1', label: 'DC 1', seed: 20261222, lotPrefix: 'D26A', groups: dcGroups(1, [72, 32, 16, 12]),
     statusCounts: { running: 99, idle: 18, maintenance: 8, error: 7 }, waitingCount: 205, urgentCount: 16,
     production: { targetLots: 251, doneLots: 147 }, yieldToday: 93.0 },
-  { id: 'dc-2', label: 'DC 2라인', seed: 20261223, lotPrefix: 'D26C', groups: dcGroups(2, [64, 28, 14, 10]),
+  { id: 'dc-2', label: 'DC 2', seed: 20261223, lotPrefix: 'D26C', groups: dcGroups(2, [64, 28, 14, 10]),
     statusCounts: { running: 87, idle: 16, maintenance: 7, error: 6 }, waitingCount: 165, urgentCount: 13,
     production: { targetLots: 221, doneLots: 130 }, yieldToday: 92.8 },
-  { id: 'dc-3', label: 'DC 3라인', seed: 20261224, lotPrefix: 'D26E', groups: dcGroups(3, [58, 26, 12, 12]),
+  { id: 'dc-3', label: 'DC 3', seed: 20261224, lotPrefix: 'D26E', groups: dcGroups(3, [58, 26, 12, 12]),
     statusCounts: { running: 81, idle: 15, maintenance: 6, error: 6 }, waitingCount: 158, urgentCount: 12,
     production: { targetLots: 205, doneLots: 119 }, yieldToday: 93.4 },
 ];
@@ -893,7 +893,7 @@ export const ALL_LINES: LineData = (() => {
   });
   return {
     id: 'all',
-    label: 'DC 전체 라인',
+    label: 'DC 전체',
     equipment,
     waiting,
     production: { targetLots, doneLots },
@@ -943,9 +943,9 @@ export interface GanttSegment {
 }
 
 const LOT_PREFIX_BY_LINE: Record<string, string> = {
-  'DC 1라인': 'D26A',
-  'DC 2라인': 'D26C',
-  'DC 3라인': 'D26E',
+  'DC 1': 'D26A',
+  'DC 2': 'D26C',
+  'DC 3': 'D26E',
 };
 
 /**
