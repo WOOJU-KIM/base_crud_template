@@ -1449,8 +1449,6 @@ button.md-kpi-item:hover:not(:disabled) {
 .md-attention-card:nth-child(4) { animation: none; }
 .md-attention-title { font-size: 13px; font-weight: 700; color: var(--color-text-primary, #171717); }
 .md-attention-row.is-oneline { padding: 5px 6px; }
-.md-bn-process { margin: 2px 0 2px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
-.md-bn-rank { font-weight: 800; color: var(--color-text-secondary, #737373); min-width: 12px; }
 
 /* 툴바: 검색 pill + 상태 칩 + 밀도 */
 .md-toolbar { justify-content: flex-start; gap: 12px; }
@@ -1649,6 +1647,38 @@ button.md-kpi-item:hover:not(:disabled) {
 .md-gantt-tip dl > div { display: grid; grid-template-columns: 86px 1fr; gap: 8px; }
 .md-gantt-tip dt { color: var(--color-text-secondary, #737373); font-weight: 600; }
 .md-gantt-tip dd { margin: 0; font-weight: 600; }
+/* 완료 lot 예측 대비 실제 차이 — 초과는 주황, 단축·일치는 초록 */
+.md-gantt-tip-over { color: #d97706; font-weight: 700; }
+.md-gantt-tip-under { color: #15803d; font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   .md-gantt-seg.is-running .md-gantt-seg-progress { transition: width 0.6s ease; }
+}
+
+/* 지금 봐야 할 것: 세로 약 2/3로 축소 (표시 건수 축소 + 여백 축소) */
+.md-attention-head { margin-bottom: 6px; }
+.md-attention-card { padding: 9px 12px; }
+.md-attention-card > header { padding-bottom: 5px; margin-bottom: 2px; }
+.md-attention-card > header strong { font-size: 17px; }
+.md-attention-row { padding: 4px 6px; gap: 0; }
+.md-attention-row.is-oneline { padding: 3px 6px; }
+.md-attention-more { padding-top: 3px; }
+/* 건수 표시(몇건·몇대)가 줄바꿈되지 않게 — 제목은 넘치면 말줄임 */
+.md-attention-card > header { flex-wrap: nowrap; gap: 6px; }
+.md-attention-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.md-attention-card > header strong {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.md-attention-card > header .md-kpi-unit { white-space: nowrap; }
+.md-attention-row-side { white-space: nowrap; }
+.md-attention-more {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
