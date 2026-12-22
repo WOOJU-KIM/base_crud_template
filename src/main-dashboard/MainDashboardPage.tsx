@@ -1037,8 +1037,7 @@ export function MainDashboardPage() {
   // 라인 선택 — 대메뉴(설비현황/재공현황) 내부에 둔다
   const lineSelector = (
     <div className="md-line-inside">
-      <span className="md-line-inside-label">라인</span>
-      <div className="md-line-tabs" role="tablist" aria-label="DC 라인 선택">
+      <div className="md-line-tabs" role="tablist" aria-label="DC 선택">
         {tabStats.map((t) => (
           <button
             key={t.id}
@@ -1118,7 +1117,6 @@ export function MainDashboardPage() {
             onClick={() => setViewTab('equipment')}
           >
             <span>설비현황</span>
-            <span className="md-view-tab-count">{line.equipment.length}대</span>
           </button>
           <button
             type="button"
