@@ -415,18 +415,6 @@ button.md-kpi-item:disabled { cursor: default; }
 .md-group-body {
   padding: 2px 14px 14px;
 }
-.md-group-show-all {
-  font: inherit;
-  font-size: 12.5px;
-  border: 0;
-  background: none;
-  padding: 10px 0 0;
-  color: var(--color-accent, #2563eb);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .md-cell-grid {
   display: grid;
   gap: 7px;
@@ -854,18 +842,31 @@ button.md-kpi-item:disabled { cursor: default; }
   border: 1px solid var(--color-border-subtle, rgba(128,128,128,0.3));
   background: var(--color-background-surface, transparent); color: inherit;
 }
-.md-table-wrap { overflow-x: auto; }
+/* 재공 현황: 고정 높이 스프레드시트 표 — 행은 표 내부에서만 스크롤 */
+.md-table-wrap {
+  height: 460px;
+  overflow: auto;
+  border: 1px solid var(--color-border-subtle, rgba(128,128,128,0.25));
+  border-radius: 8px;
+}
 .md-table { width: 100%; border-collapse: collapse; min-width: 980px; font-size: 12.5px; }
 .md-table th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--color-background-body, #fafafa);
   text-align: left; font-size: 11.5px; font-weight: 700;
   color: var(--color-text-secondary, #737373);
-  padding: 8px 10px; border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,0.25));
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,0.25));
+  border-right: 1px solid var(--color-border-subtle, rgba(128,128,128,0.13));
   white-space: nowrap;
 }
+.md-table th:last-child { border-right: 0; }
 .md-table td {
-  padding: 8px 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  padding: 7px 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
   border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,0.13));
+  border-right: 1px solid var(--color-border-subtle, rgba(128,128,128,0.13));
 }
+.md-table td:last-child { border-right: 0; }
 .md-table tbody tr:hover { background: var(--color-background-muted, rgba(128,128,128,0.05)); }
 .md-table tbody tr:last-child td { border-bottom: 0; }
 .md-mono-strong { font-weight: 700; }
