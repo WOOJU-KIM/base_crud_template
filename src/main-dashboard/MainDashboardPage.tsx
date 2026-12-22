@@ -9,8 +9,6 @@ import {
   LINE_DATA,
   ganttClock,
   ganttSchedule,
-  avgEtaMin,
-  avgOee,
   endingSoonEquipment,
   errorEquipment,
   filterEquipment,
@@ -18,7 +16,6 @@ import {
   sortQueue,
   statusCounts,
   urgentLots,
-  wipSummary,
   type AlarmActionStatus,
   type Equipment,
   type EquipmentStatus,
@@ -31,7 +28,7 @@ import './mainDashboard.css';
 /**
  * 메인 — DC 측정 현황 (DC 설비 100대+ 규모 전제)
  * 상단 라인 탭(DC 1/2/3라인, 탭마다 에러 대수 배지)으로 한 라인을 골라
- * 보고, KPI·지금 봐야 할 것·대기 큐는 전부 선택 라인
+ * 보고, 지금 봐야 할 것·설비현황·재공현황은 전부 선택 라인
  * 기준으로 계산한다. 전체 합산은 탭 옆 작은 숫자로만 표시한다.
  * 온도 구간(상온/고온/저온/Retest)은 그룹 기준이 아니라 설비·lot
  * 속성으로만 표시한다. 지금 봐야 할 것은 에러·종료 임박·긴급 대기·Hold Lot이다.
@@ -126,11 +123,6 @@ function CountUp({ value, flashKey }: { value: number; flashKey?: number }) {
   return <span className={`md-count${flashing ? ' is-flash' : ''}`}>{fmt(Math.round(animated))}</span>;
 }
 
-/** 카운트업 없이 하이라이트만 — 원래 정적 표시였던 숫자용 */
-function FlashText({ value, flashKey }: { value: string; flashKey?: number }) {
-  const flashing = useFlashOnTick(value, flashKey);
-  return <span className={`md-count${flashing ? ' is-flash' : ''}`}>{value}</span>;
-}
 
 /* ---------- KPI·요약 아이콘 (직접 그린 SVG) ---------- */
 
@@ -714,6 +706,8 @@ export function MainDashboardPage() {
   const [query, setQuery] = useState('');
   // 라인 탭 — 한 라인을 골라 본다. 설비 그리드는 기본 전체 표시.
   const [selectedLineId, setSelectedLineId] = useState(LINE_DATA[0].id);
+  // 설비현황(간트) / 재공현황(대기 lot 표) 탭 — 기본은 설비현황
+  const [viewTab, setViewTab] = useState<'equipment' | 'wip'>('equipment');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // 설비 상세 팝업 — 셀 호버 즉시 표시, 클릭 고정은 없다
   const [popup, setPopup] = useState<{
@@ -876,7 +870,6 @@ export function MainDashboardPage() {
         .includes(q);
     });
   }, [queue, queueQuery, queuePriority, queueState]);
-  const wip = useMemo(() => wipSummary(line), [line]);
   const urgent = useMemo(() => urgentLots(line), [line]);
   const holdLots = useMemo(() => line.equipment.filter((e) => e.holdLot && e.lot), [line]);
 
@@ -976,12 +969,6 @@ export function MainDashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [popup]);
 
-  const achievement = Math.round(
-    (line.production.doneLots / line.production.targetLots) * 1000
-  ) / 10;
-  const yieldDelta = Math.round((line.yieldToday - line.yieldTarget) * 10) / 10;
-  const holdCount = line.equipment.filter((e) => e.holdLot).length;
-  const firstEnding = endingSoon[0]?.lot?.eta;
 
   const scrollToId = (elementId: string) => {
     // 펼침 렌더가 끝난 뒤에 이동한다
@@ -1006,6 +993,7 @@ export function MainDashboardPage() {
   // 큐·요약에서 설비를 고르면 필터를 풀고 셀로 이동만 한다.
   // 상세 팝업은 셀에 마우스를 올렸을 때만 뜬다.
   const jumpToEquipment = (id: string) => {
+    setViewTab('equipment');
     setStatusFilter('all');
     setQuery('');
     setSelectedId(id);
@@ -1086,98 +1074,6 @@ export function MainDashboardPage() {
           </span>
         </section>
 
-        {/* DC KPI 스트립 — 한 스트립 6칸, 세로 구분선만 */}
-        <section className="md-kpi" aria-label="DC 측정 지표">
-          <div className="md-kpi-item">
-            <span className="md-kpi-label">오늘 DC 측정 실적</span>
-            <span className="md-kpi-value">
-              <CountUp value={line.production.doneLots} flashKey={tick} />
-              <span className="md-kpi-unit">/ {fmt(line.production.targetLots)} lot</span>
-            </span>
-            <span className="md-kpi-bar" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, achievement)}%` }} />
-            </span>
-            <span className="md-kpi-sub">
-              목표 달성률 <FlashText value={achievement.toFixed(1)} flashKey={tick} />%
-            </span>
-          </div>
-          <div className="md-kpi-item">
-            <span className="md-kpi-label">오늘 DC 수율</span>
-            <span className="md-kpi-value">
-              <FlashText value={line.yieldToday.toFixed(1)} flashKey={tick} />
-              <span className="md-kpi-unit">%</span>
-              <span className={`md-kpi-delta${yieldDelta < 0 ? ' is-bad' : ''}`}>
-                {yieldDelta >= 0 ? '▲ +' : '▼ '}
-                {yieldDelta.toFixed(1)}%p
-              </span>
-            </span>
-            <span className="md-kpi-sub">목표 {line.yieldTarget.toFixed(1)}% 대비</span>
-          </div>
-          <button
-            type="button"
-            className="md-kpi-item"
-            onClick={() => scrollToId('md-queue')}
-            title="DC 대기 Lot 큐로 이동"
-          >
-            <span className="md-kpi-label">
-              DC WIP 재공 <span className="md-kpi-hint">큐 보기 ↓</span>
-            </span>
-            <span className="md-kpi-value">
-              <CountUp value={wip.lots} flashKey={tick} />
-              <span className="md-kpi-unit">lot</span>
-            </span>
-            <span className="md-kpi-sub">
-              대기 {wip.waitingLots} · {fmt(wip.wafers)} wafer
-            </span>
-          </button>
-          <button
-            type="button"
-            className="md-kpi-item"
-            onClick={() => {
-              setStatusFilter(statusFilter === 'running' ? 'all' : 'running');
-              scrollToId('md-groups');
-            }}
-            title="가동 설비만 보기"
-          >
-            <span className="md-kpi-label">
-              가동 설비 <span className="md-kpi-hint">가동만 보기</span>
-            </span>
-            <span className="md-kpi-value">
-              <CountUp value={counts.running} flashKey={tick} />
-              <span className="md-kpi-unit">/ {line.equipment.length}대</span>
-            </span>
-            <span className="md-kpi-sub">평균 OEE {avgOee(line).toFixed(1)}%</span>
-          </button>
-          <button
-            type="button"
-            className="md-kpi-item is-error-kpi"
-            onClick={() => {
-              setStatusFilter(statusFilter === 'error' ? 'all' : 'error');
-              scrollToId('md-groups');
-            }}
-            title="에러 설비만 보기"
-          >
-            <span className="md-kpi-label">
-              에러 설비 <span className="md-kpi-hint">에러만 보기</span>
-            </span>
-            <span className={`md-kpi-value${errors.length > 0 ? ' is-alert' : ''}`}>
-              <CountUp value={errors.length} flashKey={tick} />
-              <span className="md-kpi-unit">대</span>
-            </span>
-            <span className="md-kpi-sub">
-              {errors.length > 0 ? `홀드 ${holdCount}건 · 즉시 조치` : '정상 가동 중'}
-            </span>
-          </button>
-          <div className="md-kpi-item">
-            <span className="md-kpi-label">평균 잔여시간</span>
-            <span className="md-kpi-value md-kpi-value-text">
-              <FlashText value={fmtDuration(avgEtaMin(line))} flashKey={tick} />
-            </span>
-            <span className="md-kpi-sub">
-              가동 {counts.running}대{firstEnding ? ` · 첫 종료 ${firstEnding}` : ''}
-            </span>
-          </div>
-        </section>
 
         {/* 지금 봐야 할 것 — 첫 화면 요약 */}
         <section className="md-attention" aria-label="지금 봐야 할 것">
@@ -1236,7 +1132,8 @@ export function MainDashboardPage() {
                   className="md-attention-more"
                   onClick={() => {
                     setStatusFilter('error');
-                    scrollToId('md-groups');
+                    setViewTab('equipment');
+              scrollToId('md-groups');
                   }}
                 >
                   에러 설비만 보기 (외 {errors.length - 2}대)
@@ -1355,6 +1252,44 @@ export function MainDashboardPage() {
           </div>
         </section>
 
+        {/* 설비현황 / 재공현황 탭 — 대기 lot 표가 간트 아래 가려지지 않게 분리 */}
+        <div id="md-view-tabs" className="md-view-tabs" role="tablist" aria-label="설비현황 재공현황 선택">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewTab === 'equipment'}
+            className={`md-view-tab${viewTab === 'equipment' ? ' is-active' : ''}`}
+            onClick={() => setViewTab('equipment')}
+          >
+            <span>설비현황</span>
+            <span className="md-view-tab-count">{line.equipment.length}대</span>
+            {errors.length > 0 && (
+              <span className="md-view-tab-badge is-error" aria-label={`에러 ${errors.length}대`}>
+                에러 {errors.length}대
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewTab === 'wip'}
+            className={`md-view-tab${viewTab === 'wip' ? ' is-active' : ''}`}
+            onClick={() => setViewTab('wip')}
+          >
+            <span>재공현황</span>
+            <span className="md-view-tab-badge" aria-label={`대기 ${queue.length}건`}>
+              대기 {queue.length}건
+            </span>
+            {urgent.length > 0 && (
+              <span className="md-view-tab-badge is-error" aria-label={`긴급 ${urgent.length}건`}>
+                긴급 {urgent.length}건
+              </span>
+            )}
+          </button>
+        </div>
+
+        {viewTab === 'equipment' && (
+        <>
         {/* 툴바: 검색 + 상태 칩 + 밀도 */}
         <div className="md-toolbar">
           <div className="md-search md-search-pill">
@@ -1532,7 +1467,11 @@ export function MainDashboardPage() {
           </div>
 
         </div>
+        </>
+        )}
 
+        {viewTab === 'wip' && (
+        <>
         {/* DC 대기 Lot 큐 테이블 (예상 Test 시간 포함) */}
         <section id="md-queue" className="md-queue-table-section" aria-label="DC 대기 Lot 큐">
           <div className="md-queue-top">
@@ -1673,6 +1612,8 @@ export function MainDashboardPage() {
           </div>
           <div className="md-queue-foot">전체 {filteredQueue.length}건</div>
         </section>
+        </>
+        )}
       </VStack>
 
       {/* 간트 lot 호버 상세 — 즉시 표시 */}
