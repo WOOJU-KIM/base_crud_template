@@ -5,7 +5,6 @@ import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   ALL_LINES,
-  GANTT_NOW_MIN,
   LINE_DATA,
   ganttClock,
   ganttSchedule,
@@ -27,7 +26,7 @@ import './mainDashboard.css';
 
 /**
  * 메인 — DC 측정 현황 (DC 설비 100대+ 규모 전제)
- * 상단 라인 탭(DC 1/2/3라인, 탭마다 에러 대수 배지)으로 한 라인을 골라
+ * 상단 라인 탭(DC 1/2/3라인)으로 한 라인을 골라
  * 보고, 지금 봐야 할 것·설비현황·재공현황은 전부 선택 라인
  * 기준으로 계산한다. 전체 합산은 탭 옆 작은 숫자로만 표시한다.
  * 온도 구간(상온/고온/저온/Retest)은 그룹 기준이 아니라 설비·lot
@@ -327,7 +326,10 @@ function GanttRow({
   onHoverEquip: (id: string, el: HTMLElement) => void;
   onLeaveEquip: (id: string) => void;
 }) {
-  const segments = useMemo(() => ganttSchedule(line, eq, nowMin), [line, eq, nowMin]);
+  // 일정은 진입 시점 실제 시각 기준으로 한 번만 잡는다. 이후에는
+  // 현재선(nowMin)만 실제 시간 따라 움직이고 채움이 그 선을 따른다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const segments = useMemo(() => ganttSchedule(line, eq, nowMin), [line, eq.id, eq.status]);
   const meta = STATUS_META[eq.status];
   const pct = (min: number) => `${(min / 1440) * 100}%`;
   return (
@@ -736,8 +738,22 @@ export function MainDashboardPage() {
   const hideTimerRef = useRef<number | null>(null);
   const popupRef = useRef<HTMLElement | null>(null);
   const [tick, setTick] = useState(0);
-  // 간트 현재 시각 — tick(30초)마다 1분씩 앞으로 간다. 진행 채움은 이 선을 따른다.
-  const ganttNowMin = Math.min(1439, GANTT_NOW_MIN + tick);
+  // 간트 현재 시각 — 시뮬레이션 고정 시각이 아니라 실제 시스템 시각.
+  // 분 단위로 갱신하고, 진행 채움은 이 선을 따른다.
+  const realNowMin = () => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  };
+  const [ganttNowMin, setGanttNowMin] = useState(realNowMin);
+  useEffect(() => {
+    const t = setInterval(() => {
+      setGanttNowMin((prev) => {
+        const next = realNowMin();
+        return next === prev ? prev : next;
+      });
+    }, 5000);
+    return () => clearInterval(t);
+  }, []);
   const [updatedAt, setUpdatedAt] = useState(() => new Date());
   const [autoRefresh, setAutoRefresh] = useState(true);
   // 알람 조치 상태 변경·해제 시뮬레이션
@@ -1078,11 +1094,6 @@ export function MainDashboardPage() {
               >
                 <span>{t.label}</span>
                 <span className="md-line-tab-count">{t.total}대</span>
-                {t.error > 0 && (
-                  <span className="md-line-tab-error" aria-label={`에러 ${t.error}대`}>
-                    <CountUp value={t.error} flashKey={tick} />
-                  </span>
-                )}
               </button>
             ))}
           </div>

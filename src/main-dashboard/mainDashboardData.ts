@@ -909,8 +909,6 @@ export const ALL_LINES: LineData = (() => {
 
 /* ---------- 타임 간트 일정 (00~24시) ---------- */
 
-/** 간트 기준 시각(분) — 데이터 기준 시각 07:51 */
-export const GANTT_NOW_MIN = BASE_MIN;
 export const ganttClock = fmtClock;
 
 export type GanttSegmentKind =
@@ -1002,12 +1000,17 @@ export function ganttSchedule(
     });
   };
 
-  // 현재 구간 시작점
-  const anchorStart = eq.lot
+  // 현재 구간 시작점 — 데이터 기준 시각(07:51) 대비 실제 현재 시각만큼
+  // 전체 일정을 밀어, 현재 구간이 실제 현재선을 걸치게 한다.
+  const rawAnchor = eq.lot
     ? clockToMin(eq.lot.startedAt)
     : eq.since
       ? clockToMin(eq.since)
       : BASE_MIN - 60;
+  const anchorStart = Math.max(
+    0,
+    Math.min(nowMin - 15, rawAnchor + (nowMin - BASE_MIN))
+  );
 
   // 00시 ~ 현재 구간 시작: 완료 lot (+가끔 짧은 유휴)
   let cursor = 0;
@@ -1051,10 +1054,10 @@ export function ganttSchedule(
       wafersDone: eq.lot.wafersDone,
       estTestMin: eq.lot.estTestMin,
       minPerWafer: eq.lot.minPerWafer,
-      note: `종료 예정 ${eq.lot.eta} · ${eq.lot.remainMin}분 남음`,
+      note: `종료 예정 ${fmtClock(nextStart)} · ${eq.lot.remainMin}분 남음`,
     });
   } else if (eq.status === 'error') {
-    nextStart = Math.min(1440, BASE_MIN + 75);
+    nextStart = Math.min(1440, nowMin + 75);
     segments.push({
       key: `${eq.id}-error`,
       kind: 'error',
@@ -1073,7 +1076,7 @@ export function ganttSchedule(
     });
   } else {
     const planned = eq.status === 'maintenance' ? 90 : 35;
-    nextStart = Math.min(1440, BASE_MIN + planned);
+    nextStart = Math.min(1440, nowMin + planned);
     segments.push({
       key: `${eq.id}-${eq.status}`,
       kind: eq.status === 'maintenance' ? 'maintenance' : 'idle',
