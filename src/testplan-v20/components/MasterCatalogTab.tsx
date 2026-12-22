@@ -365,7 +365,8 @@ function serializeAlgParams(list: AlgParamEntry[]): string {
 /**
  * Algorithm 파라미터 정의 슬라이드 편집.
  * 표시·입력은 NAME=TYPE 쉼표 구분 + 아래 a=b 행 편집(양방향 싱크)이고,
- * 소자/테스트 그룹을 나눠 보여준다. ±(signed)는 값 뒤에 붙여 표시한다(예: FORCE_VALUE=REAL_LIST±).
+ * 테스트 그룹만 보여준다(소자 파라미터는 쓰지 않음). 기존 [소자] 데이터는
+ * 화면에서 숨기되 저장 시 그대로 보존한다. ±(signed)는 값 뒤에 붙여 표시한다(예: FORCE_VALUE=REAL_LIST±).
  * 내부 저장 형식은 기존 canonical([소자]/[테스트] 헤더 + NAME:TYPE[:±]) 그대로 유지한다 —
  * 프론트 엔진(engine.ts)·Go 서버(expr.go)·import 정규화가 모두 콜론 형식을 기준으로 파싱하기 때문이다.
  */
@@ -377,22 +378,11 @@ function algParamsToDisplay(list: AlgParamEntry[]): string {
 
 /** 슬라이드 상단 요약 표시용: 저장 콜론 형식을 NAME=TYPE 쉼표 표기로 바꾼다 */
 function algParamsDisplaySummary(text: string): string {
-  const list = parseAlgParams(text);
-  if (list.length === 0) return '-';
-  const parts: string[] = [];
-  const groups: Array<{ domain: 'device' | 'test'; header: string }> = [
-    { domain: 'device', header: '[소자]' },
-    { domain: 'test', header: '[테스트]' },
-  ];
-  for (const g of groups) {
-    const items = list.filter((p) => p.domain === g.domain);
-    if (items.length > 0) {
-      parts.push(
-        `${g.header} ${algParamsToDisplay(items).split('\n').join(', ')}`
-      );
-    }
-  }
-  return parts.join(' ');
+  // 상세편집에서는 테스트 파라미터만 쓴다. 기존 [소자] 데이터는 저장값에
+  // 보존하되 화면(요약·편집 필드)에는 표시하지 않는다.
+  const items = parseAlgParams(text).filter((p) => p.domain === 'test');
+  if (items.length === 0) return '-';
+  return algParamsToDisplay(items).split('\n').join(', ');
 }
 
 function displayToAlgParams(
@@ -456,27 +446,18 @@ function AlgParamsCommaField({
     onChange(stored);
   };
 
+  // 소자 파라미터는 쓰지 않아 필드를 표시하지 않는다. displays.device는
+  // 기존 [소자] 데이터를 저장 시 보존하기 위해 상태로만 유지한다.
   return (
-    <VStack gap={2}>
-      <CommaKvField
-        label="소자 파라미터 정의 (params)"
-        isDisabled={isDisabled}
-        colonAsEquals
-        placeholder="예: I_TARGET=REAL, VB=NUM_STRING"
-        emptyHint="쉼표로 구분해 입력해 주세요. 예: I_TARGET=REAL, VB=NUM_STRING"
-        value={displays.device}
-        onChange={(v) => apply('device', v)}
-      />
-      <CommaKvField
-        label="테스트 파라미터 정의 (params)"
-        isDisabled={isDisabled}
-        colonAsEquals
-        placeholder="예: DELAY_S=REAL, MODE=STRING"
-        emptyHint="쉼표로 구분해 입력해 주세요. 예: DELAY_S=REAL, MODE=STRING"
-        value={displays.test}
-        onChange={(v) => apply('test', v)}
-      />
-    </VStack>
+    <CommaKvField
+      label="테스트 파라미터 정의 (params)"
+      isDisabled={isDisabled}
+      colonAsEquals
+      placeholder="예: DELAY_S=REAL, MODE=STRING"
+      emptyHint="쉼표로 구분해 입력해 주세요. 예: DELAY_S=REAL, MODE=STRING"
+      value={displays.test}
+      onChange={(v) => apply('test', v)}
+    />
   );
 }
 
@@ -3266,7 +3247,7 @@ export function MasterCatalogTab({
       )}
       {activeSection === 'algorithm' && (
         <Text type="supporting" color="secondary">
-          파라미터는 이름과 변수 타입만 정의합니다. 소자 또는 테스트 그룹은 Category의 두 열에 대응합니다.
+          파라미터는 이름과 변수 타입만 정의합니다. 테스트 파라미터만 사용합니다.
         </Text>
       )}
 
