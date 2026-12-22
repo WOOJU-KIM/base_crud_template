@@ -307,6 +307,8 @@ interface GanttHover {
 function GanttRow({
   line,
   eq,
+  index,
+  isNew,
   selected,
   onHoverLot,
   onLeaveLot,
@@ -315,6 +317,8 @@ function GanttRow({
 }: {
   line: LineData;
   eq: Equipment;
+  index: number;
+  isNew: boolean;
   selected: boolean;
   onHoverLot: (hover: GanttHover) => void;
   onLeaveLot: () => void;
@@ -327,7 +331,10 @@ function GanttRow({
   return (
     <div
       id={`md-gantt-row-${eq.id}`}
-      className={`md-gantt-row${selected ? ' is-selected' : ''}`}
+      className={`md-gantt-row${selected ? ' is-selected' : ''}${
+        eq.status === 'error' || eq.holdLot ? ' is-alert' : ''
+      }${isNew ? ' is-new' : ''}`}
+      style={{ '--md-row-delay': `${Math.min(index, 18) * 28}ms` } as React.CSSProperties}
     >
       <button
         type="button"
@@ -1061,16 +1068,16 @@ export function MainDashboardPage() {
                 <span className="md-line-tab-count">{t.total}대</span>
                 {t.error > 0 && (
                   <span className="md-line-tab-error" aria-label={`에러 ${t.error}대`}>
-                    {t.error}
+                    <CountUp value={t.error} flashKey={tick} />
                   </span>
                 )}
               </button>
             ))}
           </div>
           <span className="md-line-total">
-            전체 <strong>{ALL_LINES.equipment.length}</strong>대 · 에러{' '}
-            <strong className="is-error">{totalError}</strong>대 · 대기{' '}
-            <strong>{ALL_LINES.waiting.length}</strong> lot
+            전체 <strong><CountUp value={ALL_LINES.equipment.length} flashKey={tick} /></strong>대 · 에러{' '}
+            <strong className="is-error"><CountUp value={totalError} flashKey={tick} /></strong>대 · 대기{' '}
+            <strong><CountUp value={ALL_LINES.waiting.length} flashKey={tick} /></strong> lot
           </span>
         </section>
 
@@ -1265,7 +1272,7 @@ export function MainDashboardPage() {
             <span className="md-view-tab-count">{line.equipment.length}대</span>
             {errors.length > 0 && (
               <span className="md-view-tab-badge is-error" aria-label={`에러 ${errors.length}대`}>
-                에러 {errors.length}대
+                에러 <CountUp value={errors.length} flashKey={tick} />대
               </span>
             )}
           </button>
@@ -1278,11 +1285,11 @@ export function MainDashboardPage() {
           >
             <span>재공현황</span>
             <span className="md-view-tab-badge" aria-label={`대기 ${queue.length}건`}>
-              대기 {queue.length}건
+              대기 <CountUp value={queue.length} flashKey={tick} />건
             </span>
             {urgent.length > 0 && (
               <span className="md-view-tab-badge is-error" aria-label={`긴급 ${urgent.length}건`}>
-                긴급 {urgent.length}건
+                긴급 <CountUp value={urgent.length} flashKey={tick} />건
               </span>
             )}
           </button>
@@ -1320,7 +1327,7 @@ export function MainDashboardPage() {
               className={`md-summary-chip${statusFilter === 'all' ? ' is-active' : ''}`}
               onClick={() => setStatusFilter('all')}
             >
-              전체 <strong>{line.equipment.length}</strong>
+              전체 <strong><CountUp value={line.equipment.length} flashKey={tick} /></strong>
             </button>
             {(Object.keys(STATUS_META) as EquipmentStatus[]).map((st) => (
               <button
@@ -1332,7 +1339,7 @@ export function MainDashboardPage() {
                 onClick={() => setStatusFilter(statusFilter === st ? 'all' : st)}
               >
                 <span className="md-status-dot" style={{ background: STATUS_META[st].color }} />
-                {STATUS_META[st].label} <strong>{counts[st]}</strong>
+                {STATUS_META[st].label} <strong><CountUp value={counts[st]} flashKey={tick} /></strong>
               </button>
             ))}
             <span className="md-visible-note">
@@ -1432,11 +1439,13 @@ export function MainDashboardPage() {
                         </span>
                       </span>
                     </div>
-                    {shownEquipment.map((eq) => (
+                    {shownEquipment.map((eq, index) => (
                       <GanttRow
                         key={eq.id}
                         line={line}
                         eq={eq}
+                        index={index}
+                        isNew={newAlarmIds.has(eq.id)}
                         selected={eq.id === selectedId}
                         onHoverLot={setGanttHover}
                         onLeaveLot={() => setGanttHover(null)}
