@@ -645,7 +645,6 @@ export function MainDashboardPage() {
   const [queueQuery, setQueueQuery] = useState('');
   const [queuePriority, setQueuePriority] = useState<'all' | '긴급' | '높음' | '보통'>('all');
   const [queueState, setQueueState] = useState<'all' | '대기' | '이송중' | '보류'>('all');
-  const [queueShown, setQueueShown] = useState(10);
 
   const refreshNow = () => {
     setTick((v) => v + 1);
@@ -921,7 +920,6 @@ export function MainDashboardPage() {
     setPopup(null);
     clearHoverTimer();
     setQueueQuery('');
-    setQueueShown(10);
   };
 
   // 큐·요약에서 설비를 고르면 필터를 풀고 셀로 이동한 뒤
@@ -1447,10 +1445,7 @@ export function MainDashboardPage() {
               <input
                 type="search"
                 value={queueQuery}
-                onChange={(e) => {
-                  setQueueQuery(e.target.value);
-                  setQueueShown(10);
-                }}
+                onChange={(e) => setQueueQuery(e.target.value)}
                 placeholder="Lot · 제품 · Test 항목 · 투입 설비 검색"
                 aria-label="DC 대기 Lot 검색"
               />
@@ -1468,10 +1463,7 @@ export function MainDashboardPage() {
             <select
               className="md-select"
               value={queuePriority}
-              onChange={(e) => {
-                setQueuePriority(e.target.value as typeof queuePriority);
-                setQueueShown(10);
-              }}
+              onChange={(e) => setQueuePriority(e.target.value as typeof queuePriority)}
               aria-label="우선순위 필터"
             >
               <option value="all">전체 우선순위</option>
@@ -1482,10 +1474,7 @@ export function MainDashboardPage() {
             <select
               className="md-select"
               value={queueState}
-              onChange={(e) => {
-                setQueueState(e.target.value as typeof queueState);
-                setQueueShown(10);
-              }}
+              onChange={(e) => setQueueState(e.target.value as typeof queueState)}
               aria-label="상태 필터"
             >
               <option value="all">전체 상태</option>
@@ -1501,7 +1490,6 @@ export function MainDashboardPage() {
                   setQueueQuery('');
                   setQueuePriority('all');
                   setQueueState('all');
-                  setQueueShown(10);
                 }}
               >
                 초기화
@@ -1524,7 +1512,7 @@ export function MainDashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredQueue.slice(0, queueShown).map((w) => (
+                {filteredQueue.map((w) => (
                   <tr key={w.lotId}>
                     <td className="md-mono-strong">{w.lotId}</td>
                     <td>
@@ -1580,15 +1568,6 @@ export function MainDashboardPage() {
               </tbody>
             </table>
           </div>
-          {filteredQueue.length > queueShown && (
-            <button
-              type="button"
-              className="md-group-show-all"
-              onClick={() => setQueueShown((v) => v + 20)}
-            >
-              더 보기 ({queueShown} / {filteredQueue.length}건 표시 중)
-            </button>
-          )}
         </section>
       </VStack>
 
