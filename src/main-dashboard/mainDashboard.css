@@ -1748,20 +1748,35 @@ button.md-kpi-item:hover:not(:disabled) {
   transition: left 60s linear;
 }
 
-/* 진행 중 lot: 사선 shimmer 없이, 채움 끝이 현재 세로선에 붙어
-   현재선이 갈수록 점점 넓어진다. 따로 움직이는 애니메이션 없음. */
+/* 진행 중 lot: 채움 끝이 현재 세로선에 붙어 현재선이 갈수록 점점 넓어지고,
+   채움 안에는 사선 빗금이 흐른다. 45deg·16px 타일·이동 16px로 이음새 없음. */
+@keyframes md-running-hatch {
+  from { background-position: 0 0; }
+  to { background-position: 16px 0; }
+}
 .md-gantt-seg.is-running .md-gantt-seg-progress {
   background-color: #2563eb;
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.28) 75%,
+    transparent 75%
+  );
+  background-size: 16px 16px;
+  animation: md-running-hatch 1.1s linear infinite;
   transition: width 60s linear;
 }
 
-/* 에러 lot: 빨간 현재 lot 박스 점멸 */
+/* 에러 lot: 빨간 현재 lot 박스 천천히 서서히 점멸 */
 @keyframes md-error-blink {
   0%, 100% { background-color: #dc2626; opacity: 1; }
-  50% { background-color: #f87171; opacity: 0.45; }
+  50% { background-color: #ef4444; opacity: 0.68; }
 }
 .md-gantt-seg.is-error {
-  animation: md-error-blink 1s ease-in-out infinite;
+  animation: md-error-blink 2.4s ease-in-out infinite;
 }
 
 /* 간트 행: 라인 전환·필터 재배치 때 stagger fade-up */
