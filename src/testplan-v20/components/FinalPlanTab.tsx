@@ -164,7 +164,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
       />
       <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
         <VStack gap={0.5}>
-          <Heading level={5}>최종 Test Plan</Heading>
+          <Heading level={5}>test spec</Heading>
           <Text type="supporting" color="secondary">
             {hasQueriedScope
               ? '위 공법 · 대상 조회 결과로 계산한 읽기 전용 결과입니다'
@@ -176,7 +176,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
             엑셀 보기
           </Text>
           <Switch
-            label="최종 Test Plan 엑셀 보기"
+            label="test spec 엑셀 보기"
             isLabelHidden
             size="sm"
             value={isExcelP}
@@ -189,7 +189,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
         <div className="tp-summary-cell">
           <div className="tp-summary-label">전체 행</div>
           <div className="tp-summary-value">{rows.length}</div>
-          <div className="tp-summary-sub">계산된 최종 Test Plan</div>
+          <div className="tp-summary-sub">계산된 test spec</div>
         </div>
         <div className="tp-summary-cell">
           <div className="tp-summary-label">정상</div>
@@ -217,7 +217,7 @@ export function FinalPlanTab({ plan, excelModeGlobal, processes, parts, selected
             density={isExcelP ? 'compact' : 'balanced'}
             dividers={isExcelP ? 'grid' : 'rows'}
             stickyStartKeys={['rowNum', 'module', 'dut', 'group', 'type', 'category']}
-            ariaLabel="최종 Test Plan 표"
+            ariaLabel="test spec 표"
           />
         </Card>
       </StackItem>

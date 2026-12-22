@@ -44,6 +44,7 @@ import {
   FileSpreadsheet,
   Undo2,
   Lock,
+  Download,
 } from 'lucide-react';
 import { buildLockMap, lockMapKey } from '../changeSetEngine';
 import { computeMultiRowSelection } from '../rowSelection';
@@ -54,6 +55,7 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
+import { downloadTestPlanExcel } from '../exportEngine';
 import { ErrorDetailDialog, type ErrorDetailTarget } from './ErrorDetailDialog';
 import { ScopeQueryBar } from './ScopeQueryBar';
 import {
@@ -1630,6 +1632,15 @@ export function DutSpecTab({
     [isExcelS, onUpdateSpecs]
   );
 
+  const handleExportTestPlanExcel = () => {
+    if (!hasQueriedScope || state.duts.length === 0) {
+      toast({ body: '내보낼 Test Plan 행이 없습니다. 공법과 대상을 조회해 주세요.' });
+      return;
+    }
+    const result = downloadTestPlanExcel(state, errorCountByDut);
+    toast({ body: `${result.fileName} 저장 완료 (${result.rowCount}행)` });
+  };
+
   const toolbarBlock = (
     <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
       <HStack gap={1.5} vAlign="center" wrap="wrap">
@@ -1770,6 +1781,13 @@ export function DutSpecTab({
                 }),
             },
           ]}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<Download size={13} />}
+          label="test plan 엑셀 내보내기"
+          onClick={handleExportTestPlanExcel}
         />
         {undoDutsSnapshot && (
           <Button

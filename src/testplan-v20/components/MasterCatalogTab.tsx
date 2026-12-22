@@ -42,6 +42,7 @@ import {
   FileSpreadsheet,
   Undo2,
   Lock,
+  Download,
 } from 'lucide-react';
 import { buildLockMap, lockMapKey } from '../changeSetEngine';
 import { computeMultiRowSelection } from '../rowSelection';
@@ -53,6 +54,7 @@ import {
   type ImportValidationResult,
 } from '../importEngine';
 import { SmartImportDialog } from './SmartImportDialog';
+import { downloadMasterExcel } from '../exportEngine';
 import type { ApprovalLock, MasterFocusTarget, TpAlg, TpItem, TpState, TpType } from '../types';
 
 export type MasterSectionId = 'type' | 'category' | 'algorithm';
@@ -2550,6 +2552,21 @@ export function MasterCatalogTab({
   const selTypeRow = state.types.find((t) => t.id === selTypeId) ?? state.types[0];
   const selItemRow = state.items.find((i) => i.id === selItemId) ?? state.items[0];
   const selAlgRow = state.algs.find((a) => a.id === selAlgId) ?? state.algs[0];
+  const handleExportMasterExcel = () => {
+    const total =
+      activeSection === 'type'
+        ? state.types.length
+        : activeSection === 'category'
+        ? state.items.length
+        : state.algs.length;
+    if (total === 0) {
+      toast({ body: '내보낼 기준정보 행이 없습니다.' });
+      return;
+    }
+    const result = downloadMasterExcel(state, activeSection);
+    toast({ body: `${result.fileName} 저장 완료 (${result.rowCount}행)` });
+  };
+
   const mainContent = (
     <VStack
       gap={2}
@@ -2791,6 +2808,19 @@ export function MasterCatalogTab({
                   ]
                 : []),
             ]}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Download size={13} />}
+            label={
+              activeSection === 'type'
+                ? 'Type 엑셀 내보내기'
+                : activeSection === 'category'
+                ? 'Category 엑셀 내보내기'
+                : 'Algorithm 엑셀 내보내기'
+            }
+            onClick={handleExportMasterExcel}
           />
           {undoMaster && undoMaster.section === activeSection && (
             <Button
