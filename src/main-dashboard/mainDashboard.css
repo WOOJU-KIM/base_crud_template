@@ -1682,3 +1682,73 @@ button.md-kpi-item:hover:not(:disabled) {
   text-overflow: ellipsis;
   max-width: 100%;
 }
+
+/* 설비현황 / 재공현황 탭 */
+.md-view-tabs {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--md-border, #e5e7eb);
+  padding-bottom: 0;
+}
+.md-view-tab {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 16px 11px;
+  border: 1px solid transparent; border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: none; cursor: pointer;
+  font-size: 15px; font-weight: 750;
+  color: var(--color-text-secondary, #737373);
+  white-space: nowrap;
+}
+.md-view-tab:hover { color: inherit; }
+.md-view-tab:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.md-view-tab.is-active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  box-shadow: inset 0 -3px 0 #2563eb;
+  color: var(--color-text-primary, #171717);
+}
+.md-view-tab-count { font-size: 12px; font-weight: 500; color: var(--color-text-secondary, #737373); }
+.md-view-tab.is-active .md-view-tab-count { color: #2563eb; }
+.md-view-tab-badge {
+  font-size: 11.5px; font-weight: 700; line-height: 1;
+  padding: 3px 7px; border-radius: 999px;
+  color: #475569; background: #f1f5f9;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.md-view-tab-badge.is-error { color: #fff; background: var(--color-error, #dc2626); }
+@media (prefers-reduced-motion: reduce) {
+  .md-view-tab { transition: none; }
+}
+
+/* KPI 스트립 제거 + 페이지 스크롤 없음: 간트·표가 남은 높이를 채우고 내부 스크롤만 */
+.md-page {
+  overflow: hidden;
+  padding: 14px 24px 16px;
+  display: flex;
+  flex-direction: column;
+}
+.md-page > * {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.md-page > * > * { flex: 0 0 auto; }
+.md-page .md-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+.md-page .md-queue-table-section {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.md-page .md-queue-top,
+.md-page .md-queue-foot { flex: 0 0 auto; }
+.md-page .md-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
