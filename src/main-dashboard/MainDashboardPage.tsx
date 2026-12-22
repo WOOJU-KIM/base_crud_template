@@ -308,6 +308,7 @@ function GanttRow({
   line,
   eq,
   index,
+  nowMin,
   isNew,
   selected,
   onHoverLot,
@@ -318,6 +319,7 @@ function GanttRow({
   line: LineData;
   eq: Equipment;
   index: number;
+  nowMin: number;
   isNew: boolean;
   selected: boolean;
   onHoverLot: (hover: GanttHover) => void;
@@ -325,7 +327,7 @@ function GanttRow({
   onHoverEquip: (id: string, el: HTMLElement) => void;
   onLeaveEquip: (id: string) => void;
 }) {
-  const segments = useMemo(() => ganttSchedule(line, eq), [line, eq]);
+  const segments = useMemo(() => ganttSchedule(line, eq, nowMin), [line, eq, nowMin]);
   const meta = STATUS_META[eq.status];
   const pct = (min: number) => `${(min / 1440) * 100}%`;
   return (
@@ -360,9 +362,17 @@ function GanttRow({
       </button>
       <div className="md-gantt-track">
         {segments.map((seg) => {
+          // 진행 채움 끝을 현재 세로선에 맞춘다 — 시간 기준 비율이라
+          // 현재선이 앞으로 갈수록 채움이 그 선을 따라 넓어진다.
           const progress =
-            seg.kind === 'running' && seg.wafers
-              ? Math.round(((seg.wafersDone ?? 0) / seg.wafers) * 100)
+            seg.kind === 'running'
+              ? Math.max(
+                  0,
+                  Math.min(
+                    100,
+                    ((nowMin - seg.startMin) / Math.max(1, seg.endMin - seg.startMin)) * 100
+                  )
+                )
               : null;
           const label =
             seg.lotId ??
@@ -397,7 +407,7 @@ function GanttRow({
             </button>
           );
         })}
-        <span className="md-gantt-now" style={{ left: pct(GANTT_NOW_MIN) }} aria-hidden="true" />
+        <span className="md-gantt-now" style={{ left: pct(nowMin) }} aria-hidden="true" />
       </div>
     </div>
   );
@@ -726,6 +736,8 @@ export function MainDashboardPage() {
   const hideTimerRef = useRef<number | null>(null);
   const popupRef = useRef<HTMLElement | null>(null);
   const [tick, setTick] = useState(0);
+  // 간트 현재 시각 — tick(30초)마다 1분씩 앞으로 간다. 진행 채움은 이 선을 따른다.
+  const ganttNowMin = Math.min(1439, GANTT_NOW_MIN + tick);
   const [updatedAt, setUpdatedAt] = useState(() => new Date());
   const [autoRefresh, setAutoRefresh] = useState(true);
   // 알람 조치 상태 변경·해제 시뮬레이션
@@ -1413,7 +1425,7 @@ export function MainDashboardPage() {
                   <div className="md-gantt" key={selectedLineId}>
                     <div className="md-gantt-head">
                       <span className="md-gantt-head-equip">
-                        설비 · 현재 {ganttClock(GANTT_NOW_MIN)}
+                        설비 · 현재 {ganttClock(ganttNowMin)}
                       </span>
                       <span className="md-gantt-head-track">
                         {Array.from({ length: 25 }, (_, h) => (
@@ -1427,7 +1439,7 @@ export function MainDashboardPage() {
                         ))}
                         <span
                           className="md-gantt-now-label"
-                          style={{ left: `${(GANTT_NOW_MIN / 1440) * 100}%` }}
+                          style={{ left: `${(ganttNowMin / 1440) * 100}%` }}
                         >
                           현재
                         </span>
@@ -1439,6 +1451,7 @@ export function MainDashboardPage() {
                         line={line}
                         eq={eq}
                         index={index}
+                        nowMin={ganttNowMin}
                         isNew={newAlarmIds.has(eq.id)}
                         selected={eq.id === selectedId}
                         onHoverLot={setGanttHover}

@@ -955,7 +955,11 @@ const LOT_PREFIX_BY_LINE: Record<string, string> = {
  * 후속 대기 큐 lot → 이후 예정 lot 순으로 24시까지 채운다.
  * 전부 같은 시뮬레이션 데이터에서 파생하므로 KPI·큐와 어긋나지 않는다.
  */
-export function ganttSchedule(line: LineData, eq: Equipment): GanttSegment[] {
+export function ganttSchedule(
+  line: LineData,
+  eq: Equipment,
+  nowMin: number = BASE_MIN
+): GanttSegment[] {
   const rng = mulberry32(hashOf(`gantt-${eq.id}`));
   const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)];
   const prefix = LOT_PREFIX_BY_LINE[eq.line] ?? 'D26A';
@@ -1030,7 +1034,9 @@ export function ganttSchedule(line: LineData, eq: Equipment): GanttSegment[] {
   // 현재 구간
   let nextStart: number;
   if (eq.status === 'running' && eq.lot) {
-    nextStart = Math.min(1440, BASE_MIN + eq.lot.remainMin);
+    // 종료 시각은 고정하고 현재 시각(nowMin)만 앞으로 간다.
+    // remainMin은 tick마다 줄어들므로 nowMin + remainMin이 원래 종료 시각이다.
+    nextStart = Math.min(1440, nowMin + eq.lot.remainMin);
     segments.push({
       key: `${eq.id}-running`,
       kind: 'running',
