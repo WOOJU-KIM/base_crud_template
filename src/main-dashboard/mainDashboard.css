@@ -1450,9 +1450,9 @@ button.md-kpi-item:hover:not(:disabled) {
 .md-attention-title { font-size: 13px; font-weight: 700; color: var(--color-text-primary, #171717); }
 .md-attention-row.is-oneline { padding: 5px 6px; }
 
-/* 툴바: 검색 pill + 상태 칩 + 밀도 */
+/* 툴바: 검색(재공현황과 같은 모따기 네모) + 상태 칩 + 밀도 */
 .md-toolbar { justify-content: flex-start; gap: 12px; }
-.md-search-pill input { width: 340px; max-width: 100%; border-radius: 999px; padding: 7px 28px 7px 14px; }
+.md-search-equip input { width: 340px; max-width: 100%; border-radius: 8px; padding: 6px 26px 6px 10px; }
 .md-summary { gap: 8px; }
 .md-density { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .md-density-label { font-size: 12.5px; color: var(--color-text-secondary, #737373); font-weight: 600; }
@@ -1498,7 +1498,7 @@ button.md-kpi-item:hover:not(:disabled) {
   gap: 14px; flex-wrap: wrap; margin-bottom: 10px;
 }
 .md-queue-table-head { margin-bottom: 0; }
-.md-queue-controls { margin-bottom: 0; justify-content: flex-end; }
+.md-queue-controls { margin-bottom: 0; justify-content: flex-start; }
 .md-queue-controls .md-search input { width: 300px; max-width: 100%; }
 .md-table-wrap { height: 432px; }
 .md-queue-foot {
