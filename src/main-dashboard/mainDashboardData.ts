@@ -68,7 +68,7 @@ export interface WaitingLot {
   wafers: number;
   equipId: string; // 투입 예정 설비
   waitMin: number;
-  priority: '긴급' | '높음' | '보통';
+  priority: '긴급' | '우선' | '일반';
   state: '대기' | '이송중' | '보류';
   line: string; // 투입 예정 설비의 소속 라인
   process: string; // 투입 예정 설비의 측정 구간 (온도 속성)
@@ -90,7 +90,7 @@ export interface LineData {
   equipment: Equipment[];
   waiting: WaitingLot[];
   /** 오늘 생산 목표 / 완료 (wafer) */
-  production: { targetWafers: number; doneWafers: number };
+  production: { targetLots: number; doneLots: number };
   /** 오늘 수율(%)과 목표 수율(%) */
   yieldToday: number;
   yieldTarget: number;
@@ -123,13 +123,11 @@ interface ProductSpec {
 }
 
 const PRODUCTS: ProductSpec[] = [
-  { product: 'LPDDR5X 16Gb', devices: ['D5X-16 · 1b nm', 'D5X-16 · 1b nm · Rev.B'], wafers: 25, minPerWafer: 7.5 },
-  { product: 'HBM3E 12Hi', devices: ['H3E-12 · Base Die', 'H3E-12 · Base Die · Rev.C'], wafers: 13, minPerWafer: 11 },
-  { product: 'DDR5 24Gb', devices: ['D5-24 · 1b nm', 'D5-24 · 1b nm · Rev.A'], wafers: 25, minPerWafer: 8 },
-  { product: 'GDDR7 16Gb', devices: ['G7-16 · 1b nm'], wafers: 25, minPerWafer: 7 },
-  { product: 'CIS 50MP', devices: ['CIS-50 · 65nm'], wafers: 20, minPerWafer: 5.5 },
-  { product: 'UFS 4.0 512GB', devices: ['UFS-512 · V-NAND 236L', 'UFS-512 · V-NAND'], wafers: 25, minPerWafer: 6.5 },
-  { product: 'AP SoC', devices: ['AP-X2 · 4nm', 'AP-X2 · 4nm · Rev.D'], wafers: 15, minPerWafer: 9 },
+  { product: 'AURORA AP', devices: ['AURORA-X2 · 4nm', 'AURORA-X2 · 4nm · Rev.D'], wafers: 25, minPerWafer: 6.3 },
+  { product: 'NOVA DRAM', devices: ['NOVA-16 · 1b nm', 'NOVA-16 · 1b nm · Rev.B'], wafers: 25, minPerWafer: 5.3 },
+  { product: 'HELIX MCU', devices: ['HELIX-M7 · 28nm', 'HELIX-M7 · 28nm · Rev.A'], wafers: 25, minPerWafer: 4.9 },
+  { product: 'ORBIT CIS', devices: ['ORBIT-50 · 65nm'], wafers: 25, minPerWafer: 4.4 },
+  { product: 'VEGA HBM', devices: ['VEGA-12 · Base Die', 'VEGA-12 · Base Die · Rev.C'], wafers: 25, minPerWafer: 7.3 },
 ];
 
 /** DC Test 항목과 Full DC 대비 시간 계수 */
@@ -216,6 +214,12 @@ interface LineSpec {
   seed: number;
   lotPrefix: string;
   groups: EquipGroupSpec[];
+  /** 상태별 설비 수 (미리보기와 같은 규모) */
+  statusCounts: Record<EquipmentStatus, number>;
+  waitingCount: number;
+  urgentCount: number;
+  production: { targetLots: number; doneLots: number };
+  yieldToday: number;
 }
 
 const dcGroups = (n: number, counts: [number, number, number, number]): EquipGroupSpec[] => [
@@ -226,9 +230,15 @@ const dcGroups = (n: number, counts: [number, number, number, number]): EquipGro
 ];
 
 const LINE_SPECS: LineSpec[] = [
-  { id: 'dc-1', label: 'DC 1라인', seed: 20261222, lotPrefix: 'D26A', groups: dcGroups(1, [72, 32, 16, 12]) },
-  { id: 'dc-2', label: 'DC 2라인', seed: 20261223, lotPrefix: 'D26C', groups: dcGroups(2, [64, 28, 14, 10]) },
-  { id: 'dc-3', label: 'DC 3라인', seed: 20261224, lotPrefix: 'D26E', groups: dcGroups(3, [58, 26, 12, 12]) },
+  { id: 'dc-1', label: 'DC 1라인', seed: 20261222, lotPrefix: 'D26A', groups: dcGroups(1, [72, 32, 16, 12]),
+    statusCounts: { running: 99, idle: 18, maintenance: 8, error: 7 }, waitingCount: 205, urgentCount: 16,
+    production: { targetLots: 251, doneLots: 147 }, yieldToday: 93.0 },
+  { id: 'dc-2', label: 'DC 2라인', seed: 20261223, lotPrefix: 'D26C', groups: dcGroups(2, [64, 28, 14, 10]),
+    statusCounts: { running: 87, idle: 16, maintenance: 7, error: 6 }, waitingCount: 165, urgentCount: 13,
+    production: { targetLots: 221, doneLots: 130 }, yieldToday: 92.8 },
+  { id: 'dc-3', label: 'DC 3라인', seed: 20261224, lotPrefix: 'D26E', groups: dcGroups(3, [58, 26, 12, 12]),
+    statusCounts: { running: 81, idle: 15, maintenance: 6, error: 6 }, waitingCount: 158, urgentCount: 12,
+    production: { targetLots: 205, doneLots: 119 }, yieldToday: 93.4 },
 ];
 
 /** 기준 시각 07:51 — eta/startedAt/since는 전부 여기서 역산한다 */
@@ -272,7 +282,7 @@ const clockToMin = (clock: string) => {
 function enrichEquipment(eq: Equipment): Equipment {
   const h = hashOf(eq.id);
   const baseOee =
-    eq.status === 'running' ? 84 + (h % 130) / 10
+    eq.status === 'running' ? 83.6 + (h % 130) / 10
     : eq.status === 'error' ? 52 + (h % 160) / 10
     : eq.status === 'maintenance' ? 68 + (h % 120) / 10
     : 74 + (h % 110) / 10;
@@ -326,8 +336,8 @@ function generateLine(spec: LineSpec): LineData {
 
   const makeLot = (hold: boolean, process: string): LotInfo => {
     const p = pick(PRODUCTS);
-    const wafersTotal = Math.max(8, p.wafers - (rng() < 0.15 ? 1 : 0));
-    const progress = 0.05 + rng() * 0.9;
+    const wafersTotal = Math.max(8, p.wafers - (rng() < 0.22 ? 1 : 0));
+    const progress = 0.02 + rng() * 0.88;
     const wafersDone = Math.min(wafersTotal - 1, Math.max(0, Math.floor(wafersTotal * progress)));
     const est = estimateTestTime(p, wafersTotal, process, rng);
     lotSeq += 1;
@@ -355,13 +365,31 @@ function generateLine(spec: LineSpec): LineData {
     };
   };
 
+  // 상태 배정 — 라인 쿼터대로 정확히 맞추고, 고온·저온 구간에
+  // 에러·점검·대기가 조금 더 몰리게 점수를 매겨 배정한다
+  const slots: { g: EquipGroupSpec; i: number; score: number }[] = [];
+  for (const g of spec.groups) {
+    for (let i = 1; i <= g.count; i += 1) {
+      const bias = g.process.includes('고온') ? 0.10 : g.process.includes('저온') ? 0.05 : 0;
+      slots.push({ g, i, score: rng() + bias });
+    }
+  }
+  const byScore = [...slots].sort((a, b) => b.score - a.score);
+  const statusOf = new Map<string, EquipmentStatus>();
+  let cursor = 0;
+  (['error', 'maintenance', 'idle'] as EquipmentStatus[]).forEach((st) => {
+    for (let k = 0; k < spec.statusCounts[st]; k += 1) {
+      const slot = byScore[cursor++];
+      statusOf.set(`${slot.g.prefix}${slot.i}`, st);
+    }
+  });
+
+  let holdAssigned = 0;
   for (const g of spec.groups) {
     for (let i = 1; i <= g.count; i += 1) {
       const id = `${g.prefix}${String(i).padStart(3, '0')}`;
       const name = `${g.nameBase} ${String(i).padStart(2, '0')}호기`;
-      const roll = rng();
-      const status: EquipmentStatus =
-        roll < 0.09 ? 'error' : roll < 0.16 ? 'maintenance' : roll < 0.24 ? 'idle' : 'running';
+      const status: EquipmentStatus = statusOf.get(`${g.prefix}${i}`) ?? 'running';
       const since = fmtClock(BASE_MIN - Math.round(5 + rng() * 115));
       const eq: Equipment = { id, name, type: g.type, line: spec.label, process: g.process, status, oee: 0, logs: [] };
       if (status === 'running') {
@@ -369,9 +397,11 @@ function generateLine(spec: LineSpec): LineData {
       } else if (status === 'error') {
         eq.note = pick(ERROR_NOTES[g.type]);
         eq.since = since;
-        if (rng() < 0.85) {
-          eq.lot = makeLot(true, g.process);
+        eq.lot = makeLot(true, g.process);
+        // 홀드 lot은 에러 중 일부만 (KPI '홀드 N건')
+        if (holdAssigned < 2) {
           eq.holdLot = true;
+          holdAssigned += 1;
         }
       } else if (status === 'maintenance') {
         eq.note = pick(MAINTENANCE_NOTES);
@@ -384,34 +414,27 @@ function generateLine(spec: LineSpec): LineData {
     }
   }
 
-  // 에러가 너무 적으면(화면에서 안 보이면) 가동 중 몇 대를 에러로 돌린다
-  const errorCount = equipment.filter((e) => e.status === 'error').length;
-  if (errorCount < 6) {
-    let need = 6 - errorCount;
-    for (const eq of equipment) {
-      if (need === 0) break;
-      if (eq.status === 'running' && eq.lot) {
-        eq.status = 'error';
-        eq.note = ERROR_NOTES[eq.type][0];
-        eq.since = fmtClock(BASE_MIN - 30);
-        eq.holdLot = true;
-        eq.lot = { ...eq.lot, eta: '홀드 중', remainMin: 999 };
-        need -= 1;
-      }
-    }
-  }
-
   equipment.forEach(enrichEquipment);
 
-  // 후속 대기 큐 — 설비 수의 절반 남짓
+  // 후속 대기 큐 — 미리보기와 같은 규모. 고온 구간 앞에 대기가
+  // 더 쌓이도록 투입 예정 설비를 가중 선택한다(병목 구간).
   const waiting: WaitingLot[] = [];
-  const waitCount = Math.round(equipment.length * 0.55);
-  for (let i = 0; i < waitCount; i += 1) {
+  const targetWeight = (eq: Equipment) =>
+    eq.process.includes('고온') ? 1.12 : eq.process.includes('저온') ? 0.88 : eq.process.includes('Retest') ? 0.85 : 0.92;
+  const weightSum = equipment.reduce((sum, eq) => sum + targetWeight(eq), 0);
+  const pickTarget = (): Equipment => {
+    let r = rng() * weightSum;
+    for (const eq of equipment) {
+      r -= targetWeight(eq);
+      if (r <= 0) return eq;
+    }
+    return equipment[equipment.length - 1];
+  };
+  for (let i = 0; i < spec.waitingCount; i += 1) {
     const p = pick(PRODUCTS);
-    const roll = rng();
     lotSeq += 1;
-    const target = equipment[Math.floor(rng() * equipment.length)];
-    const wafers = Math.max(8, p.wafers - (rng() < 0.15 ? 1 : 0));
+    const target = pickTarget();
+    const wafers = Math.max(8, p.wafers - (rng() < 0.22 ? 1 : 0));
     const lotId = `${spec.lotPrefix}${lotSeq}`;
     const h = hashOf(lotId);
     const est = estimateTestTime(p, wafers, target.process, rng);
@@ -422,7 +445,7 @@ function generateLine(spec: LineSpec): LineData {
       wafers,
       equipId: target.id,
       waitMin: Math.round(5 + rng() * 135),
-      priority: roll < 0.08 ? '긴급' : roll < 0.35 ? '높음' : '보통',
+      priority: '일반',
       // 투입 예정 설비가 에러면 보류, 그 외에는 일부 이송중
       state: target.status === 'error' ? '보류' : h % 5 === 0 ? '이송중' : '대기',
       line: target.line,
@@ -433,11 +456,14 @@ function generateLine(spec: LineSpec): LineData {
       estTestMin: est.estTestMin,
     });
   }
+  // 우선순위 쿼터 — 긴급은 스펙 수만큼, 우선은 약 27%
+  const shuffled = [...waiting].sort(() => rng() - 0.5);
+  shuffled.forEach((w, idx) => {
+    w.priority = idx < spec.urgentCount ? '긴급' : idx < spec.urgentCount + Math.round(spec.waitingCount * 0.27) ? '우선' : '일반';
+  });
 
   // DC 지표 — 목표/실적/수율은 라인 단위 값, 나머지는 위 데이터에서 파생
-  const targetWafers = Math.round((equipment.length * 32) / 100) * 100;
-  const doneWafers = Math.round(targetWafers * (0.52 + rng() * 0.11));
-  const yieldToday = Math.round((92.5 + rng() * 4.5) * 10) / 10;
+  const yieldToday = spec.yieldToday;
   const productYield: Record<string, number> = {};
   PRODUCTS.forEach((p) => {
     productYield[p.product] = Math.round((88 + rng() * 10) * 10) / 10;
@@ -474,9 +500,9 @@ function generateLine(spec: LineSpec): LineData {
     label: spec.label,
     equipment,
     waiting,
-    production: { targetWafers, doneWafers },
+    production: spec.production,
     yieldToday,
-    yieldTarget: 95,
+    yieldTarget: 92,
     productYield,
     handover,
   };
@@ -543,7 +569,7 @@ export function byProduct(waiting: WaitingLot[]): ProductWait[] {
   return [...map.values()].sort((a, b) => b.lots - a.lots || b.wafers - a.wafers);
 }
 
-const PRIORITY_RANK = { 긴급: 0, 높음: 1, 보통: 2 } as const;
+const PRIORITY_RANK = { 긴급: 0, 우선: 1, 일반: 2 } as const;
 
 export function sortQueue(waiting: WaitingLot[]): WaitingLot[] {
   return [...waiting].sort(
@@ -584,7 +610,8 @@ export function filterEquipment(
       eq.process,
       eq.lot?.lotId ?? '',
       eq.lot?.product ?? '',
-      ...(nextByEquip.get(eq.id) ?? []).flatMap((w) => [w.lotId, w.product]),
+      eq.lot?.testItem ?? '',
+      ...(nextByEquip.get(eq.id) ?? []).flatMap((w) => [w.lotId, w.product, w.testItem]),
     ]
       .join(' ')
       .toLowerCase();
@@ -848,12 +875,12 @@ export const LINE_DATA: LineData[] = LINE_SPECS.map(generateLine);
 export const ALL_LINES: LineData = (() => {
   const equipment = LINE_DATA.flatMap((l) => l.equipment);
   const waiting = LINE_DATA.flatMap((l) => l.waiting);
-  const targetWafers = LINE_DATA.reduce((s, l) => s + l.production.targetWafers, 0);
-  const doneWafers = LINE_DATA.reduce((s, l) => s + l.production.doneWafers, 0);
+  const targetLots = LINE_DATA.reduce((s, l) => s + l.production.targetLots, 0);
+  const doneLots = LINE_DATA.reduce((s, l) => s + l.production.doneLots, 0);
   const yieldToday =
     Math.round(
-      (LINE_DATA.reduce((s, l) => s + l.yieldToday * l.production.doneWafers, 0) /
-        Math.max(1, doneWafers)) *
+      (LINE_DATA.reduce((s, l) => s + l.yieldToday * l.production.doneLots, 0) /
+        Math.max(1, doneLots)) *
         10
     ) / 10;
   const productYield: Record<string, number> = {};
@@ -869,9 +896,9 @@ export const ALL_LINES: LineData = (() => {
     label: 'DC 전체 라인',
     equipment,
     waiting,
-    production: { targetWafers, doneWafers },
+    production: { targetLots, doneLots },
     yieldToday,
-    yieldTarget: 95,
+    yieldTarget: 92,
     productYield,
     // 라인별 첫 메모(에러 설비)만 모아 라인명을 붙인다
     handover: LINE_DATA.flatMap((l) =>

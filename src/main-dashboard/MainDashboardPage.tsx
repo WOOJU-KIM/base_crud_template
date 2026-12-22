@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Heading } from '@astryxdesign/core/Heading';
-import { HStack } from '@astryxdesign/core/HStack';
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -63,6 +62,7 @@ const fmtRemain = (min: number) =>
 const fmtWait = (min: number) =>
   min < 60 ? `${min}분 대기` : `${Math.floor(min / 60)}시간 ${min % 60}분 대기`;
 /** 예상 Test 시간 등 분 단위 소요 시간 */
+const shortProcess = (process: string) => process.split(' · ')[0];
 const fmtDuration = (min: number) =>
   min < 60 ? `${min}분` : `${Math.floor(min / 60)}시간 ${min % 60}분`;
 
@@ -70,11 +70,14 @@ const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function useCountUp(target: number, duration = 700): number {
-  const [value, setValue] = useState(() => (prefersReducedMotion() ? target : 0));
+function useCountUp(target: number, flashKey?: number, duration = 700): number {
+  const [value, setValue] = useState(target);
   const fromRef = useRef(value);
+  const tickRef = useRef(flashKey);
   useEffect(() => {
-    if (prefersReducedMotion()) {
+    const tickChanged = flashKey !== undefined && tickRef.current !== undefined && flashKey !== tickRef.current;
+    tickRef.current = flashKey;
+    if (prefersReducedMotion() || !tickChanged) {
       fromRef.current = target;
       setValue(target);
       return;
@@ -93,7 +96,7 @@ function useCountUp(target: number, duration = 700): number {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [target, duration]);
+  }, [target, flashKey, duration]);
   return value;
 }
 
@@ -123,7 +126,7 @@ function useFlashOnTick(value: number | string, flashKey?: number): boolean {
 }
 
 function CountUp({ value, flashKey }: { value: number; flashKey?: number }) {
-  const animated = useCountUp(value);
+  const animated = useCountUp(value, flashKey);
   const flashing = useFlashOnTick(value, flashKey);
   return <span className={`md-count${flashing ? ' is-flash' : ''}`}>{fmt(Math.round(animated))}</span>;
 }
@@ -219,14 +222,6 @@ function MiniIcon({ kind }: { kind: MiniIconKind }) {
         </svg>
       );
   }
-}
-
-function IconChip({ kind }: { kind: MiniIconKind }) {
-  return (
-    <span className="md-icon-chip" aria-hidden="true">
-      <MiniIcon kind={kind} />
-    </span>
-  );
 }
 
 /* ---------- 설비 아이콘 (상세 패널용, 직접 그린 SVG) ---------- */
@@ -426,7 +421,7 @@ function DetailPanel({
   return (
     <section
       ref={popupRef}
-      className={`md-detail md-detail-popup is-${eq.status} md-anim-in`}
+      className={`md-detail md-detail-popup is-${eq.status}`}
       style={popupStyle}
       role="dialog"
       aria-label={`${eq.id} 상세`}
@@ -587,7 +582,7 @@ function DetailPanel({
                   {w.product} · {w.wafers}매 · 예상 Test {fmtDuration(w.estTestMin)} · {fmtWait(w.waitMin)}
                 </span>
                 {w.priority === '긴급' && <span className="md-urgent">긴급</span>}
-                {w.priority === '높음' && <span className="md-high">높음</span>}
+                {w.priority === '우선' && <span className="md-high">우선</span>}
               </li>
             ))}
           </ul>
@@ -643,7 +638,7 @@ export function MainDashboardPage() {
   const [resolvedIds, setResolvedIds] = useState<ReadonlySet<string>>(new Set());
   // 대기 큐 테이블 필터
   const [queueQuery, setQueueQuery] = useState('');
-  const [queuePriority, setQueuePriority] = useState<'all' | '긴급' | '높음' | '보통'>('all');
+  const [queuePriority, setQueuePriority] = useState<'all' | '긴급' | '우선' | '일반'>('all');
   const [queueState, setQueueState] = useState<'all' | '대기' | '이송중' | '보류'>('all');
 
   const refreshNow = () => {
@@ -885,21 +880,32 @@ export function MainDashboardPage() {
       if (!popup.pinned) setPopup(null);
     };
     const onResize = () => setPopup(null);
+    // 팝업·셀 바깥 아무데나 누르면 닫힌다 (고정 상태 포함)
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (popupRef.current?.contains(target)) return;
+      if (document.getElementById(`md-cell-${popup.id}`)?.contains(target)) return;
+      closePopup();
+    };
     document.addEventListener('keydown', onKey);
     document.addEventListener('scroll', onScroll, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('resize', onResize);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [popup]);
 
   const achievement = Math.round(
-    (line.production.doneWafers / line.production.targetWafers) * 1000
+    (line.production.doneLots / line.production.targetLots) * 1000
   ) / 10;
   const yieldDelta = Math.round((line.yieldToday - line.yieldTarget) * 10) / 10;
+  const holdCount = line.equipment.filter((e) => e.holdLot).length;
+  const firstEnding = endingSoon[0]?.lot?.eta;
 
   const scrollToId = (elementId: string) => {
     // 펼침 렌더가 끝난 뒤에 이동한다
@@ -948,47 +954,29 @@ export function MainDashboardPage() {
     <div className="md-page">
       <VStack gap={3}>
         {/* 헤더 */}
-        <section className="md-header md-anim-in">
-          <HStack gap={1.5} vAlign="center" wrap="wrap">
-            <span className="md-brand-icon" aria-hidden="true">
+        <section className="md-header">
+          <div className="md-header-title">
+            <span className="md-brand-chip" aria-hidden="true">
               <MiniIcon kind="production" />
             </span>
-            <Heading level={4}>DC 측정 현황</Heading>
-            <Text type="supporting" color="secondary">DC 공정 · 테스터/프로버</Text>
-            <Badge variant="orange" label="시뮬레이션 데이터" />
-            <span className="md-live-dot" aria-hidden="true" />
-            <Text type="supporting" color="secondary">
+            <div>
+              <div className="md-header-name">
+                <h2 className="md-header-h">DC 측정 현황</h2>
+                <Badge variant="orange" label="시뮬레이션 데이터" />
+              </div>
+              <p className="md-header-sub">DC 공정 · 테스터/프로버</p>
+            </div>
+          </div>
+          <div className="md-header-actions">
+            <span className="md-updated">
               갱신{' '}
               {updatedAt.toLocaleTimeString('ko-KR', {
                 hour: '2-digit',
                 minute: '2-digit',
                 second: '2-digit',
+                hour12: false,
               })}
-            </Text>
-          </HStack>
-          <HStack gap={2} vAlign="center" wrap="wrap">
-            <div className="md-search">
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setQuery('');
-                }}
-                placeholder="설비 ID · lot · 제품 검색"
-                aria-label="설비 ID, lot, 제품 검색"
-              />
-              {query && (
-                <button
-                  type="button"
-                  className="md-search-clear"
-                  onClick={() => setQuery('')}
-                  aria-label="검색 지우기"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            </span>
             <button
               type="button"
               className={`md-refresh-btn${autoRefresh ? ' is-on' : ''}`}
@@ -1000,13 +988,13 @@ export function MainDashboardPage() {
               자동 갱신 {autoRefresh ? 'ON' : 'OFF'}
             </button>
             <button type="button" className="md-refresh-btn" onClick={refreshNow}>
-              지금 갱신
+              ↻ 지금 갱신
             </button>
-          </HStack>
+          </div>
         </section>
 
         {/* 라인 탭 — 한 라인을 골라 보고, 전체 합산은 옆에 작게만 */}
-        <section className="md-line-tabs-wrap md-anim-in" style={{ animationDelay: '20ms' }}>
+        <section className="md-line-tabs-wrap">
           <div className="md-line-tabs" role="tablist" aria-label="DC 라인 선택">
             {tabStats.map((t) => (
               <button
@@ -1028,37 +1016,38 @@ export function MainDashboardPage() {
             ))}
           </div>
           <span className="md-line-total">
-            전체 {ALL_LINES.equipment.length}대 · 에러 {totalError}대 · 대기{' '}
-            {ALL_LINES.waiting.length} lot
+            전체 <strong>{ALL_LINES.equipment.length}</strong>대 · 에러{' '}
+            <strong className="is-error">{totalError}</strong>대 · 대기{' '}
+            <strong>{ALL_LINES.waiting.length}</strong> lot
           </span>
         </section>
 
-        {/* DC KPI 스트립 */}
-        <section className="md-kpi md-anim-in" style={{ animationDelay: '40ms' }} aria-label="DC 측정 지표">
-          <div className="md-kpi-item is-wide">
-            <span className="md-kpi-label"><IconChip kind="production" />오늘 DC 측정 실적</span>
+        {/* DC KPI 스트립 — 한 스트립 6칸, 세로 구분선만 */}
+        <section className="md-kpi" aria-label="DC 측정 지표">
+          <div className="md-kpi-item">
+            <span className="md-kpi-label">오늘 DC 측정 실적</span>
             <span className="md-kpi-value">
-              <CountUp value={line.production.doneWafers} flashKey={tick} />
-              <span className="md-kpi-unit"> / {fmt(line.production.targetWafers)} wafer</span>
-              <strong className="md-kpi-pct"><FlashText value={achievement.toFixed(1)} flashKey={tick} />%</strong>
+              <CountUp value={line.production.doneLots} flashKey={tick} />
+              <span className="md-kpi-unit">/ {fmt(line.production.targetLots)} lot</span>
             </span>
             <span className="md-kpi-bar" aria-hidden="true">
               <span style={{ width: `${Math.min(100, achievement)}%` }} />
             </span>
             <span className="md-kpi-sub">
-              목표까지 {fmt(line.production.targetWafers - line.production.doneWafers)} wafer
+              목표 달성률 <FlashText value={achievement.toFixed(1)} flashKey={tick} />%
             </span>
           </div>
           <div className="md-kpi-item">
-            <span className="md-kpi-label"><IconChip kind="yield" />오늘 DC 수율</span>
+            <span className="md-kpi-label">오늘 DC 수율</span>
             <span className="md-kpi-value">
               <FlashText value={line.yieldToday.toFixed(1)} flashKey={tick} />
               <span className="md-kpi-unit">%</span>
+              <span className={`md-kpi-delta${yieldDelta < 0 ? ' is-bad' : ''}`}>
+                {yieldDelta >= 0 ? '▲ +' : '▼ '}
+                {yieldDelta.toFixed(1)}%p
+              </span>
             </span>
-            <span className={`md-kpi-sub${yieldDelta < 0 ? ' is-bad' : ' is-good'}`}>
-              목표 {line.yieldTarget}% 대비 {yieldDelta >= 0 ? '+' : ''}
-              {yieldDelta.toFixed(1)}%p
-            </span>
+            <span className="md-kpi-sub">목표 {line.yieldTarget.toFixed(1)}% 대비</span>
           </div>
           <button
             type="button"
@@ -1066,13 +1055,15 @@ export function MainDashboardPage() {
             onClick={() => scrollToId('md-queue')}
             title="DC 대기 Lot 큐로 이동"
           >
-            <span className="md-kpi-label"><IconChip kind="wip" />DC WIP 재공</span>
+            <span className="md-kpi-label">
+              DC WIP 재공 <span className="md-kpi-hint">큐 보기 ↓</span>
+            </span>
             <span className="md-kpi-value">
               <CountUp value={wip.lots} flashKey={tick} />
-              <span className="md-kpi-unit"> lot</span>
+              <span className="md-kpi-unit">lot</span>
             </span>
             <span className="md-kpi-sub">
-              {fmt(wip.wafers)} wafer · 걸린 {wip.onEquipmentLots} + 대기 {wip.waitingLots}
+              대기 {wip.waitingLots} · {fmt(wip.wafers)} wafer
             </span>
           </button>
           <button
@@ -1084,56 +1075,55 @@ export function MainDashboardPage() {
             }}
             title="가동 설비만 보기"
           >
-            <span className="md-kpi-label"><IconChip kind="running" />가동 설비 · 평균 OEE</span>
+            <span className="md-kpi-label">
+              가동 설비 <span className="md-kpi-hint">가동만 보기</span>
+            </span>
             <span className="md-kpi-value">
               <CountUp value={counts.running} flashKey={tick} />
-              <span className="md-kpi-unit"> / {line.equipment.length}대</span>
+              <span className="md-kpi-unit">/ {line.equipment.length}대</span>
             </span>
-            <span className="md-kpi-sub">
-              OEE {avgOee(line).toFixed(1)}% · 대기 {counts.idle} · 점검 {counts.maintenance}
-            </span>
+            <span className="md-kpi-sub">평균 OEE {avgOee(line).toFixed(1)}%</span>
           </button>
           <button
             type="button"
-            className="md-kpi-item"
+            className="md-kpi-item is-error-kpi"
             onClick={() => {
               setStatusFilter(statusFilter === 'error' ? 'all' : 'error');
               scrollToId('md-groups');
             }}
             title="에러 설비만 보기"
-            style={{ '--kpi-accent': 'var(--color-error, #dc2626)' } as React.CSSProperties}
           >
-            <span className="md-kpi-label"><IconChip kind="error" />에러 설비</span>
+            <span className="md-kpi-label">
+              에러 설비 <span className="md-kpi-hint">에러만 보기</span>
+            </span>
             <span className={`md-kpi-value${errors.length > 0 ? ' is-alert' : ''}`}>
               <CountUp value={errors.length} flashKey={tick} />
               <span className="md-kpi-unit">대</span>
             </span>
-            <span className={`md-kpi-sub${errors.length > 0 ? ' is-bad' : ' is-good'}`}>
-              {errors.length > 0 ? '즉시 조치 필요 · 클릭해 보기' : '정상 가동 중'}
+            <span className="md-kpi-sub">
+              {errors.length > 0 ? `홀드 ${holdCount}건 · 즉시 조치` : '정상 가동 중'}
             </span>
           </button>
           <div className="md-kpi-item">
-            <span className="md-kpi-label"><IconChip kind="eta" />평균 잔여시간</span>
-            <span className="md-kpi-value">
-              <CountUp value={avgEtaMin(line)} flashKey={tick} />
-              <span className="md-kpi-unit">분</span>
+            <span className="md-kpi-label">평균 잔여시간</span>
+            <span className="md-kpi-value md-kpi-value-text">
+              <FlashText value={fmtDuration(avgEtaMin(line))} flashKey={tick} />
             </span>
-            <span className="md-kpi-sub">가동 {counts.running}대 기준 · 1시간 내 종료 {endingSoon.length}건</span>
+            <span className="md-kpi-sub">
+              가동 {counts.running}대{firstEnding ? ` · 첫 종료 ${firstEnding}` : ''}
+            </span>
           </div>
         </section>
 
         {/* 지금 봐야 할 것 — 첫 화면 요약 */}
-        <section className="md-attention md-anim-in" style={{ animationDelay: '60ms' }} aria-label="지금 봐야 할 것">
+        <section className="md-attention" aria-label="지금 봐야 할 것">
           <div className="md-attention-head">
             <Heading level={5}>지금 봐야 할 것</Heading>
-            <Text type="supporting" color="secondary">
-              에러·종료 임박·긴급 lot·병목만 먼저 표시합니다. 설비 전체는 아래에서 펼치거나 검색해 주세요.
-            </Text>
           </div>
           <div className="md-attention-grid">
-            <article className="md-attention-card is-error-card" style={{ '--att-accent': 'var(--color-error, #dc2626)' } as React.CSSProperties}>
+            <article className="md-attention-card is-error-card">
               <header>
-                <span className="md-attention-title"><IconChip kind="error" />에러 설비</span>
+                <span className="md-attention-title">에러 설비</span>
                 <strong className={errors.length > 0 ? 'is-alert' : ''}>
                   <CountUp value={errors.length} flashKey={tick} />
                   <span className="md-kpi-unit">대</span>
@@ -1143,7 +1133,7 @@ export function MainDashboardPage() {
                 <p className="md-attention-empty">에러 설비가 없습니다.</p>
               ) : (
                 <ul>
-                  {errors.slice(0, 5).map((eq) => (
+                  {errors.slice(0, 3).map((eq) => (
                     <li key={eq.id} className={`md-alarm-row${newAlarmIds.has(eq.id) ? ' is-new' : ''}`}>
                       <button
                         type="button"
@@ -1152,20 +1142,15 @@ export function MainDashboardPage() {
                         title={`${eq.id} 상세 보기`}
                       >
                         <span className="md-attention-row-top">
-                          <span className="md-status-dot is-pulse" style={{ background: STATUS_META.error.color }} />
                           <strong>{eq.id}</strong>
                           {eq.alarm && <span className="md-alarm-code">{eq.alarm.code}</span>}
-                          <span className="md-attention-row-side">
-                            {eq.since}부터 · 경과 {eq.alarm ? fmtRemain(eq.alarm.elapsedMin) : '-'}
-                          </span>
+                          {eq.holdLot && <span className="md-hold">홀드</span>}
                         </span>
+                        <span className="md-attention-row-sub">{eq.note}</span>
                         <span className="md-attention-row-sub">
-                          {eq.note}
-                          {eq.holdLot && eq.lot ? ` · ${eq.lot.lotId} 홀드` : ''}
+                          발생 {eq.since} · 경과 {eq.alarm ? fmtDuration(eq.alarm.elapsedMin) : '-'}
+                          {eq.alarm ? ` · 담당 ${eq.alarm.owner}` : ''}
                         </span>
-                        {eq.alarm && (
-                          <span className="md-attention-row-sub">담당 {eq.alarm.owner}</span>
-                        )}
                       </button>
                       {eq.alarm && (
                         <button
@@ -1181,16 +1166,23 @@ export function MainDashboardPage() {
                   ))}
                 </ul>
               )}
-              {errors.length > 5 && (
-                <button type="button" className="md-attention-more" onClick={() => setStatusFilter('error')}>
-                  외 {errors.length - 5}대 · 에러 설비만 보기
+              {errors.length > 3 && (
+                <button
+                  type="button"
+                  className="md-attention-more"
+                  onClick={() => {
+                    setStatusFilter('error');
+                    scrollToId('md-groups');
+                  }}
+                >
+                  에러 설비만 보기 (외 {errors.length - 3}대)
                 </button>
               )}
             </article>
 
             <article className="md-attention-card">
               <header>
-                <span className="md-attention-title"><IconChip kind="eta" />1시간 내 종료</span>
+                <span className="md-attention-title">1시간 내 종료</span>
                 <strong>
                   <CountUp value={endingSoon.length} flashKey={tick} />
                   <span className="md-kpi-unit">건</span>
@@ -1200,35 +1192,33 @@ export function MainDashboardPage() {
                 <p className="md-attention-empty">1시간 내 종료 예정 lot이 없습니다.</p>
               ) : (
                 <ul>
-                  {endingSoon.slice(0, 5).map((eq) => (
+                  {endingSoon.slice(0, 6).map((eq) => (
                     <li key={eq.id}>
                       <button
                         type="button"
-                        className="md-attention-row"
+                        className="md-attention-row is-oneline"
                         onClick={() => jumpToEquipment(eq.id)}
                         title={`${eq.id} 상세 보기`}
                       >
                         <span className="md-attention-row-top">
-                          <strong>{eq.lot?.eta} 종료</strong>
-                          <span>{eq.id}</span>
-                          <span className="md-attention-row-side">{fmtRemain(eq.lot?.remainMin ?? 0)} 남음</span>
-                        </span>
-                        <span className="md-attention-row-sub">
-                          {eq.lot?.lotId} · {eq.lot?.product} · {eq.lot?.wafersDone}/{eq.lot?.wafersTotal} wafer
+                          <strong>{eq.lot?.eta}</strong>
+                          <span>
+                            {eq.id} · {eq.lot?.lotId}
+                          </span>
+                          <span className="md-attention-row-side">
+                            {eq.lot?.remainMin}분 남음
+                          </span>
                         </span>
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="md-attention-foot">
-                {endingSoon.length > 5 ? `외 ${endingSoon.length - 5}건 · ` : ''}후속 lot 투입 준비 대상
-              </p>
             </article>
 
             <article className="md-attention-card">
               <header>
-                <span className="md-attention-title"><IconChip kind="urgent" />긴급 대기 lot</span>
+                <span className="md-attention-title">긴급 대기 lot</span>
                 <strong className={urgent.length > 0 ? 'is-alert' : ''}>
                   <CountUp value={urgent.length} flashKey={tick} />
                   <span className="md-kpi-unit">건</span>
@@ -1238,7 +1228,7 @@ export function MainDashboardPage() {
                 <p className="md-attention-empty">긴급 대기 lot이 없습니다.</p>
               ) : (
                 <ul>
-                  {urgent.slice(0, 5).map((w) => (
+                  {urgent.slice(0, 6).map((w) => (
                     <li key={w.lotId}>
                       <button
                         type="button"
@@ -1248,30 +1238,30 @@ export function MainDashboardPage() {
                       >
                         <span className="md-attention-row-top">
                           <strong>{w.lotId}</strong>
-                          <span className="md-urgent">긴급</span>
+                          <span>{w.product}</span>
                           <span className="md-attention-row-side">{fmtWait(w.waitMin)}</span>
                         </span>
                         <span className="md-attention-row-sub">
-                          {w.product} · {w.wafers}매 · 예상 Test {fmtDuration(w.estTestMin)} · {w.equipId} 투입 예정
+                          {w.process} · {w.testItem} · 예상 Test {fmtDuration(w.estTestMin)}
                         </span>
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
-              {urgent.length > 5 && <p className="md-attention-foot">외 {urgent.length - 5}건 대기 중</p>}
             </article>
 
             <article className="md-attention-card">
               <header>
-                <span className="md-attention-title"><IconChip kind="bottleneck" />병목 측정 구간</span>
-                <strong className="md-attention-process">{bn.process}</strong>
+                <span className="md-attention-title">병목 측정 구간</span>
               </header>
+              <p className="md-bn-process">{shortProcess(bn.process)}</p>
               <p className="md-attention-bn">
-                앞 대기 {bn.waitingLots} lot · 평균 {bn.avgWaitMin}분 · 가동률 {bn.utilization}%
+                앞 대기 {bn.waitingLots} lot · 평균 대기 {fmtDuration(bn.avgWaitMin)} · 가동률{' '}
+                {bn.utilization}%
               </p>
               <ul>
-                {processRanking.map((stat) => (
+                {processRanking.map((stat, idx) => (
                   <li key={stat.process}>
                     <button
                       type="button"
@@ -1280,10 +1270,12 @@ export function MainDashboardPage() {
                       title={`${stat.process} 설비만 보기`}
                     >
                       <span className="md-attention-row-top">
-                        <span>{stat.process}</span>
-                        {stat.process === bn.process && <span className="md-bottleneck-tag">병목</span>}
+                        <span className="md-bn-rank">{idx + 1}</span>
+                        <span>{shortProcess(stat.process)}</span>
                         <span className="md-attention-row-side">
-                          대기 {stat.waitingLots} lot · 가동률 {stat.utilization}%
+                          앞 대기 {stat.waitingLots} lot · 대당{' '}
+                          {(stat.waitingLots / Math.max(1, stat.total)).toFixed(1)} · 가동률{' '}
+                          {stat.utilization}%
                         </span>
                       </span>
                     </button>
@@ -1294,48 +1286,75 @@ export function MainDashboardPage() {
           </div>
         </section>
 
-        {/* 상태 필터 + 보기 옵션 */}
-        <div className="md-toolbar md-anim-in" style={{ animationDelay: '70ms' }}>
+        {/* 툴바: 검색 + 상태 칩 + 밀도 */}
+        <div className="md-toolbar">
+          <div className="md-search md-search-pill">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setQuery('');
+              }}
+              placeholder="설비 ID · lot · 제품 · Test 항목 · 측정 구간 검색"
+              aria-label="설비 ID, lot, 제품, Test 항목, 측정 구간 검색"
+            />
+            {query && (
+              <button
+                type="button"
+                className="md-search-clear"
+                onClick={() => setQuery('')}
+                aria-label="검색 지우기"
+              >
+                ×
+              </button>
+            )}
+          </div>
           <div className="md-summary">
             <button
               type="button"
               className={`md-summary-chip${statusFilter === 'all' ? ' is-active' : ''}`}
               onClick={() => setStatusFilter('all')}
             >
-              전체 <strong>{line.equipment.length}대</strong>
+              전체 <strong>{line.equipment.length}</strong>
             </button>
-            {(Object.keys(STATUS_META) as EquipmentStatus[]).map((s) => (
+            {(Object.keys(STATUS_META) as EquipmentStatus[]).map((st) => (
               <button
-                key={s}
+                key={st}
                 type="button"
-                className={`md-summary-chip${statusFilter === s ? ' is-active' : ''}${
-                  s === 'error' && counts.error > 0 ? ' is-error-chip' : ''
+                className={`md-summary-chip${statusFilter === st ? ' is-active' : ''}${
+                  st === 'error' && counts.error > 0 ? ' is-error-chip' : ''
                 }`}
-                onClick={() => setStatusFilter(statusFilter === s ? 'all' : s)}
+                onClick={() => setStatusFilter(statusFilter === st ? 'all' : st)}
               >
-                <span className="md-status-dot" style={{ background: STATUS_META[s].color }} />
-                {STATUS_META[s].label} <strong>{counts[s]}대</strong>
+                <span className="md-status-dot" style={{ background: STATUS_META[st].color }} />
+                {STATUS_META[st].label} <strong>{counts[st]}</strong>
               </button>
             ))}
-            {(statusFilter !== 'all' || query.trim()) && (
-              <span className="md-visible-note">
-                {visible.length}대 표시 중
-                <button
-                  type="button"
-                  className="md-reset"
-                  onClick={() => {
-                    setStatusFilter('all');
-                    setQuery('');
-                  }}
-                >
-                  초기화
-                </button>
-              </span>
-            )}
+            <span className="md-visible-note">
+              {filtering ? (
+                <>
+                  {visible.length} / {line.equipment.length}대 매칭
+                  <button
+                    type="button"
+                    className="md-reset"
+                    onClick={() => {
+                      setStatusFilter('all');
+                      setQuery('');
+                    }}
+                  >
+                    필터 초기화
+                  </button>
+                </>
+              ) : (
+                <>설비 {line.equipment.length}대</>
+              )}
+            </span>
           </div>
-          <HStack gap={2} vAlign="center" wrap="wrap">
+          <div className="md-density">
+            <span className="md-density-label">밀도</span>
             <SegmentedControl
-              label="셀 크기"
+              label="밀도"
               size="sm"
               value={density}
               onChange={(v) => setDensity(v as Density)}
@@ -1343,25 +1362,26 @@ export function MainDashboardPage() {
               <SegmentedControlItem value="compact" label="조밀" />
               <SegmentedControlItem value="normal" label="보통" />
             </SegmentedControl>
-          </HStack>
+          </div>
         </div>
 
         <div className="md-layout">
           {/* 선택 라인 설비 — 기본 전체 표시, 필터·검색 시 매칭만 */}
           <div id="md-groups" className={`md-groups is-${density}`}>
             <div className="md-groups-head">
-              <Heading level={5}>설비현황</Heading>
+              <Heading level={5}>설비 현황</Heading>
               <Text type="supporting" color="secondary">
-                {filtering
-                  ? `${visible.length}대가 조건에 맞아 표시 중입니다.`
-                  : '전체 설비를 에러 우선·종료 임박 순으로 표시 중입니다.'}
-                {' '}설비에 마우스를 올리면 1초 뒤 상세가 뜹니다.
+                설비에 마우스를 올리면 1초 뒤 상세가 뜹니다
               </Text>
             </div>
-            <section className="md-group is-open" aria-label="설비현황">
+            <section
+              className={`md-group is-open${errors.length > 0 ? ' has-error' : ''}`}
+              aria-label="설비 현황"
+            >
               <div className="md-group-head is-static">
-                {filtering && <span>{visible.length}대 표시</span>}
-                <span className="md-group-stat">가동률 {utilization}%</span>
+                <span className="md-group-stat">
+                  {line.equipment.length}대 · 가동률 {utilization}%
+                </span>
                 <span
                   className="md-group-dist"
                   role="img"
@@ -1432,57 +1452,57 @@ export function MainDashboardPage() {
 
         {/* DC 대기 Lot 큐 테이블 (예상 Test 시간 포함) */}
         <section id="md-queue" className="md-queue-table-section" aria-label="DC 대기 Lot 큐">
-          <div className="md-queue-table-head">
-            <Heading level={5}>DC 대기 Lot 큐</Heading>
-            <Text type="supporting" color="secondary">
-              {filteredQueue.length} lot · {fmt(filteredQueue.reduce((s, w) => s + w.wafers, 0))} wafer ·
-              총 예상 Test {fmtDuration(filteredQueue.reduce((s, w) => s + w.estTestMin, 0))}
-              {urgent.length > 0 && <span className="md-urgent"> · 긴급 {urgent.length}</span>}
-            </Text>
-          </div>
-          <div className="md-queue-controls">
-            <div className="md-search">
-              <input
-                type="search"
-                value={queueQuery}
-                onChange={(e) => setQueueQuery(e.target.value)}
-                placeholder="Lot · 제품 · Test 항목 · 투입 설비 검색"
-                aria-label="DC 대기 Lot 검색"
-              />
-              {queueQuery && (
-                <button
-                  type="button"
-                  className="md-search-clear"
-                  onClick={() => setQueueQuery('')}
-                  aria-label="검색 지우기"
-                >
-                  ×
-                </button>
-              )}
+          <div className="md-queue-top">
+            <div className="md-queue-table-head">
+              <Heading level={5}>DC 대기 Lot 큐</Heading>
+              <Text type="supporting" color="secondary">
+                총 {queue.length} lot · {fmt(queue.reduce((sum, w) => sum + w.wafers, 0))} wafer ·
+                긴급 {urgent.length}건 · 총 예상 Test 시간{' '}
+                {fmtDuration(queue.reduce((sum, w) => sum + w.estTestMin, 0))}
+              </Text>
             </div>
-            <select
-              className="md-select"
-              value={queuePriority}
-              onChange={(e) => setQueuePriority(e.target.value as typeof queuePriority)}
-              aria-label="우선순위 필터"
-            >
-              <option value="all">전체 우선순위</option>
-              <option value="긴급">긴급</option>
-              <option value="높음">높음</option>
-              <option value="보통">보통</option>
-            </select>
-            <select
-              className="md-select"
-              value={queueState}
-              onChange={(e) => setQueueState(e.target.value as typeof queueState)}
-              aria-label="상태 필터"
-            >
-              <option value="all">전체 상태</option>
-              <option value="대기">대기</option>
-              <option value="이송중">이송중</option>
-              <option value="보류">보류</option>
-            </select>
-            {(queueQuery || queuePriority !== 'all' || queueState !== 'all') && (
+            <div className="md-queue-controls">
+              <div className="md-search">
+                <input
+                  type="search"
+                  value={queueQuery}
+                  onChange={(e) => setQueueQuery(e.target.value)}
+                  placeholder="Lot · 제품 · 측정 구간 · Test 항목 · 투입 설비 검색"
+                  aria-label="DC 대기 Lot 검색"
+                />
+                {queueQuery && (
+                  <button
+                    type="button"
+                    className="md-search-clear"
+                    onClick={() => setQueueQuery('')}
+                    aria-label="검색 지우기"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <select
+                className="md-select"
+                value={queuePriority}
+                onChange={(e) => setQueuePriority(e.target.value as typeof queuePriority)}
+                aria-label="우선순위 필터"
+              >
+                <option value="all">전체 우선순위</option>
+                <option value="긴급">긴급</option>
+                <option value="우선">우선</option>
+                <option value="일반">일반</option>
+              </select>
+              <select
+                className="md-select"
+                value={queueState}
+                onChange={(e) => setQueueState(e.target.value as typeof queueState)}
+                aria-label="상태 필터"
+              >
+                <option value="all">전체 상태</option>
+                <option value="대기">대기</option>
+                <option value="이송중">이송중</option>
+                <option value="보류">보류</option>
+              </select>
               <button
                 type="button"
                 className="md-reset"
@@ -1494,20 +1514,20 @@ export function MainDashboardPage() {
               >
                 초기화
               </button>
-            )}
+            </div>
           </div>
           <div className="md-table-wrap">
             <table className="md-table">
               <thead>
                 <tr>
                   <th>Lot ID</th>
-                  <th>제품 / 디바이스</th>
+                  <th>제품·디바이스</th>
                   <th>측정 구간</th>
                   <th>웨이퍼</th>
-                  <th>예상 Test 시간</th>
                   <th>우선순위</th>
                   <th>상태</th>
                   <th>대기 시간</th>
+                  <th>예상 Test 시간</th>
                   <th>투입 예정 설비</th>
                 </tr>
               </thead>
@@ -1525,26 +1545,26 @@ export function MainDashboardPage() {
                     </td>
                     <td>{w.wafers}매</td>
                     <td>
-                      <span className="md-test-time">{fmtDuration(w.estTestMin)}</span>
-                      <span className="md-table-sub">
-                        {' '}
-                        ({w.minPerWafer}분/매 + 셋업 {w.setupMin}분)
-                      </span>
-                    </td>
-                    <td>
                       {w.priority === '긴급' ? (
                         <span className="md-urgent">긴급</span>
-                      ) : w.priority === '높음' ? (
-                        <span className="md-high">높음</span>
+                      ) : w.priority === '우선' ? (
+                        <span className="md-high">우선</span>
                       ) : (
-                        <span className="md-table-sub">보통</span>
+                        <span className="md-priority-normal">일반</span>
                       )}
                     </td>
                     <td>
                       <span className={`md-qstate is-${w.state}`}>{w.state}</span>
                     </td>
                     <td className={w.waitMin >= 90 ? 'md-wait-high' : w.waitMin >= 60 ? 'md-wait-mid' : ''}>
-                      {fmtWait(w.waitMin).replace(' 대기', '')}
+                      {fmtDuration(w.waitMin)}
+                    </td>
+                    <td>
+                      <span className="md-test-time">{fmtDuration(w.estTestMin)}</span>
+                      <span className="md-table-sub">
+                        {' '}
+                        ({w.minPerWafer}분/매 + 셋업 {w.setupMin}분)
+                      </span>
                     </td>
                     <td>
                       <button
@@ -1568,6 +1588,7 @@ export function MainDashboardPage() {
               </tbody>
             </table>
           </div>
+          <div className="md-queue-foot">전체 {filteredQueue.length}건</div>
         </section>
       </VStack>
 

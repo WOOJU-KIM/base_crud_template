@@ -1312,7 +1312,7 @@ button.md-kpi-item:hover:not(:disabled) {
   );
   background-size: 28px 100%;
   animation: md-bar-fill 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards,
-    md-shimmer 1.6s linear infinite;
+    md-shimmer 1.1s linear infinite;
 }
 
 /* RUN 상세: 방금 완료된 웨이퍼 슬롯 짧은 팝 */
@@ -1322,7 +1322,7 @@ button.md-kpi-item:hover:not(:disabled) {
   100% { transform: scale(1); opacity: 1; }
 }
 .md-wafer-slot.is-just-done {
-  animation: md-slot-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: md-slot-pop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 /* PM: 앰버 점 느린 호흡 + 상세 아이콘 아주 천천히 회전 */
@@ -1337,7 +1337,7 @@ button.md-kpi-item:hover:not(:disabled) {
   to { transform: rotate(360deg); }
 }
 .md-detail.is-maintenance .md-detail-icon svg {
-  animation: md-slow-spin 14s linear infinite;
+  animation: md-slow-spin 16s linear infinite;
 }
 
 /* IDLE: 애니메이션 없이 정적 (명시) */
@@ -1358,3 +1358,159 @@ button.md-kpi-item:hover:not(:disabled) {
     animation: none;
   }
 }
+
+/* ---------- 미리보기와 동일하게 맞추기 (2026-12-22) ----------
+   전역 셸은 실제 앱 것 유지, 메인 본문만 미리보기 명세로 통일한다. */
+
+/* 헤더: 검정 brandChip + 제목 19px + 배지, 우측 갱신·pill 버튼 */
+.md-header-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.md-brand-chip {
+  display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 10px;
+  background: #171717; color: #fff; flex: 0 0 auto;
+}
+.md-brand-chip .md-mini-icon { width: 21px; height: 21px; }
+.md-header-name { display: flex; align-items: center; gap: 8px; }
+.md-header-h { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
+.md-header-sub { margin: 1px 0 0; font-size: 12.5px; color: var(--color-text-secondary, #737373); }
+.md-header-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.md-updated { font-size: 12.5px; color: var(--color-text-secondary, #737373); font-variant-numeric: tabular-nums; }
+.md-refresh-btn { border-radius: 999px; padding: 6px 12px; }
+
+/* 라인 탭: 미리보기 그대로 */
+.md-line-tabs { gap: 8px; padding: 0; border: 0; background: none; }
+.md-line-tab {
+  padding: 9px 16px 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 750;
+}
+.md-line-tab-count { font-size: 12px; font-weight: 500; color: var(--color-text-secondary, #737373); }
+.md-line-tab-error { min-width: 22px; padding: 0 6px; }
+.md-line-tab.is-active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  box-shadow: inset 0 -3px 0 var(--color-accent, #2563eb);
+  color: var(--color-text-primary, #171717);
+}
+.md-line-tab.is-active .md-line-tab-count { color: var(--color-accent, #2563eb); }
+.md-line-total strong { font-weight: 800; color: var(--color-text-primary, #171717); }
+.md-line-total strong.is-error { color: var(--color-error, #dc2626); }
+
+/* KPI: 한 스트립 6칸 균등, 세로 구분선만 */
+.md-kpi {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--md-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--md-surface);
+}
+.md-kpi-item,
+button.md-kpi-item {
+  border: 0;
+  border-radius: 0;
+  padding: 12px 14px 13px;
+  background: none;
+}
+.md-kpi-item + .md-kpi-item,
+button.md-kpi-item + .md-kpi-item { border-left: 1px solid var(--md-border); }
+button.md-kpi-item:hover:not(:disabled) {
+  background: var(--color-background-muted, #f7f7f7);
+  border-color: var(--md-border);
+}
+.md-kpi-item.is-error-kpi {
+  background: color-mix(in srgb, var(--color-error, #dc2626) 5%, var(--md-surface));
+}
+.md-kpi-label { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+.md-kpi-hint { font-size: 11px; font-weight: 500; color: var(--color-accent, #2563eb); }
+.md-kpi-value { font-size: 22px; }
+.md-kpi-value-text { font-size: 20px; }
+.md-kpi-unit { margin-left: 3px; }
+.md-kpi-delta { margin-left: 7px; font-size: 13px; font-weight: 700; color: var(--color-success, #16a34a); }
+.md-kpi-delta.is-bad { color: var(--color-error, #dc2626); }
+.md-kpi-bar > span { background: #171717; }
+@media (max-width: 1280px) {
+  .md-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .md-kpi-item:nth-child(4) { border-left: 0; }
+  .md-kpi-item:nth-child(n+4) { border-top: 1px solid var(--md-border); }
+}
+@media (max-width: 760px) {
+  .md-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .md-kpi-item:nth-child(odd) { border-left: 0; }
+  .md-kpi-item:nth-child(n+3) { border-top: 1px solid var(--md-border); }
+}
+
+/* 지금 봐야 할 것: 섹션·카드 등장 애니메이션 없음 */
+.md-attention-card,
+.md-attention-card:nth-child(2),
+.md-attention-card:nth-child(3),
+.md-attention-card:nth-child(4) { animation: none; }
+.md-attention-title { font-size: 13px; font-weight: 700; color: var(--color-text-primary, #171717); }
+.md-attention-row.is-oneline { padding: 5px 6px; }
+.md-bn-process { margin: 2px 0 2px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.md-bn-rank { font-weight: 800; color: var(--color-text-secondary, #737373); min-width: 12px; }
+
+/* 툴바: 검색 pill + 상태 칩 + 밀도 */
+.md-toolbar { justify-content: flex-start; gap: 12px; }
+.md-search-pill input { width: 340px; max-width: 100%; border-radius: 999px; padding: 7px 28px 7px 14px; }
+.md-summary { gap: 8px; }
+.md-density { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.md-density-label { font-size: 12.5px; color: var(--color-text-secondary, #737373); font-weight: 600; }
+
+/* 설비 현황: 고정 높이 540px, 그룹 헤더 옅은 회색 / 에러 시 옅은 빨강 */
+.md-layout { --md-panel-height: 540px; }
+@media (max-width: 1180px) { .md-layout { --md-panel-height: 540px; } }
+@media (max-width: 760px) { .md-layout { --md-panel-height: 540px; } }
+.md-group-head,
+.md-group-head.is-static:hover { background: #f8fafc; }
+.md-group.has-error { border-color: color-mix(in srgb, var(--color-error, #dc2626) 55%, var(--md-surface)); }
+.md-group.has-error .md-group-head,
+.md-group.has-error .md-group-head.is-static:hover {
+  background: color-mix(in srgb, var(--color-error, #dc2626) 6%, var(--md-surface));
+  border-bottom-color: color-mix(in srgb, var(--color-error, #dc2626) 35%, var(--md-surface));
+}
+
+/* 설비 선택: 검은 테두리 없이 옅은 파랑 */
+.md-cell.is-selected {
+  outline: none;
+  border-color: #93c5fd;
+  border-left-color: var(--cell-status);
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #93c5fd;
+}
+.md-cell.is-error.is-selected {
+  border-color: #93c5fd;
+  border-left-color: var(--color-error, #dc2626);
+  background: #eff6ff;
+}
+
+/* DC 대기 Lot 큐: 헤더 우측 컨트롤, 표 432px, 하단 푸터 */
+.md-queue-top {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.md-queue-table-head { margin-bottom: 0; }
+.md-queue-controls { margin-bottom: 0; justify-content: flex-end; }
+.md-queue-controls .md-search input { width: 300px; max-width: 100%; }
+.md-table-wrap { height: 432px; }
+.md-queue-foot {
+  padding-top: 8px; font-size: 12px;
+  color: var(--color-text-secondary, #737373); font-variant-numeric: tabular-nums;
+}
+.md-priority-normal {
+  font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 7px;
+  color: var(--color-text-secondary, #737373);
+  background: var(--color-background-muted, #f0f0f0);
+}
+.md-summary-chip.is-active {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #2563eb;
+}
+.md-line-tab.is-active { box-shadow: inset 0 -3px 0 #2563eb; }
+.md-line-tab.is-active .md-line-tab-count { color: #2563eb; }
+.md-kpi-hint { color: #2563eb; }
+.md-attention-card.is-error-card .md-attention-row-sub { white-space: normal; }
+.md-queue-controls .md-search input { width: 340px; }
