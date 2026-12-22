@@ -115,6 +115,7 @@ export function ApprovalSubmitDialog({
     }
   }, [candidates, isOpen]);
 
+  // 검색 결과 상한 없음 — 20명을 넘어도 전체 인원이 다 나온다.
   const searchResults = useMemo(() => {
     const q = personQuery.trim().toLowerCase();
     if (!q) return [];
@@ -320,7 +321,7 @@ export function ApprovalSubmitDialog({
                         <ScrollableArea
                           label="인명 검색 결과"
                           axis="block"
-                          height={150}
+                          height={260}
                         >
                           <List density="compact">
                             {searchResults.map((p) => {

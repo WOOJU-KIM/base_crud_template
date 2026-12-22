@@ -246,6 +246,15 @@ export function TestplanV20Page({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 08·09·10은 같은 컴포넌트라 메뉴를 옮겨도 다시 마운트되지 않는다.
+  // 다른 사람이 올린 결재건이 새로고침 전에는 안 보이던 문제 때문에,
+  // section이 바뀔 때마다 결재 목록·락만 서버에서 다시 불러온다.
+  // 작업본(state)·조회 상태는 건드리지 않는다.
+  useEffect(() => {
+    void refreshApprovalsAndLocks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
+
   const scopedLocks = useMemo(
     () => filterLocksForPart(activeLocks, selectedPartId ?? undefined),
     [activeLocks, selectedPartId]

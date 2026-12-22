@@ -116,6 +116,45 @@ export interface DutSpecTabProps {
   onUpdateSpecs: (updater: (prev: TpSpec[]) => TpSpec[]) => void;
 }
 
+/**
+ * 상세편집 category 쉼표 직접 입력 — 아래 ON/OFF 토글과 양방향 싱크.
+ * 입력 중 쉼표·공백이 사라지지 않도록 표시 텍스트는 로컬로 들고,
+ * 토글·type 변경 같은 외부 변경이 오면 표시를 다시 맞춘다.
+ */
+function CategoryCommaInput({
+  value,
+  isDisabled,
+  onChange,
+}: {
+  value: string;
+  isDisabled?: boolean;
+  onChange: (items: string) => void;
+}) {
+  const [text, setText] = useState(() => splitList(value).join(', '));
+  const lastEmitted = useRef(value);
+  useEffect(() => {
+    if (value !== lastEmitted.current) {
+      lastEmitted.current = value;
+      setText(splitList(value).join(', '));
+    }
+  }, [value]);
+  return (
+    <TextInput
+      label="category 직접 입력 (쉼표 구분)"
+      size="sm"
+      isDisabled={isDisabled}
+      placeholder="예: VT, IOFF, SS"
+      value={text}
+      onChange={(v) => {
+        setText(v);
+        const stored = splitList(v).join(',');
+        lastEmitted.current = stored;
+        onChange(stored);
+      }}
+    />
+  );
+}
+
 type DutViewMode = 'click-edit' | 'inline-form' | 'excel';
 type DutRow = TpDut & { rowNum: number } & Record<string, unknown>;
 type SpecRow = TpSpec & { rowNum: number } & Record<string, unknown>;
@@ -2095,6 +2134,155 @@ export function DutSpecTab({
                       );
                     })()}
                   </HStack>
+
+                  {/* 기본 정보 편집 (module·DUT·group·type·subtype·category 전 항목) */}
+                  <VStack gap={1.5}>
+                    <div className="tp-edit-section-title">기본 정보</div>
+                    {(() => {
+                      const isSelLocked = lockMap.has(
+                        lockMapKey('module', (selectedDut.module ?? '').trim())
+                      );
+                      const modOpts = moduleOptions.some(
+                        (o) => o.value === selectedDut.module
+                      )
+                        ? moduleOptions
+                        : [
+                            {
+                              value: selectedDut.module,
+                              label: selectedDut.module || '(미지정)',
+                            },
+                            ...moduleOptions,
+                          ];
+                      const typeOpts = typeOptions.some(
+                        (o) => o.value === selectedDut.type
+                      )
+                        ? typeOptions
+                        : [
+                            { value: selectedDut.type, label: selectedDut.type },
+                            ...typeOptions,
+                          ];
+                      const subs = getSubtypeOptions(state, selectedDut.type);
+                      const subOpts = (
+                        subs.includes(selectedDut.subtype || 'DEFAULT')
+                          ? subs
+                          : [selectedDut.subtype || 'DEFAULT', ...subs]
+                      ).map((s) => ({ value: s, label: s }));
+                      const typeItems = getItemsOfType(state, selectedDut.type);
+                      const activeSet = new Set(splitList(selectedDut.items));
+                      return (
+                        <VStack gap={1.5}>
+                          <Grid columns={2} gap={1.5}>
+                            <Selector
+                              label="module"
+                              size="sm"
+                              isDisabled={isSelLocked}
+                              value={selectedDut.module}
+                              options={modOpts}
+                              onChange={(newMod) =>
+                                patchDut(selectedDut.id, { module: newMod })
+                              }
+                            />
+                            <TextInput
+                              label="DUT 이름"
+                              size="sm"
+                              isDisabled={isSelLocked}
+                              value={selectedDut.dut}
+                              onChange={(v) =>
+                                patchDut(selectedDut.id, { dut: v })
+                              }
+                            />
+                            <TextInput
+                              label="group"
+                              size="sm"
+                              isDisabled={isSelLocked}
+                              value={selectedDut.group}
+                              onChange={(v) =>
+                                patchDut(selectedDut.id, { group: v })
+                              }
+                            />
+                            <Selector
+                              label="type"
+                              size="sm"
+                              isDisabled={isSelLocked}
+                              value={selectedDut.type}
+                              options={typeOpts}
+                              onChange={(newType) => {
+                                const td = state.types.find(
+                                  (t) => t.type === newType
+                                );
+                                patchDut(selectedDut.id, {
+                                  type: newType,
+                                  subtype: 'DEFAULT',
+                                  items: td?.categories ?? '',
+                                });
+                              }}
+                            />
+                            <Selector
+                              label="subtype"
+                              size="sm"
+                              isDisabled={isSelLocked}
+                              value={selectedDut.subtype || 'DEFAULT'}
+                              options={subOpts}
+                              onChange={(v) =>
+                                patchDut(selectedDut.id, { subtype: v })
+                              }
+                            />
+                          </Grid>
+                          <div className="tp-edit-section-title">category</div>
+                          <CategoryCommaInput
+                            key={selectedDut.id}
+                            value={selectedDut.items}
+                            isDisabled={isSelLocked}
+                            onChange={(items) =>
+                              patchDut(selectedDut.id, { items })
+                            }
+                          />
+                          {typeItems.length === 0 &&
+                          activeSet.size === 0 ? (
+                            <Text type="supporting" color="secondary">
+                              이 type에 연결된 category가 없습니다.
+                            </Text>
+                          ) : (
+                            <Grid columns={2} gap={1.5}>
+                              {[
+                                ...typeItems.map((it) => it.item.trim()),
+                                // 직접 입력한 type 외 category도 토글로 끌 수 있게 표시
+                                ...[...activeSet].filter(
+                                  (code) =>
+                                    !typeItems.some(
+                                      (it) => it.item.trim() === code
+                                    )
+                                ),
+                              ].map((code) => {
+                                return (
+                                  <Switch
+                                    key={code}
+                                    size="sm"
+                                    label={code}
+                                    isDisabled={isSelLocked}
+                                    value={activeSet.has(code)}
+                                    onChange={(checked) => {
+                                      const cur = splitList(selectedDut.items);
+                                      const next = checked
+                                        ? cur.includes(code)
+                                          ? cur
+                                          : [...cur, code]
+                                        : cur.filter((x) => x !== code);
+                                      patchDut(selectedDut.id, {
+                                        items: next.join(','),
+                                      });
+                                    }}
+                                  />
+                                );
+                              })}
+                            </Grid>
+                          )}
+                        </VStack>
+                      );
+                    })()}
+                  </VStack>
+
+                  <Divider />
 
                   {/* 핀 번호 빠른 편집 */}
                   <VStack gap={1.5}>
