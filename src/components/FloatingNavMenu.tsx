@@ -16,9 +16,11 @@ import {
   Database,
   FlaskConical,
   Stamp,
+  LayoutDashboard,
 } from 'lucide-react';
 
 export type ActivePageTab =
+  | 'main-dashboard'
   | 'analysis-spec'
   | 'spreadsheet-io'
   | 'spec-workbench'
@@ -31,6 +33,7 @@ export type ActivePageTab =
   | 'testplan-approvals';
 
 export type NavMenuGroupId =
+  | 'main'
   | 'base-crud'
   | 'wafer-sim'
   | 'design-master'
@@ -62,6 +65,11 @@ export interface NavMenuGroup {
 
 export const NAV_MENU_GROUPS: NavMenuGroup[] = [
   {
+    id: 'main',
+    label: '메인',
+    shortTag: 'MAIN',
+  },
+  {
     id: 'base-crud',
     label: 'Base CRUD',
     shortTag: 'BASE',
@@ -87,7 +95,17 @@ export const NAV_MENU_GROUPS: NavMenuGroup[] = [
  * 전체 메뉴 레지스트리 (순서대로 자동 번호 부여: 1, 2, 3, ...)
  * 추후 새로운 메뉴/화면을 추가할 때 이 배열 끝에 항목을 추가하면 자동으로 다음 번호가 매겨집니다.
  */
-const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
+const RAW_NAV_MENU_ITEMS: (Omit<NavMenuItem, 'number'> & { number?: number })[] = [
+  {
+    // 메인은 00번 — 기존 메뉴 번호(01~10)를 밀지 않는다
+    id: 'main-dashboard',
+    number: 0,
+    group: 'main',
+    label: '메인',
+    shortLabel: '메인',
+    description: '생산현황 · 설비상태 · 에러설비',
+    icon: <LayoutDashboard size={15} />,
+  },
   {
     id: 'analysis-spec',
     group: 'base-crud',
@@ -173,7 +191,7 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
 export const NAV_MENU_ITEMS: NavMenuItem[] = RAW_NAV_MENU_ITEMS.map(
   (item, index) => ({
     ...item,
-    number: index + 1,
+    number: item.number ?? index,
   })
 );
 
@@ -307,7 +325,7 @@ export function FloatingNavMenu({
                 <div className="float-nav-group-header">
                   <span className="float-nav-group-label">{group.label}</span>
                   <span className="float-nav-group-range">
-                    {firstNum}~{lastNum}
+                    {firstNum === lastNum ? formatNum(firstNum) : `${firstNum}~${lastNum}`}
                   </span>
                 </div>
               ) : (

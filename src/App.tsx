@@ -40,6 +40,7 @@ import { SpreadsheetCrudTemplate } from './templates/spreadsheet-crud';
 import { SpecWorkbenchCrudTemplate } from './templates/spec-workbench-crud';
 import { FlatTableCrudTemplate } from './templates/flat-table-crud';
 import { DesignMasterPage } from './design-master';
+import { MainDashboardPage } from './main-dashboard/MainDashboardPage';
 import { TestplanV20Page, type TestplanShellStatus } from './testplan-v20';
 import {
   analysisSpecDomainConfig,
@@ -85,7 +86,7 @@ class AppErrorBoundary extends Component<
 
 export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
-  const [activeTab, setActiveTab] = useState<ActivePageTab>('testplan-dut-spec');
+  const [activeTab, setActiveTab] = useState<ActivePageTab>('main-dashboard');
   const [isNavExpanded, setIsNavExpanded] = useState<boolean>(false);
   const [isNavPinned, setIsNavPinned] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
@@ -171,7 +172,7 @@ export function App() {
             }
             endContent={
               <HStack gap={2} vAlign="center">
-                {!isWaferTab && (
+                {!isWaferTab && activeTab !== 'main-dashboard' && (
                   <Button
                     label="가이드"
                     size="sm"
@@ -211,6 +212,7 @@ export function App() {
           <AppErrorBoundary
             key={activeTab.startsWith('testplan-') ? 'testplan' : activeTab}
           >
+            {activeTab === 'main-dashboard' && <MainDashboardPage />}
             {activeTab === 'analysis-spec' && (
               <MasterDataCrudTemplate
                 key="analysis-spec"
