@@ -777,3 +777,73 @@
     animation: none;
   }
 }
+
+/* Category 쉼표 입력 아래 a = b 미리보기 */
+.tp-kv-preview {
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 8px;
+  background: var(--color-background-body, #fafafa);
+  padding: 4px 12px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.tp-kv-preview-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 38%) 14px 1fr;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-border, #f0f0f0);
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tp-kv-preview-row:last-child { border-bottom: 0; }
+.tp-kv-preview-key { font-weight: 700; word-break: break-all; }
+.tp-kv-preview-eq { color: var(--color-text-secondary, #a3a3a3); text-align: center; }
+.tp-kv-preview-val { word-break: break-all; }
+.tp-kv-preview-val.is-empty { color: var(--color-text-secondary, #a3a3a3); }
+.tp-kv-preview-empty {
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--color-text-secondary, #737373);
+}
+
+/* Category a = b 행 편집 (키/값 입력칸, 위 쉼표 입력과 양방향 싱크) */
+.tp-kv-preview-row { grid-template-columns: minmax(72px, 38%) 14px 1fr 22px; align-items: center; }
+.tp-kv-input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  padding: 2px 5px;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+.tp-kv-input-key { font-weight: 700; }
+.tp-kv-input::placeholder { color: var(--color-text-secondary, #a3a3a3); font-weight: 400; }
+.tp-kv-input:hover:not(:disabled) { background: var(--color-background-surface, #fff); border-color: var(--color-border, #e5e5e5); }
+.tp-kv-input:focus { background: var(--color-background-surface, #fff); border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, .18); }
+.tp-kv-input:disabled { opacity: .65; }
+.tp-kv-row-del {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary, #a3a3a3);
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 0;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.tp-kv-row-del:hover { color: #dc2626; background: rgba(220, 38, 38, .08); }
+.tp-kv-row-add {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary, #737373);
+  font-size: 12px;
+  padding: 5px 2px;
+  cursor: pointer;
+}
+.tp-kv-row-add:hover { color: #2563eb; }

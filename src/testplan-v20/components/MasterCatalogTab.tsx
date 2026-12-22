@@ -97,6 +97,218 @@ function splitTokens(s: string): string[] {
     .filter(Boolean);
 }
 
+/** 쉼표/줄바꿈 구분 a=b 목록 분리 — 따옴표·괄호 안 쉼표는 구분자로 보지 않는다 */
+function splitKvEntries(text: string, colonAsEquals = false): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quote: string | null = null;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      cur += ch;
+      if (ch === '\\' && i + 1 < text.length) cur += text[++i];
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
+    if (depth === 0 && (ch === '\n' || ch === '\r')) {
+      if (cur.trim()) out.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    if (depth === 0 && ch === ',') {
+      // 다음 조각이 key= 형태일 때만 구분자로 본다.
+      // MEAS_VALUE02=IDDA_13,IDDA_14 처럼 값 자체가 쉼표 목록인 경우를 깨지 않기 위함.
+      const rest = text.slice(i + 1);
+      const nextSep = rest.search(/[,\n\r]/);
+      const nextSeg = nextSep >= 0 ? rest.slice(0, nextSep) : rest;
+      const nextKeyRe = colonAsEquals
+        ? /^\s*[A-Za-z_][\w.\-"]*\s*[=:]/
+        : /^\s*[A-Za-z_][\w.\-"]*\s*=/;
+      if (nextKeyRe.test(nextSeg) || !nextSeg.trim()) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = '';
+        continue;
+      }
+    }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/**
+ * Category 슬라이드 편집용 쉼표 입력 + 바로 아래 a = b 행 편집.
+ * 위 쉼표 입력창과 아래 행(키/값 입력칸)은 어느 쪽을 고쳐도 서로 즉시 싱크된다.
+ * 입력은 쉼표/쉼표+공백(줄바꿈도 허용), 내부 저장 형식은 기존 줄바꿈 구분 그대로 유지한다.
+ */
+type KvRow = { id: number; k: string; v: string; hasEq: boolean };
+
+function parseKvRows(
+  text: string,
+  prev: KvRow[],
+  nextId: () => number,
+  colonAsEquals = false
+): KvRow[] {
+  return splitKvEntries(text, colonAsEquals).map((entry, i) => {
+    const eqIdx = entry.indexOf('=');
+    const colonIdx = colonAsEquals ? entry.indexOf(':') : -1;
+    const eq =
+      eqIdx >= 0 && colonIdx >= 0
+        ? Math.min(eqIdx, colonIdx)
+        : Math.max(eqIdx, colonIdx);
+    return {
+      id: prev[i]?.id ?? nextId(),
+      k: eq >= 0 ? entry.slice(0, eq).trim() : entry,
+      v: eq >= 0 ? entry.slice(eq + 1).trim() : '',
+      hasEq: eq >= 0,
+    };
+  });
+}
+
+function serializeKvRow(row: KvRow): string {
+  const k = row.k.trim();
+  const v = row.v.trim();
+  if (!k && !v) return '';
+  if (!k) return `=${v}`;
+  return row.hasEq || v ? `${k}=${v}` : k;
+}
+
+function CommaKvField({
+  label,
+  value,
+  isDisabled,
+  placeholder,
+  emptyHint,
+  colonAsEquals = false,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  isDisabled?: boolean;
+  placeholder?: string;
+  emptyHint?: string;
+  /** Algorithm 파라미터 정의용: 기존 NAME:TYPE 입력도 NAME=TYPE으로 읽는다 */
+  colonAsEquals?: boolean;
+  onChange: (v: string) => void;
+}) {
+  const idSeq = useRef(0);
+  const nextId = () => ++idSeq.current;
+  const [text, setText] = useState(() =>
+    splitKvEntries(value, colonAsEquals).join(', ')
+  );
+  const [rows, setRows] = useState<KvRow[]>(() =>
+    parseKvRows(value, [], nextId, colonAsEquals)
+  );
+  const [focusRowId, setFocusRowId] = useState<number | null>(null);
+  const lastEmitted = useRef(value);
+
+  const emit = (entries: string[]) => {
+    const stored = entries.join('\n');
+    lastEmitted.current = stored;
+    onChange(stored);
+  };
+
+  useEffect(() => {
+    // 자기 입력으로 인한 변경이 아니면(행 전환·외부 반영) 표시를 다시 맞춘다
+    if (value !== lastEmitted.current) {
+      lastEmitted.current = value;
+      setText(splitKvEntries(value, colonAsEquals).join(', '));
+      setRows((prev) => parseKvRows(value, prev, nextId, colonAsEquals));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  // 위 쉼표 입력창 편집 → 아래 행 즉시 반영 (입력 중인 빈 행은 유지)
+  const applyText = (v: string) => {
+    setText(v);
+    setRows((prev) => {
+      const parsed = parseKvRows(v, prev, nextId, colonAsEquals);
+      const empties = prev.filter((r) => !r.k.trim() && !r.v.trim());
+      return [...parsed, ...empties];
+    });
+    emit(splitKvEntries(v, colonAsEquals));
+  };
+
+  // 아래 행 편집/삭제 → 위 쉼표 입력창 즉시 반영
+  const applyRows = (next: KvRow[]) => {
+    setRows(next);
+    const entries = next.map(serializeKvRow).filter(Boolean);
+    setText(entries.join(', '));
+    emit(entries);
+  };
+
+  const updateRow = (id: number, patch: Partial<KvRow>) =>
+    applyRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+
+  const addRow = () => {
+    const row: KvRow = { id: nextId(), k: '', v: '', hasEq: true };
+    setRows([...rows, row]);
+    setFocusRowId(row.id);
+  };
+
+  return (
+    <VStack gap={1}>
+      <TextArea
+        label={label}
+        rows={2}
+        isDisabled={isDisabled}
+        placeholder={placeholder}
+        value={text}
+        onChange={applyText}
+      />
+      <div className="tp-kv-preview" aria-label={`${label} 행 편집`}>
+        {rows.length === 0 && (
+          <div className="tp-kv-preview-empty">
+            {emptyHint ?? '쉼표로 구분해 입력해 주세요. 예: a=1, b=2'}
+          </div>
+        )}
+        {rows.map((row) => (
+          <div className="tp-kv-preview-row" key={row.id}>
+            <input
+              className="tp-kv-input tp-kv-input-key"
+              aria-label={`${label} 키`}
+              placeholder="키"
+              disabled={isDisabled}
+              autoFocus={row.id === focusRowId}
+              value={row.k}
+              onChange={(e) => updateRow(row.id, { k: e.target.value })}
+            />
+            <span className="tp-kv-preview-eq">=</span>
+            <input
+              className="tp-kv-input tp-kv-input-val"
+              aria-label={`${label} 값`}
+              placeholder="(값 없음)"
+              disabled={isDisabled}
+              value={row.v}
+              onChange={(e) => updateRow(row.id, { v: e.target.value, hasEq: true })}
+            />
+            {!isDisabled && (
+              <button
+                type="button"
+                className="tp-kv-row-del"
+                aria-label={`${label} 행 삭제`}
+                title="행 삭제"
+                onClick={() => applyRows(rows.filter((r) => r.id !== row.id))}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        {!isDisabled && (
+          <button type="button" className="tp-kv-row-add" onClick={addRow}>
+            + 행 추가
+          </button>
+        )}
+      </div>
+    </VStack>
+  );
+}
+
 function parseAlgParams(text: string): AlgParamEntry[] {
   let dom: 'device' | 'test' = 'test';
   const out: AlgParamEntry[] = [];
@@ -114,8 +326,12 @@ function parseAlgParams(text: string): AlgParamEntry[] {
           if (!l) return;
         }
         const colonIdx = l.indexOf(':');
-        const eqIdx = colonIdx < 0 ? l.indexOf('=') : -1;
-        const sepIdx = colonIdx > 0 ? colonIdx : eqIdx > 0 ? eqIdx : -1;
+        const eqIdx = l.indexOf('=');
+        // NAME:TYPE / NAME=TYPE / NAME=TYPE:± 모두 첫 구분자 기준으로 읽는다
+        const sepIdx =
+          colonIdx > 0 && eqIdx > 0
+            ? Math.min(colonIdx, eqIdx)
+            : Math.max(colonIdx, eqIdx);
         const nm = (sepIdx > 0 ? l.slice(0, sepIdx) : l).trim();
         const rest = sepIdx > 0 ? l.slice(sepIdx + 1).split(':') : [''];
         const ty = (rest[0] || '').trim() || 'STRING';
@@ -144,6 +360,124 @@ function serializeAlgParams(list: AlgParamEntry[]): string {
     }
   }
   return lines.join('\n');
+}
+
+/**
+ * Algorithm 파라미터 정의 슬라이드 편집.
+ * 표시·입력은 NAME=TYPE 쉼표 구분 + 아래 a=b 행 편집(양방향 싱크)이고,
+ * 소자/테스트 그룹을 나눠 보여준다. ±(signed)는 값 뒤에 붙여 표시한다(예: FORCE_VALUE=REAL_LIST±).
+ * 내부 저장 형식은 기존 canonical([소자]/[테스트] 헤더 + NAME:TYPE[:±]) 그대로 유지한다 —
+ * 프론트 엔진(engine.ts)·Go 서버(expr.go)·import 정규화가 모두 콜론 형식을 기준으로 파싱하기 때문이다.
+ */
+function algParamsToDisplay(list: AlgParamEntry[]): string {
+  return list
+    .map((p) => `${p.name}=${p.type || 'STRING'}${p.signed ? '±' : ''}`)
+    .join('\n');
+}
+
+/** 슬라이드 상단 요약 표시용: 저장 콜론 형식을 NAME=TYPE 쉼표 표기로 바꾼다 */
+function algParamsDisplaySummary(text: string): string {
+  const list = parseAlgParams(text);
+  if (list.length === 0) return '-';
+  const parts: string[] = [];
+  const groups: Array<{ domain: 'device' | 'test'; header: string }> = [
+    { domain: 'device', header: '[소자]' },
+    { domain: 'test', header: '[테스트]' },
+  ];
+  for (const g of groups) {
+    const items = list.filter((p) => p.domain === g.domain);
+    if (items.length > 0) {
+      parts.push(
+        `${g.header} ${algParamsToDisplay(items).split('\n').join(', ')}`
+      );
+    }
+  }
+  return parts.join(' ');
+}
+
+function displayToAlgParams(
+  text: string,
+  domain: 'device' | 'test'
+): AlgParamEntry[] {
+  const out: AlgParamEntry[] = [];
+  for (const entry of splitKvEntries(text, true)) {
+    const m = entry.match(/^([^=:]+)[=:](.*)$/);
+    const name = (m ? m[1] : entry).trim();
+    if (!name) continue;
+    const rawType = (m ? m[2] : '').trim();
+    const signed = rawType.includes('±');
+    let type = rawType.replace(/±/g, '').replace(/:\s*$/, '').trim();
+    const known = PARAM_TYPES.find(
+      (t) => t.toLowerCase() === type.toLowerCase()
+    );
+    if (known) type = known;
+    out.push({ name, type: type || 'STRING', domain, signed });
+  }
+  return out;
+}
+
+function AlgParamsCommaField({
+  value,
+  isDisabled,
+  onChange,
+}: {
+  value: string;
+  isDisabled?: boolean;
+  onChange: (v: string) => void;
+}) {
+  const toDisplays = (v: string) => {
+    const list = parseAlgParams(v);
+    return {
+      device: algParamsToDisplay(list.filter((p) => p.domain === 'device')),
+      test: algParamsToDisplay(list.filter((p) => p.domain === 'test')),
+    };
+  };
+  const [displays, setDisplays] = useState(() => toDisplays(value));
+  const lastEmitted = useRef(value);
+
+  useEffect(() => {
+    // 자기 입력으로 인한 변경이 아니면(외부 반영) 표시를 다시 맞춘다.
+    // 입력 중에는 ABC= 같은 미완성 표시가 ABC=STRING으로 강제 정규화되지 않게 한다.
+    if (value !== lastEmitted.current) {
+      lastEmitted.current = value;
+      setDisplays(toDisplays(value));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  const apply = (domain: 'device' | 'test', displayText: string) => {
+    const next = { ...displays, [domain]: displayText };
+    setDisplays(next);
+    const stored = serializeAlgParams([
+      ...displayToAlgParams(next.device, 'device'),
+      ...displayToAlgParams(next.test, 'test'),
+    ]);
+    lastEmitted.current = stored;
+    onChange(stored);
+  };
+
+  return (
+    <VStack gap={2}>
+      <CommaKvField
+        label="소자 파라미터 정의 (params)"
+        isDisabled={isDisabled}
+        colonAsEquals
+        placeholder="예: I_TARGET=REAL, VB=NUM_STRING"
+        emptyHint="쉼표로 구분해 입력해 주세요. 예: I_TARGET=REAL, VB=NUM_STRING"
+        value={displays.device}
+        onChange={(v) => apply('device', v)}
+      />
+      <CommaKvField
+        label="테스트 파라미터 정의 (params)"
+        isDisabled={isDisabled}
+        colonAsEquals
+        placeholder="예: DELAY_S=REAL, MODE=STRING"
+        emptyHint="쉼표로 구분해 입력해 주세요. 예: DELAY_S=REAL, MODE=STRING"
+        value={displays.test}
+        onChange={(v) => apply('test', v)}
+      />
+    </VStack>
+  );
 }
 
 interface ListEditPopoverProps {
@@ -3166,7 +3500,7 @@ export function MasterCatalogTab({
                       : activeSection === 'category' && selI
                       ? [['use_pins', selI.use_pins || '-'], ['required_specs', selI.required_specs || '-'], ['optional_specs', selI.optional_specs || '-'], ['algorithm', selI.algorithm || '-'], ['params', selI.params || '-'], ['버전', selI.rev_no === 0 ? '신규' : `v${selI.rev_no ?? 1}`]]
                       : selA
-                      ? [['pins', selA.pins || '-'], ['params', selA.params || '-'], ['outputs', selA.outputs || '-'], ['사용 Category', `${algUsageMap.get(selA.algorithm.trim()) ?? 0}건`], ['버전', selA.rev_no === 0 ? '신규' : `v${selA.rev_no ?? 1}`]]
+                      ? [['pins', selA.pins || '-'], ['params', algParamsDisplaySummary(selA.params)], ['outputs', selA.outputs || '-'], ['사용 Category', `${algUsageMap.get(selA.algorithm.trim()) ?? 0}건`], ['버전', selA.rev_no === 0 ? '신규' : `v${selA.rev_no ?? 1}`]]
                       : [] as Array<[string, string]>).map(([k, v]) => (
                       <div className="tp-kv-row" key={k}>
                         <span className="tp-kv-key">{k}</span>
@@ -3329,24 +3663,27 @@ export function MasterCatalogTab({
                         value={selI.optional_specs}
                         onChange={(v) => safePatchItem({ optional_specs: v })}
                       />
-                      <TextArea
+                      <CommaKvField
+                        key={`${selI.id}-pin_map`}
                         label="핀 맵핑 (pin_map)"
-                        rows={3}
                         isDisabled={isLockedEdit}
+                        placeholder="예: gate=1, drain=2, source=3"
                         value={selI.pin_map}
                         onChange={(v) => safePatchItem({ pin_map: v })}
                       />
-                      <TextArea
+                      <CommaKvField
+                        key={`${selI.id}-params`}
                         label="파라미터 수식 (params)"
-                        rows={5}
                         isDisabled={isLockedEdit}
+                        placeholder="예: VGS=vdd, VDS=0.1, GEOMETRY=&quot;width 0 length 0 num&quot;"
                         value={selI.params}
                         onChange={(v) => safePatchItem({ params: v })}
                       />
-                      <TextArea
+                      <CommaKvField
+                        key={`${selI.id}-output_map`}
                         label="출력 맵핑 (output_map)"
-                        rows={3}
                         isDisabled={isLockedEdit}
+                        placeholder="예: VT_LIN=VTLIN, IDSAT=IDSAT"
                         value={selI.output_map}
                         onChange={(v) => safePatchItem({ output_map: v })}
                       />
@@ -3388,9 +3725,8 @@ export function MasterCatalogTab({
                         value={selA.pins}
                         onChange={(v) => safePatchAlg({ pins: v })}
                       />
-                      <TextArea
-                        label="파라미터 정의 (params)"
-                        rows={6}
+                      <AlgParamsCommaField
+                        key={`${selA.id}-params`}
                         isDisabled={isLockedEdit}
                         value={selA.params}
                         onChange={(v) => safePatchAlg({ params: v })}
