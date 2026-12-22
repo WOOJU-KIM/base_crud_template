@@ -46,6 +46,7 @@ import type {
   TpState,
 } from './types';
 import { DutSpecTab } from './components/DutSpecTab';
+import { exportDateStamp } from './exportEngine';
 import { MasterCatalogTab, type MasterSectionId } from './components/MasterCatalogTab';
 import { FinalPlanTab } from './components/FinalPlanTab';
 import { ApprovalSubmitDialog } from './components/ApprovalSubmitDialog';
@@ -327,28 +328,27 @@ export function TestplanV20Page({
 
   const handleExportCsv = () => {
     const csv = '\uFEFF' + buildPlanCsv(plan);
-    triggerFileDownload(
-      'testplan_v20_final.csv',
-      csv,
-      'text/csv;charset=utf-8'
-    );
-    toast({ body: 'testplan_v20_final.csv 저장 완료' });
+    const fileName = `test_spec_${exportDateStamp()}.csv`;
+    triggerFileDownload(fileName, csv, 'text/csv;charset=utf-8');
+    toast({ body: `${fileName} 저장 완료` });
   };
 
   const handleExportItemsJson = () => {
+    const fileName = `test_spec_${exportDateStamp()}.json`;
     triggerFileDownload(
-      'testplan_items.json',
+      fileName,
       JSON.stringify(buildItemsJsonPayload(plan), null, 2)
     );
-    toast({ body: 'testplan_items.json 저장 완료' });
+    toast({ body: `${fileName} 저장 완료` });
   };
 
   const handleExportBundleJson = () => {
+    const fileName = `test_spec_bundle_${exportDateStamp()}.json`;
     triggerFileDownload(
-      'testplan_items_bundle.json',
+      fileName,
       JSON.stringify(buildBundleJsonPayload(state, plan), null, 2)
     );
-    toast({ body: 'testplan_items_bundle.json 저장 완료' });
+    toast({ body: `${fileName} 저장 완료` });
   };
 
   const handleReset = () => {
@@ -502,13 +502,13 @@ export function TestplanV20Page({
             <HStack gap={3} vAlign="center" wrap="wrap">
               {section === 'dut-spec' && (
                 <SegmentedControl
-                  label="Test Plan 및 최종 Test Plan 전환"
+                  label="test plan 및 test spec 전환"
                   size="sm"
                   value={dutSubPane}
                   onChange={(v) => setDutSubPane(v as DutSubPaneId)}
                 >
-                  <SegmentedControlItem value="p1" label={hasQueriedScope ? `Test Plan (${state.duts.length})` : 'Test Plan'} />
-                  <SegmentedControlItem value="p3" label={hasQueriedScope ? `최종 Test Plan (${finalPlanRowCount})` : '최종 Test Plan'} />
+                  <SegmentedControlItem value="p1" label={hasQueriedScope ? `test plan (${state.duts.length})` : 'test plan'} />
+                  <SegmentedControlItem value="p3" label={hasQueriedScope ? `test spec (${finalPlanRowCount})` : 'test spec'} />
                 </SegmentedControl>
               )}
               <Text type="supporting" color="secondary">
@@ -549,19 +549,19 @@ export function TestplanV20Page({
                   items={[
                     {
                       id: 'export-csv',
-                      label: '엑셀 (CSV) 저장',
+                      label: 'test spec 엑셀 (CSV) 저장',
                       icon: <FileSpreadsheet size={13} />,
                       onClick: handleExportCsv,
                     },
                     {
                       id: 'export-items',
-                      label: 'testplan_items.json 저장',
+                      label: 'test spec JSON 저장',
                       icon: <FileJson size={13} />,
                       onClick: handleExportItemsJson,
                     },
                     {
                       id: 'export-bundle',
-                      label: 'testplan_items_bundle.json 저장',
+                      label: 'test spec bundle JSON 저장',
                       icon: <Download size={13} />,
                       onClick: handleExportBundleJson,
                     },
