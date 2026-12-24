@@ -41,6 +41,7 @@ import { SpecWorkbenchCrudTemplate } from './templates/spec-workbench-crud';
 import { FlatTableCrudTemplate } from './templates/flat-table-crud';
 import { DesignMasterPage } from './design-master';
 import { TestplanV20Page, type TestplanShellStatus } from './testplan-v20';
+import { DcMeasurementRequestPage } from './dc-request';
 import {
   analysisSpecDomainConfig,
   analysisSpreadsheetDomainConfig,
@@ -252,6 +253,9 @@ export function App() {
               />
             )}
             {activeTab === 'design-master' && <DesignMasterPage />}
+            {activeTab === 'dc-measurement-request' && (
+              <DcMeasurementRequestPage />
+            )}
             {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
                 onStatusChange={setTestplanStatus}

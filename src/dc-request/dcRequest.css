@@ -1,0 +1,688 @@
+/*
+ * DC 공정 측정의뢰 전용 워크벤치 스타일
+ * 원칙: 1px 헤어라인 구획, 단일 스크롤 컨테이너, 잘림 0건,
+ *       식별자 monospace + 숫자 tabular-nums, 100% Astryx 시맨틱 토큰(Light/Dark 자동 대응)
+ */
+
+.dc-page {
+  --dc-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-background-surface, #ffffff);
+  color: var(--color-text-primary, #171717);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 1. 상단 타이틀 & 전역 액션 바 ---------- */
+.dc-topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.dc-topbar-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary, #171717);
+  white-space: nowrap;
+}
+
+.dc-topbar-sub {
+  font-size: 12px;
+  color: var(--color-text-secondary, #6b7280);
+  white-space: nowrap;
+}
+
+.dc-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ---------- 2. 8종 공통 헤더 Selector 스트립 ---------- */
+.dc-header-panel {
+  flex: 0 0 auto;
+  padding: 10px 16px 12px;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-background-body, #f7f8fa);
+}
+
+.dc-header-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dc-header-panel.is-collapsed .dc-header-panel-bar {
+  margin-bottom: 0;
+}
+
+.dc-header-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-text-secondary, #52525b);
+  white-space: nowrap;
+}
+
+.dc-header-collapsed-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-primary, #171717);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-header-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+@media (max-width: 1080px) {
+  .dc-header-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dc-selector-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dc-selector-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-secondary, #52525b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-native-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 26px 0 9px;
+  font-size: 12.5px;
+  color: var(--color-text-primary, #171717);
+  background-color: var(--color-background-surface, #ffffff);
+  border: 1px solid var(--color-border, #d4d4d8);
+  border-radius: 6px;
+  outline: none;
+  cursor: pointer;
+  appearance: auto;
+  text-overflow: ellipsis;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.dc-native-select:hover:not(:disabled) {
+  border-color: var(--color-text-secondary, #71717a);
+}
+
+.dc-native-select:focus {
+  border-color: var(--color-data-categorical-blue, #2563eb);
+}
+
+.dc-native-select:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background-color: var(--color-background-body, #f4f4f5);
+}
+
+/* ---------- 3. 알림 스트립 & 그리드 액션 툴바 ---------- */
+.dc-banner-wrap {
+  flex: 0 0 auto;
+  padding: 8px 16px 0;
+}
+
+.dc-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dc-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--color-border, #e5e7eb);
+  margin: 0 2px;
+}
+
+.dc-sample-label {
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #6b7280);
+  white-space: nowrap;
+}
+
+.dc-sample-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-background-body, #f7f8fa);
+  color: var(--color-text-primary, #171717);
+  font-family: var(--dc-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.dc-sample-chip:hover {
+  border-color: var(--color-data-categorical-blue, #2563eb);
+  background: var(--color-background-surface, #ffffff);
+}
+
+/* ---------- 4. 메인 스마트 스프레드시트 (단일 스크롤 컨테이너) ---------- */
+.dc-grid-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-sheet {
+  width: 100%;
+  min-width: 1320px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 12.5px;
+}
+
+.dc-sheet thead {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+}
+
+/* 1단 그룹 헤더 */
+.dc-sheet tr.dc-group-row th {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: left;
+  color: var(--color-text-secondary, #52525b);
+  background: var(--color-background-body, #f4f5f7);
+  border-bottom: 1px solid var(--color-border, #e4e4e7);
+  border-right: 1px solid var(--color-border, #e4e4e7);
+  white-space: nowrap;
+}
+
+.dc-sheet tr.dc-group-row th.is-chain-group {
+  color: var(--color-data-categorical-blue, #2563eb);
+}
+
+/* 2단 컬럼 헤더 */
+.dc-sheet tr.dc-col-row th {
+  height: 32px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-text-primary, #18181b);
+  background: var(--color-background-body, #f8f9fb);
+  border-bottom: 1px solid var(--color-border, #d4d4d8);
+  border-right: 1px solid var(--color-border, #e4e4e7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-sheet tr.dc-col-row th.is-center,
+.dc-sheet tbody td.is-center {
+  text-align: center;
+}
+
+/* Sticky 좌측 (#, Lot ID) & Sticky 우측 (상태/작업) */
+.dc-sticky-left-0 {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-sticky-left-1 {
+  position: sticky;
+  left: 42px;
+  z-index: 6;
+  background: var(--color-background-surface, #ffffff);
+  box-shadow: 2px 0 4px -2px var(--color-border, rgba(0, 0, 0, 0.1));
+}
+
+.dc-sticky-right {
+  position: sticky;
+  right: 0;
+  z-index: 6;
+  background: var(--color-background-surface, #ffffff);
+  border-left: 1px solid var(--color-border, #d4d4d8);
+  box-shadow: -2px 0 4px -2px var(--color-border, rgba(0, 0, 0, 0.08));
+}
+
+.dc-sheet thead th.dc-sticky-left-0,
+.dc-sheet thead th.dc-sticky-left-1,
+.dc-sheet thead th.dc-sticky-right {
+  z-index: 16;
+  background: var(--color-background-body, #f4f5f7);
+}
+
+/* 바디 행 및 셀 */
+.dc-sheet tbody tr {
+  transition: background-color 0.1s ease;
+}
+
+.dc-sheet tbody tr:hover td {
+  background: var(--color-background-body, #f8fafc);
+}
+
+.dc-sheet tbody tr.is-selected td {
+  background: var(--color-background-blue, #eff6ff);
+}
+
+.dc-sheet tbody td {
+  height: 44px;
+  padding: 0;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+  border-right: 1px solid var(--color-border, #eceef2);
+  background: var(--color-background-surface, #ffffff);
+  box-sizing: border-box;
+}
+
+.dc-sheet tbody td:last-child,
+.dc-sheet thead th:last-child {
+  border-right: none;
+}
+
+/* 행 번호 & 체크박스 셀 */
+.dc-row-idx {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 4px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #6b7280);
+}
+
+.dc-row-idx input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* 인라인 텍스트 입력 셀 (Lot ID / 비고) */
+.dc-cell-input-wrap {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 4px 6px;
+  position: relative;
+}
+
+.dc-cell-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--color-text-primary, #171717);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  outline: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.dc-cell-input.is-mono {
+  font-family: var(--dc-mono);
+  font-weight: 600;
+}
+
+.dc-cell-input:hover {
+  border-color: var(--color-border, #d4d4d8);
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-cell-input:focus {
+  border-color: var(--color-data-categorical-blue, #2563eb);
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-cell-input.is-dirty {
+  border-color: var(--color-data-categorical-orange, #ea580c);
+}
+
+.dc-cell-input.is-error {
+  border-color: var(--color-data-categorical-red, #dc2626);
+}
+
+.dc-enter-hint {
+  position: absolute;
+  right: 10px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: var(--color-data-categorical-orange, #ea580c);
+  background: var(--color-background-body, #f4f4f5);
+  pointer-events: none;
+}
+
+/* 읽기 전용 메타 셀 (제품/스텝, 보유매수) */
+.dc-cell-readonly {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: 0 8px;
+  min-width: 0;
+}
+
+.dc-cell-mono-main {
+  font-family: var(--dc-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary, #171717);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-cell-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dc-step-tag {
+  display: inline-block;
+  padding: 0 5px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 3px;
+  font-family: var(--dc-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--color-background-teal, #ccfbf1);
+  color: var(--color-text-primary, #0f766e);
+  white-space: nowrap;
+}
+
+.dc-muted-text {
+  font-size: 11.5px;
+  color: var(--color-text-secondary, #71717a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 행 내 인라인 셀렉트 (설비 호기 / 측정 온도) */
+.dc-cell-select-wrap {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 4px 5px;
+}
+
+.dc-cell-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 4px;
+  font-size: 12px;
+  font-family: var(--dc-mono);
+  font-weight: 500;
+  color: var(--color-text-primary, #171717);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  outline: none;
+  cursor: pointer;
+}
+
+.dc-cell-select:hover:not(:disabled) {
+  border-color: var(--color-border, #d4d4d8);
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-cell-select:focus {
+  border-color: var(--color-data-categorical-blue, #2563eb);
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-cell-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 셀 클릭 팝업 트리거 셀 (Wafer / Site / 카드 / 프로그램 / 모듈 / 파라미터) */
+.dc-picker-cell {
+  width: 100%;
+  height: 100%;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--color-text-primary, #171717);
+  transition: background-color 0.1s ease;
+}
+
+.dc-picker-cell:hover:not(:disabled) {
+  background: var(--color-background-blue, #eff6ff);
+}
+
+.dc-picker-cell:focus-visible {
+  outline: 2px solid var(--color-data-categorical-blue, #2563eb);
+  outline-offset: -2px;
+}
+
+.dc-picker-cell:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.dc-picker-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dc-picker-primary {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-picker-primary.is-mono {
+  font-family: var(--dc-mono);
+}
+
+.dc-picker-primary.is-placeholder {
+  font-weight: 400;
+  color: var(--color-text-secondary, #71717a);
+}
+
+.dc-picker-secondary {
+  font-size: 10.5px;
+  color: var(--color-text-secondary, #6b7280);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-picker-secondary.is-accent {
+  color: var(--color-data-categorical-orange, #ea580c);
+  font-weight: 600;
+}
+
+.dc-picker-icon {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary, #71717a);
+  display: flex;
+  align-items: center;
+}
+
+/* 우측 고정 상태 & 행 액션 셀 */
+.dc-status-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 100%;
+  padding: 0 8px;
+}
+
+.dc-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dc-status-pill.is-done {
+  background: var(--color-background-green, #dcfce7);
+  color: var(--color-text-primary, #166534);
+}
+
+.dc-status-pill.is-missing {
+  background: var(--color-background-orange, #ffedd5);
+  color: var(--color-text-primary, #9a3412);
+}
+
+.dc-status-pill.is-idle {
+  background: var(--color-background-body, #f4f4f5);
+  color: var(--color-text-secondary, #71717a);
+}
+
+.dc-row-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dc-row-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-secondary, #52525b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dc-row-icon-btn:hover:not(:disabled) {
+  background: var(--color-background-body, #f4f4f5);
+  border-color: var(--color-border, #d4d4d8);
+  color: var(--color-text-primary, #171717);
+}
+
+.dc-row-icon-btn.is-danger:hover:not(:disabled) {
+  color: var(--color-data-categorical-red, #dc2626);
+}
+
+.dc-row-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ---------- 5. 하단 요약 푸터 바 ---------- */
+.dc-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-background-body, #f7f8fa);
+  font-size: 12px;
+  color: var(--color-text-secondary, #52525b);
+}
+
+.dc-footer-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dc-footer-stats strong {
+  color: var(--color-text-primary, #171717);
+}
+
+/* ---------- 6. 모달 내부 Astryx Table 음수 블리드(헤더 잘림) 방지 ---------- */
+.dc-modal-table-wrap {
+  --container-padding-inline-start: 0px;
+  --container-padding-inline-end: 0px;
+  --container-padding-block-start: 0px;
+  --container-padding-block-end: 0px;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 6px;
+  overflow: hidden;
+}

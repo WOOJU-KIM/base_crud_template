@@ -16,6 +16,7 @@ import {
   Database,
   FlaskConical,
   Stamp,
+  Zap,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -28,13 +29,15 @@ export type ActivePageTab =
   | 'design-master'
   | 'testplan-master'
   | 'testplan-dut-spec'
-  | 'testplan-approvals';
+  | 'testplan-approvals'
+  | 'dc-measurement-request';
 
 export type NavMenuGroupId =
   | 'base-crud'
   | 'wafer-sim'
   | 'design-master'
-  | 'testplan';
+  | 'testplan'
+  | 'dc-request';
 
 export interface NavSubMenuItem {
   id: ActivePageTab;
@@ -80,6 +83,11 @@ export const NAV_MENU_GROUPS: NavMenuGroup[] = [
     id: 'testplan',
     label: 'Testplan',
     shortTag: 'TP',
+  },
+  {
+    id: 'dc-request',
+    label: 'DC 측정의뢰',
+    shortTag: 'DC',
   },
 ];
 
@@ -167,6 +175,14 @@ const RAW_NAV_MENU_ITEMS: Omit<NavMenuItem, 'number'>[] = [
     shortLabel: '결재함',
     description: 'N단 결재 · 전·후 비교(Diff) · 승인/반려',
     icon: <Stamp size={15} />,
+  },
+  {
+    id: 'dc-measurement-request',
+    group: 'dc-request',
+    label: 'DC 공정 측정의뢰',
+    shortLabel: 'DC 측정의뢰',
+    description: '8종 공통 헤더 · 14열 스마트 그리드 · 순차 종속 팝업',
+    icon: <Zap size={15} />,
   },
 ];
 
