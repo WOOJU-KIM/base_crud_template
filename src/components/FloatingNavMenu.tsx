@@ -17,6 +17,7 @@ import {
   FlaskConical,
   Stamp,
   LayoutDashboard,
+  ClipboardList,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -31,7 +32,8 @@ export type ActivePageTab =
   | 'design-master'
   | 'testplan-master'
   | 'testplan-dut-spec'
-  | 'testplan-approvals';
+  | 'testplan-approvals'
+  | 'unified-request';
 
 export type NavMenuGroupId =
   | 'main'
@@ -196,6 +198,15 @@ const RAW_NAV_MENU_ITEMS: (Omit<NavMenuItem, 'number'> & { number?: number })[] 
     shortLabel: '결재함',
     description: 'N단 결재 · 전·후 비교(Diff) · 승인/반려',
     icon: <Stamp size={15} />,
+  },
+  {
+    // 통합 의뢰는 결재함 다음 11번 — TESTPLAN 그룹 안, 별도 그룹 없음
+    id: 'unified-request',
+    group: 'testplan',
+    label: '통합 의뢰',
+    shortLabel: '통합 의뢰',
+    description: 'DC 공정 측정 · 평가·분석 의뢰 작성',
+    icon: <ClipboardList size={15} />,
   },
 ];
 

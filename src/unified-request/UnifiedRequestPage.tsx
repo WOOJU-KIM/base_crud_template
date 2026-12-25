@@ -1,0 +1,404 @@
+import { useMemo, useRef, useState } from 'react';
+import './unifiedRequest.css';
+
+/**
+ * 통합 의뢰 (메뉴 11) — DC 공정 측정 + 평가·분석 의뢰를 한 화면으로 합친 작성 화면.
+ * 미리보기 Space에서 WOODY가 확정한 명세를 실제 앱으로 이식한 것이다.
+ * - 탭 없음(현황·결재/기준정보 없음), 의뢰 작성만. 결재는 추후 통합 예정이라 별도 흐름 없음.
+ * - 상단 유형 카드·제목 줄 없음. 조건 카드 헤더의 작은 토글로 유형 전환, 반대 유형 초안 보존.
+ * - 조건은 처음부터 펼쳐진 하나의 그리드. 페이지 스크롤 없이 스프레드시트 내부만 스크롤.
+ * - 맨 우측 sticky '유효성 체크' 컬럼이 셀 입력마다 자동 검증한다.
+ * 데이터는 샘플(시뮬레이션)이다.
+ */
+
+type ReqType = 'dc' | 'eval';
+type Row = Record<string, string> & { id: string };
+
+let seq = 100;
+const uid = () => `r${++seq}`;
+
+const DC_CONDITIONS: { key: string; label: string; options: string[] }[] = [
+  { key: 'purpose', label: '의뢰 목적', options: ['엔지니어링 소자평가', '불량·수율 원인분석 (FA)', '양산 PCM 정기모니터링', '스펙아웃 재측정 검증'] },
+  { key: 'fab', label: 'Fab / 라인', options: ['FAB2 · 2nm GAA 개발라인', 'FAB1 · 3nm FinFET 라인', 'D-Line · TEG 전용평가동'] },
+  { key: 'area', label: '공정 영역', options: ['FEOL · 트랜지스터 (Tr)', 'MOL · 컨택·게이트 저항', 'BEOL · 배선·Via RC', 'Final Pad · 통합 PCM/ET'] },
+  { key: 'priority', label: '우선순위', options: ['일반 (24h 이내)', '긴급 Hot (8h 이내)', 'Super Hot (즉시 투입)'] },
+  { key: 'post', label: '후처리', options: ['YMS / SPC 자동 적재', 'YMS 적재 + Raw CSV 추출', 'Raw CSV + 소자 요약리포트'] },
+  { key: 'specOut', label: '스펙아웃 조치', options: ['중단 없이 전체 측정 진행', '바늘 재컨택 1회 후 진행', '즉시 중단 및 담당자 호출'] },
+  { key: 'afterLot', label: 'Lot 후속 조치', options: ['자동 Track-Out (후속 진행)', '측정 후 엔지니어 확인 Hold'] },
+  { key: 'route', label: '접수 경로', options: ['소자평가파트 자동 접수', '파트장 검토 후 설비 배정', '공정·소자 합동 승인'] },
+];
+
+const EVAL_CONDITIONS: { key: string; label: string; options: string[] }[] = [
+  { key: 'fab', label: '사업부 / Fab', options: ['FAB2 · 2nm GAA', 'FAB1 · 3nm FinFET', 'D-Line · TEG 평가동'] },
+  { key: 'category', label: '의뢰 대분류', options: ['신뢰성 평가', '소자 특성 분석', '불량 분석 (FA)', '공정 변경 검증'] },
+  { key: 'subType', label: '세부 평가 유형', options: ['HTOL', 'TC / THB', 'ESD / Latch-up', 'TEM / EDS 분석', '전기적 특성 (DC/AC)'] },
+  { key: 'milestone', label: '평가 목적 / 마일스톤', options: ['MP Qual', '공정 변경 승인', '고객 인증', '수율 개선 검증'] },
+  { key: 'platform', label: '제품군 / 플랫폼', options: ['Logic 2nm GAA', 'Logic 3nm FinFET', 'DRAM HBM4'] },
+  { key: 'sla', label: '긴급도 / SLA', options: ['일반 (5일)', '긴급 (48h)', 'Super Hot (24h)'] },
+  { key: 'lab', label: '담당 분석 Lab', options: ['신뢰성 Lab', 'FA Lab', '소자분석 Lab'] },
+  { key: 'dept', label: '요청 부서 / Cost Center', options: ['소자평가파트 · CC-2410', '공정개발파트 · CC-1180', '수율혁신파트 · CC-3050'] },
+  { key: 'approver', label: '승인자', options: ['파트장', '그룹장', '공정·소자 합동'] },
+];
+
+// DC 호환 체인: 프로브카드 → 프로그램 → 모듈 → 파라미터
+const DC_CHAIN: Record<string, Record<string, Record<string, string[]>>> = {
+  'PC-N2P-A01': {
+    'PGM_N2P_PCM_V12': { NFET_01: ['VT_LIN', 'VT_SAT', 'ID_LIN'], PFET_01: ['VT_LIN', 'ID_SAT'] },
+    'PGM_N2P_BEOL_V07': { RC_VIA_01: ['VIA_R', 'LINE_R'] },
+  },
+  'PC-N3E-B02': {
+    'PGM_N3E_PCM_V09': { NFET_02: ['VT_LIN', 'IOFF'], SRAM_01: ['SNM', 'VDD_MIN'] },
+  },
+  'PC-HBM4-C01': {
+    'PGM_HBM4_CELL_V05': { CELL_01: ['IDD', 'VBD'], PERI_01: ['VT_LIN'] },
+  },
+};
+
+const DC_LOTS: Record<string, { product: string; step: string; slots: string }> = {
+  'N2P-2612-01': { product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25' },
+  'N2P-2612-02': { product: 'PRD-N2P-GAA01', step: 'M4_BEOL_DC', slots: '1-20' },
+  'N3E-2612-08': { product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: '1-25' },
+  'N3E-2612-09': { product: 'PRD-N3E-SOC04', step: 'FINAL_ET_DC', slots: '홀수 13매' },
+  'HBM4-2612-04': { product: 'PRD-HBM4-CORE2', step: 'CELL_PERI_DC', slots: '1-25' },
+};
+
+const DC_EQUIP = ['DC-4082-01', 'DC-4082-02', 'DC-B1500-01', 'DC-4073-03'];
+
+// 평가·분석 기준정보 (Enter 검색·자동완성 대상)
+const EVAL_MASTER: Record<string, Partial<Row>> = {
+  'DEV-N2P-001': { product: 'Logic 2nm GAA / N2P', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 1000h', criteria: '불량 0건 (77ea)', equip: 'HTOL-CH-01' },
+  'DEV-N3E-004': { product: 'Logic 3nm FinFET / N3E', spec: 'REL-TC-002', condition: '-65~150°C, 1000cycle', criteria: '불량 0건 (77ea)', equip: 'TC-CH-03' },
+  'DEV-HBM4-002': { product: 'DRAM HBM4 / Core2', spec: 'FA-TEM-010', condition: 'FIB 단면 + TEM', criteria: '결함 원인 특정', equip: 'TEM-02' },
+};
+
+const DC_COLS = [
+  { key: 'lot', label: 'Lot ID', w: 150, required: true },
+  { key: 'product', label: '제품', w: 160, required: true },
+  { key: 'step', label: '공정 스텝', w: 140, required: true },
+  { key: 'slots', label: 'Wafer / Slot', w: 120, required: true },
+  { key: 'card', label: '프로브카드', w: 150, required: true },
+  { key: 'program', label: '프로그램', w: 190, required: true },
+  { key: 'module', label: '모듈', w: 120, required: true },
+  { key: 'param', label: '파라미터', w: 120, required: true },
+  { key: 'equip', label: '설비', w: 140, required: false },
+  { key: 'note', label: '비고', w: 180, required: false },
+] as const;
+
+const EVAL_COLS = [
+  { key: 'device', label: '디바이스 / 품목코드', w: 170, required: true },
+  { key: 'product', label: '제품명 / 공정노드', w: 190, required: true },
+  { key: 'lot', label: 'Lot ID', w: 140, required: true },
+  { key: 'slots', label: 'Wafer / Slot', w: 110, required: true },
+  { key: 'spec', label: '평가규격코드', w: 150, required: true },
+  { key: 'condition', label: '시험조건', w: 200, required: true },
+  { key: 'criteria', label: '합격기준', w: 160, required: true },
+  { key: 'equip', label: '배정설비', w: 130, required: false },
+  { key: 'qty', label: '시료수', w: 90, required: true },
+  { key: 'note', label: '분석포인트 / 비고', w: 200, required: false },
+] as const;
+
+const emptyRow = (cols: readonly { key: string }[]): Row =>
+  Object.assign({ id: uid() }, Object.fromEntries(cols.map((c) => [c.key, ''])));
+
+const initialDcRows = (): Row[] => [
+  { id: uid(), lot: 'N2P-2612-01', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N2P-A01', program: 'PGM_N2P_PCM_V12', module: 'NFET_01', param: 'VT_LIN', equip: 'DC-4082-01', note: '' },
+  { id: uid(), lot: 'N3E-2612-08', product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N3E-B02', program: 'PGM_N3E_PCM_V09', module: 'NFET_02', param: 'IOFF', equip: 'DC-4082-02', note: '' },
+  emptyRow(DC_COLS),
+];
+
+const initialEvalRows = (): Row[] => [
+  { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-01', slots: '1-5', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 1000h', criteria: '불량 0건 (77ea)', equip: 'HTOL-CH-01', qty: '77', note: '' },
+  emptyRow(EVAL_COLS),
+];
+
+interface RowCheck {
+  state: 'wait' | 'incomplete' | 'error' | 'warn' | 'ok';
+  label: string;
+  firstKey?: string;
+}
+
+function checkRow(type: ReqType, row: Row): RowCheck {
+  const cols = type === 'dc' ? DC_COLS : EVAL_COLS;
+  const filled = cols.filter((c) => (row[c.key] ?? '').trim() !== '');
+  if (filled.length === 0) return { state: 'wait', label: '자동 체크 대기' };
+
+  const missing = cols.filter((c) => c.required && !(row[c.key] ?? '').trim());
+  const errors: { key: string; msg: string }[] = [];
+  const warns: string[] = [];
+
+  if (type === 'dc') {
+    if (row.lot && !DC_LOTS[row.lot.trim().toUpperCase()]) warns.push('기준정보에 없는 Lot입니다');
+    if (row.card && !DC_CHAIN[row.card]) errors.push({ key: 'card', msg: '등록되지 않은 프로브카드입니다' });
+    if (row.card && row.program && DC_CHAIN[row.card] && !DC_CHAIN[row.card][row.program])
+      errors.push({ key: 'program', msg: '프로브카드와 호환되지 않는 프로그램입니다' });
+    if (row.program && row.module && DC_CHAIN[row.card]?.[row.program] && !DC_CHAIN[row.card][row.program][row.module])
+      errors.push({ key: 'module', msg: '프로그램에 없는 모듈입니다' });
+    if (row.module && row.param && DC_CHAIN[row.card]?.[row.program]?.[row.module] && !DC_CHAIN[row.card][row.program][row.module].includes(row.param))
+      errors.push({ key: 'param', msg: '모듈에 없는 파라미터입니다' });
+  } else {
+    if (row.device && !EVAL_MASTER[row.device.trim().toUpperCase()]) warns.push('기준정보에 없는 디바이스입니다');
+    if (row.qty && (!/^\d+$/.test(row.qty.trim()) || Number(row.qty) < 1))
+      errors.push({ key: 'qty', msg: '시료수를 1 이상 입력하세요' });
+  }
+
+  if (errors.length) return { state: 'error', label: `오류 ${errors.length}건 — ${errors[0].msg}`, firstKey: errors[0].key };
+  if (missing.length)
+    return { state: 'incomplete', label: `미완료 ${missing.length}건 — ${missing[0].label} 입력하세요`, firstKey: missing[0].key };
+  if (warns.length) return { state: 'warn', label: `통과 · 확인 필요 — ${warns[0]}` };
+  return { state: 'ok', label: '통과' };
+}
+
+const defaultCond = (defs: typeof DC_CONDITIONS) =>
+  Object.fromEntries(defs.map((d) => [d.key, d.options[d.key === 'priority' ? 1 : 0]]));
+
+export function UnifiedRequestPage() {
+  const [type, setType] = useState<ReqType>('dc');
+  const [dcCond, setDcCond] = useState(() => defaultCond(DC_CONDITIONS));
+  const [evalCond, setEvalCond] = useState(() => defaultCond(EVAL_CONDITIONS));
+  const [dcRows, setDcRows] = useState<Row[]>(initialDcRows);
+  const [evalRows, setEvalRows] = useState<Row[]>(initialEvalRows);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const cellRefs = useRef(new Map<string, HTMLInputElement | HTMLSelectElement>());
+
+  const isDc = type === 'dc';
+  const cols = isDc ? DC_COLS : EVAL_COLS;
+  const rows = isDc ? dcRows : evalRows;
+  const setRows = isDc ? setDcRows : setEvalRows;
+  const condDefs = isDc ? DC_CONDITIONS : EVAL_CONDITIONS;
+  const cond = isDc ? dcCond : evalCond;
+  const setCond = isDc ? setDcCond : setEvalCond;
+
+  const checks = useMemo(() => rows.map((r) => checkRow(type, r)), [rows, type]);
+  const activeCount = checks.filter((c) => c.state !== 'wait').length;
+  const badCount = checks.filter((c) => c.state === 'error' || c.state === 'incomplete').length;
+  const evalCost = evalRows.reduce((s, r) => s + (Number(r.qty) || 0) * 43000, 0);
+  const dcWafers = dcRows.reduce((s, r) => {
+    const m = r.slots?.match(/(\d+)\s*-\s*(\d+)/);
+    return s + (m ? Math.max(0, Number(m[2]) - Number(m[1]) + 1) : 0);
+  }, 0);
+
+  const patchRow = (id: string, patch: Record<string, string>) =>
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+
+  const onCellChange = (row: Row, key: string, value: string) => {
+    const patch: Record<string, string> = { [key]: value };
+    if (isDc) {
+      // 호환 체인: 상위 선택이 바뀌면 하위 선택 초기화
+      if (key === 'card') Object.assign(patch, { program: '', module: '', param: '' });
+      if (key === 'program') Object.assign(patch, { module: '', param: '' });
+      if (key === 'module') Object.assign(patch, { param: '' });
+    }
+    patchRow(row.id, patch);
+  };
+
+  const onCellEnter = (row: Row, key: string, value: string) => {
+    const v = value.trim().toUpperCase();
+    if (isDc && key === 'lot' && v.length >= 3) {
+      const hit = DC_LOTS[v] ?? { product: v.startsWith('N3') ? 'PRD-N3E-SOC04' : v.startsWith('HBM') ? 'PRD-HBM4-CORE2' : 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25' };
+      patchRow(row.id, { lot: v, product: hit.product, step: hit.step, slots: hit.slots });
+    }
+    if (!isDc && key === 'device' && EVAL_MASTER[v]) patchRow(row.id, { device: v, ...(EVAL_MASTER[v] as Record<string, string>) });
+  };
+
+  const focusCell = (rowId: string, key?: string) => {
+    if (!key) return;
+    const el = cellRefs.current.get(`${rowId}:${key}`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+
+  const trySubmit = () => {
+    if (activeCount === 0) { setNotice('입력된 항목이 없습니다. 한 행 이상 입력해 주세요.'); return; }
+    if (badCount > 0) {
+      const i = checks.findIndex((c) => c.state === 'error' || c.state === 'incomplete');
+      setNotice(`미완료·오류 ${badCount}건이 있습니다. 유효성 체크 칸을 눌러 확인해 주세요.`);
+      focusCell(rows[i].id, checks[i].firstKey);
+      return;
+    }
+    setNotice('');
+    setConfirmOpen(true);
+  };
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    const text = e.clipboardData.getData('text');
+    if (!text.includes('\t') && !text.includes('\n')) return;
+    e.preventDefault();
+    const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '');
+    const pasted = lines.map((line) => {
+      const cells = line.split('\t');
+      const row = emptyRow(cols);
+      cols.forEach((c, i) => { if (cells[i] !== undefined) row[c.key] = cells[i].trim(); });
+      return row;
+    });
+    setRows((prev) => [...prev.filter((r) => cols.some((c) => (r[c.key] ?? '').trim())), ...pasted, emptyRow(cols)]);
+  };
+
+  const optionsFor = (row: Row, key: string): string[] | null => {
+    if (!isDc) return key === 'device' ? Object.keys(EVAL_MASTER) : null;
+    if (key === 'card') return Object.keys(DC_CHAIN);
+    if (key === 'program') return row.card && DC_CHAIN[row.card] ? Object.keys(DC_CHAIN[row.card]) : [];
+    if (key === 'module') return row.program && DC_CHAIN[row.card]?.[row.program] ? Object.keys(DC_CHAIN[row.card][row.program]) : [];
+    if (key === 'param') return row.module && DC_CHAIN[row.card]?.[row.program]?.[row.module] ? DC_CHAIN[row.card][row.program][row.module] : [];
+    if (key === 'equip') return DC_EQUIP;
+    if (key === 'lot') return Object.keys(DC_LOTS);
+    return null;
+  };
+
+  return (
+    <div
+      className="ur-root"
+      onKeyDown={(e) => {
+        if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); trySubmit(); }
+      }}
+    >
+      <section className="ur-card ur-cond">
+        <header className="ur-card-head">
+          <strong>의뢰 조건</strong>
+          <span className="ur-sim">샘플 데이터 · 시뮬레이션</span>
+          <div className="ur-toggle" role="tablist" aria-label="의뢰 유형">
+            {([['dc', 'DC 공정 측정', dcRows], ['eval', '평가·분석', evalRows]] as const).map(([t, label, rs]) => (
+              <button key={t} type="button" className={type === t ? 'is-on' : ''} onClick={() => setType(t)}>
+                {label}
+                {type !== t && rs.some((r) => Object.values(r).some((v) => v && v !== r.id)) && (
+                  <span className="ur-badge">{rs.filter((r) => Object.entries(r).some(([k, v]) => k !== 'id' && v)).length}행</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </header>
+        <div className="ur-cond-grid">
+          {condDefs.map((d, i) => (
+            <label key={d.key} className="ur-field">
+              <span>{String(i + 1).padStart(2, '0')} {d.label}</span>
+              <select value={cond[d.key]} onChange={(e) => setCond((p) => ({ ...p, [d.key]: e.target.value }))}>
+                {d.options.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="ur-card ur-grid-card">
+        <header className="ur-card-head">
+          <strong>의뢰 항목</strong>
+          <span className="ur-sim">{isDc ? 'Lot 입력 후 Enter를 누르면 자동 조회됩니다' : '디바이스 입력 후 Enter를 누르면 기준정보가 채워집니다 · 엑셀 붙여넣기 가능'}</span>
+          <div className="ur-tools">
+            <button type="button" onClick={() => setRows((p) => [...p, emptyRow(cols)])}>행 추가</button>
+            <button type="button" onClick={() => setRows((p) => [...p, { ...p[p.length - 1], id: uid() }])}>행 복제</button>
+            <button type="button" onClick={() => setRows((p) => (p.length > 1 ? p.slice(0, -1) : p))}>행 삭제</button>
+          </div>
+        </header>
+        <div className="ur-scroll" onPaste={onPaste}>
+          <table className="ur-table">
+            <thead>
+              <tr>
+                <th className="ur-num">#</th>
+                {cols.map((c) => <th key={c.key} style={{ width: c.w }}>{c.label}{c.required ? ' *' : ''}</th>)}
+                <th className="ur-check-col">유효성 체크</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, ri) => {
+                const check = checks[ri];
+                return (
+                  <tr key={row.id}>
+                    <td className="ur-num">{ri + 1}</td>
+                    {cols.map((c) => {
+                      const opts = optionsFor(row, c.key);
+                      const bad = check.firstKey === c.key && (check.state === 'error' || check.state === 'incomplete');
+                      const common = {
+                        value: row[c.key] ?? '',
+                        className: bad ? 'is-bad' : '',
+                        ref: (el: HTMLInputElement | HTMLSelectElement | null) => {
+                          if (el) cellRefs.current.set(`${row.id}:${c.key}`, el);
+                        },
+                        onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
+                          if (e.key === 'Enter') { e.preventDefault(); onCellEnter(row, c.key, (e.target as HTMLInputElement).value); }
+                        },
+                      };
+                      return (
+                        <td key={c.key}>
+                          {opts && isDc && c.key !== 'lot' ? (
+                            <select {...common} onChange={(e) => onCellChange(row, c.key, e.target.value)}>
+                              <option value="">선택하세요</option>
+                              {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                            </select>
+                          ) : (
+                            <>
+                              <input
+                                {...common}
+                                list={opts ? `ur-${c.key}-list` : undefined}
+                                onChange={(e) => onCellChange(row, c.key, e.target.value)}
+                              />
+                              {opts && ri === 0 && (
+                                <datalist id={`ur-${c.key}-list`}>
+                                  {opts.map((o) => <option key={o} value={o} />)}
+                                </datalist>
+                              )}
+                            </>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="ur-check-col">
+                      <button
+                        type="button"
+                        className={`ur-check is-${check.state}`}
+                        onClick={() => focusCell(row.id, check.firstKey)}
+                        title={check.label}
+                      >
+                        {check.label}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer className="ur-dock">
+        <span>
+          {notice || (isDc
+            ? `입력 ${activeCount}행 · 누적 측정 Wafer ${dcWafers}매`
+            : `입력 ${activeCount}행 · 예상 비용 ₩${evalCost.toLocaleString()}`)}
+        </span>
+        <button type="button" className="ur-ghost" onClick={() => { setRows([emptyRow(cols)]); setNotice(''); }}>초기화</button>
+        <button type="button" className="ur-submit" onClick={trySubmit}>의뢰 제출 (Ctrl+Enter)</button>
+      </footer>
+
+      {confirmOpen && (
+        <div className="ur-overlay" role="dialog" aria-modal="true" aria-label="제출 확인">
+          <div className="ur-modal">
+            <h3>{isDc ? 'DC 공정 측정' : '평가·분석'} 의뢰를 제출하시겠습니까?</h3>
+            <dl>
+              {condDefs.map((d) => (
+                <div key={d.key}><dt>{d.label}</dt><dd>{cond[d.key]}</dd></div>
+              ))}
+              <div><dt>항목</dt><dd>{activeCount}행{isDc ? ` · 누적 측정 Wafer ${dcWafers}매` : ` · 예상 비용 ₩${evalCost.toLocaleString()}`}</dd></div>
+              {checks.some((c) => c.state === 'warn') && (
+                <div><dt>확인 필요</dt><dd>{checks.filter((c) => c.state === 'warn').length}건 (기준정보에 없는 값 포함)</dd></div>
+              )}
+            </dl>
+            <div className="ur-modal-btns">
+              <button type="button" className="ur-ghost" onClick={() => setConfirmOpen(false)}>취소</button>
+              <button
+                type="button"
+                className="ur-submit"
+                autoFocus
+                onClick={() => {
+                  setConfirmOpen(false);
+                  setNotice(`접수 완료 — ${isDc ? 'DC 공정 측정' : '평가·분석'} 의뢰 ${activeCount}행이 접수됐습니다. (시뮬레이션)`);
+                }}
+              >
+                제출
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

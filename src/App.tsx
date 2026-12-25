@@ -43,6 +43,7 @@ import { DesignMasterPage } from './design-master';
 import { MainDashboardPage } from './main-dashboard/MainDashboardPage';
 import { Dashboard2Page } from './dashboard2/Dashboard2Page';
 import { TestplanV20Page, type TestplanShellStatus } from './testplan-v20';
+import { UnifiedRequestPage } from './unified-request/UnifiedRequestPage';
 import {
   analysisSpecDomainConfig,
   analysisSpreadsheetDomainConfig,
@@ -175,7 +176,8 @@ export function App() {
               <HStack gap={2} vAlign="center">
                 {!isWaferTab &&
                   activeTab !== 'main-dashboard' &&
-                  activeTab !== 'dashboard-2' && (
+                  activeTab !== 'dashboard-2' &&
+                  activeTab !== 'unified-request' && (
                   <Button
                     label="가이드"
                     size="sm"
@@ -258,6 +260,7 @@ export function App() {
               />
             )}
             {activeTab === 'design-master' && <DesignMasterPage />}
+            {activeTab === 'unified-request' && <UnifiedRequestPage />}
             {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
                 onStatusChange={setTestplanStatus}
