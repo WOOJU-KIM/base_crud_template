@@ -63,8 +63,7 @@
   justify-content: center;
 }
 .ur-step-1 {
-  background: var(--color-text-primary);
-  color: var(--color-background-surface);
+  background: var(--ur-accent);
 }
 .ur-step-2 {
   background: var(--ur-accent);
