@@ -95,29 +95,29 @@ const EVAL_MASTER: Record<string, Partial<Row>> = {
 };
 
 const DC_COLS = [
-  { key: 'lot', label: 'Lot ID', w: 150, required: true },
-  { key: 'product', label: '제품', w: 160, required: true },
-  { key: 'step', label: '공정 스텝', w: 140, required: true },
+  { key: 'lot', label: 'Lot ID', w: 160, required: true },
+  { key: 'product', label: '제품', w: 145, required: true },
+  { key: 'step', label: '공정 스텝', w: 130, required: true },
   { key: 'slots', label: 'Wafer / Slot', w: 120, required: true },
-  { key: 'card', label: '프로브카드', w: 175, required: true },
+  { key: 'card', label: '프로브카드', w: 165, required: true },
   { key: 'program', label: '프로그램', w: 215, required: true },
-  { key: 'module', label: '모듈', w: 145, required: true },
-  { key: 'param', label: '파라미터', w: 135, required: true },
-  { key: 'equip', label: '설비', w: 165, required: false },
-  { key: 'note', label: '비고', w: 180, required: false },
+  { key: 'module', label: '모듈', w: 155, required: true },
+  { key: 'param', label: '파라미터', w: 145, required: true },
+  { key: 'equip', label: '설비', w: 160, required: false },
+  { key: 'note', label: '비고', w: 90, required: false },
 ] as const;
 
 const EVAL_COLS = [
   { key: 'device', label: '디바이스 / 품목코드', w: 170, required: true },
-  { key: 'product', label: '제품명 / 공정노드', w: 190, required: true },
+  { key: 'product', label: '제품명 / 공정노드', w: 175, required: true },
   { key: 'lot', label: 'Lot ID', w: 140, required: true },
   { key: 'slots', label: 'Wafer / Slot', w: 110, required: true },
   { key: 'spec', label: '평가규격코드', w: 150, required: true },
-  { key: 'condition', label: '시험조건', w: 200, required: true },
+  { key: 'condition', label: '시험조건', w: 185, required: true },
   { key: 'criteria', label: '합격기준', w: 160, required: true },
   { key: 'equip', label: '배정설비', w: 130, required: false },
   { key: 'qty', label: '시료수', w: 90, required: true },
-  { key: 'note', label: '분석포인트 / 비고', w: 200, required: false },
+  { key: 'note', label: '분석포인트 / 비고', w: 140, required: false },
 ] as const;
 
 const emptyRow = (cols: readonly { key: string }[]): Row =>
@@ -268,13 +268,7 @@ export function UnifiedRequestPage() {
     return null;
   };
 
-  const priorityLabel = isDc ? cond.priority : cond.sla;
-  const priorityVariant = priorityLabel?.includes('Super')
-    ? 'red'
-    : priorityLabel?.includes('긴급')
-      ? 'orange'
-      : 'green';
-  const typeVariant = isDc ? 'blue' : 'purple';
+  const typeVariant = isDc ? 'blue' : 'teal';
 
   const stickyColumns = useTableStickyColumns<Row>({ endKeys: ['__check'] });
   const otherRows = isDc ? evalRows : dcRows;
@@ -345,7 +339,7 @@ export function UnifiedRequestPage() {
     {
       key: '__check',
       header: '유효성 체크',
-      width: pixel(300),
+      width: pixel(260),
       resizable: false,
       renderCell: (row) => {
         const ri = rows.findIndex((r) => r.id === row.id);
@@ -399,17 +393,12 @@ export function UnifiedRequestPage() {
                     <HStack gap={2} vAlign="center">
                       <span className="ur-accent-dot" aria-hidden />
                       <Heading level={5}>의뢰 조건</Heading>
-                      <Badge
-                        variant={typeVariant}
-                        label={isDc ? 'DC 공정 측정' : '평가·분석'}
-                      />
-                      <Badge variant={priorityVariant} label={priorityLabel} />
                       <Badge variant="orange" label="샘플 데이터 · 시뮬레이션" />
                     </HStack>
                     <HStack gap={2} vAlign="center">
                       {otherCount > 0 && (
                         <Badge
-                          variant={isDc ? 'purple' : 'blue'}
+                          variant={isDc ? 'teal' : 'blue'}
                           label={`${isDc ? '평가·분석' : 'DC 공정 측정'} 초안 ${otherCount}행`}
                         />
                       )}
@@ -443,7 +432,7 @@ export function UnifiedRequestPage() {
               </Card>
 
               <StackItem size="fill">
-                <Card padding={0} height="100%" className="ur-grid-card">
+                <Card padding={0} height="100%">
                   <VStack gap={0} height="100%" minHeight={0}>
                     <HStack
                       hAlign="between"
@@ -471,7 +460,6 @@ export function UnifiedRequestPage() {
                           label="행 추가"
                           size="sm"
                           variant="secondary"
-                          className="ur-add-btn"
                           onClick={() =>
                             setRows((p) => [...p, emptyRow(cols)])
                           }
@@ -522,7 +510,7 @@ export function UnifiedRequestPage() {
                 </Card>
               </StackItem>
 
-              <Card padding={2} className="ur-foot-card">
+              <Card padding={2}>
                 <HStack hAlign="between" vAlign="center" gap={2}>
                   <HStack gap={2} vAlign="center">
                     <Badge variant={typeVariant} label={`입력 ${activeCount}행`} />
