@@ -385,3 +385,48 @@
   color: var(--ur-accent-text);
   box-shadow: inset 0 0 0 1px var(--ur-accent-border);
 }
+
+/* --- 70점 피드백 재작업: 밀도·대비·빈 공간 --- */
+.ur-root{
+  --ur-line: color-mix(in srgb, var(--color-border-emphasized) 80%, var(--color-background-surface));
+  --ur-strip: color-mix(in srgb, var(--ur-accent-bg) 22%, var(--color-background-surface));
+  background: color-mix(in srgb, var(--color-background-muted) 55%, var(--color-background-body));
+}
+.ur-root .ur-card{border-radius:14px;box-shadow:0 2px 8px rgb(15 23 42/.08),0 1px 2px rgb(15 23 42/.06)}
+.ur-sec-head{padding:9px 16px;border-bottom:1px solid var(--color-border-emphasized)}
+.ur-step{width:22px;height:22px;border-radius:6px;font-size:11px}
+.ur-sec-title{font-size:13px;letter-spacing:-.01em}
+.ur-cond-body{padding:12px 16px 14px}
+.ur-cond-label{font-size:12px;color:var(--color-text-primary)}
+.ur-cond-body .astryx-selector{padding:7px 10px!important;font-size:13px;border-color:var(--color-border-emphasized)}
+.ur-meta-bar{padding:7px 16px;font-size:12px}
+.ur-toolbar{gap:8px}
+.ur-hint{padding:3px 8px;font-size:11px}
+.ur-scroll{
+  background:
+    repeating-linear-gradient(to bottom, transparent 0, transparent 37px, color-mix(in srgb,var(--ur-line) 55%,transparent) 37px, color-mix(in srgb,var(--ur-line) 55%,transparent) 38px),
+    var(--color-background-surface);
+  background-position:0 38px;
+}
+.ur-scroll thead th{height:38px;font-size:12px;color:var(--color-text-primary);background:color-mix(in srgb,var(--color-background-muted) 92%,var(--color-background-surface));border-bottom:2px solid var(--ur-accent-border)}
+.ur-scroll tbody td{height:38px;padding:0 6px}
+.ur-scroll tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--ur-strip) 45%,var(--color-background-surface))}
+.ur-scroll tbody tr:hover td{background:color-mix(in srgb,var(--ur-accent-bg) 35%,var(--color-background-surface))}
+.ur-scroll .astryx-text-input,.ur-scroll .astryx-selector{font-size:13px;min-height:34px}
+.ur-scroll input{font-size:13px!important}
+.ur-check{display:flex;align-items:center;gap:7px;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:600;cursor:pointer;color:var(--color-text-primary)}
+.ur-check-icon{flex:none;width:17px;height:17px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;background:var(--color-text-secondary)}
+.ur-check-ok .ur-check-icon{background:var(--color-success)}
+.ur-check-error .ur-check-icon{background:var(--color-error)}
+.ur-check-incomplete .ur-check-icon,.ur-check-warn .ur-check-icon{background:var(--color-warning)}
+.ur-check-ok{border-color:color-mix(in srgb,var(--color-success) 35%,transparent)}
+.ur-check-error{border-color:color-mix(in srgb,var(--color-error) 40%,transparent)}
+.ur-check-incomplete,.ur-check-warn{border-color:color-mix(in srgb,var(--color-warning) 45%,transparent)}
+.ur-check-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ur-grid-foot{padding:8px 16px}
+.ur-dock{padding:10px 16px!important}
+
+.ur-check{width:auto;min-width:96px;max-width:100%}
+.ur-cond-body .astryx-selector{min-height:36px}
+
+.ur-check{width:fit-content!important}

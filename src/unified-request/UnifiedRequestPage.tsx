@@ -98,15 +98,15 @@ const EVAL_MASTER: Record<string, Partial<Row>> = {
 
 const DC_COLS = [
   { key: 'lot', label: 'Lot ID', w: 160, required: true },
-  { key: 'product', label: '제품', w: 145, required: true },
-  { key: 'step', label: '공정 스텝', w: 130, required: true },
+  { key: 'product', label: '제품', w: 135, required: true },
+  { key: 'step', label: '공정 스텝', w: 120, required: true },
   { key: 'slots', label: 'Wafer / Slot', w: 120, required: true },
-  { key: 'card', label: '프로브카드', w: 165, required: true },
-  { key: 'program', label: '프로그램', w: 215, required: true },
+  { key: 'card', label: '프로브카드', w: 150, required: true },
+  { key: 'program', label: '프로그램', w: 220, required: true },
   { key: 'module', label: '모듈', w: 155, required: true },
   { key: 'param', label: '파라미터', w: 145, required: true },
   { key: 'equip', label: '설비', w: 160, required: false },
-  { key: 'note', label: '비고', w: 90, required: false },
+  { key: 'note', label: '비고', w: 135, required: false },
 ] as const;
 
 const EVAL_COLS = [
@@ -128,11 +128,23 @@ const emptyRow = (cols: readonly { key: string }[]): Row =>
 const initialDcRows = (): Row[] => [
   { id: uid(), lot: 'N2P-2612-01', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N2P-A01', program: 'PGM_N2P_PCM_V12', module: 'NFET_01', param: 'VT_LIN', equip: 'DC-4082-01', note: '' },
   { id: uid(), lot: 'N3E-2612-08', product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N3E-B02', program: 'PGM_N3E_PCM_V09', module: 'NFET_02', param: 'IOFF', equip: 'DC-4082-02', note: '' },
+  { id: uid(), lot: 'N2P-2612-02', product: 'PRD-N2P-GAA01', step: 'M4_BEOL_DC', slots: '1-20', card: 'PC-N2P-A01', program: 'PGM_N2P_BEOL_V07', module: 'RC_VIA_01', param: 'VIA_R', equip: 'DC-B1500-01', note: 'BEOL RC 우선' },
+  { id: uid(), lot: 'HBM4-2612-04', product: 'PRD-HBM4-CORE2', step: 'CELL_PERI_DC', slots: '1-25', card: 'PC-HBM4-C01', program: 'PGM_HBM4_CELL_V05', module: 'CELL_01', param: 'IDD', equip: 'DC-4073-03', note: '' },
+  { id: uid(), lot: 'N3E-2612-09', product: 'PRD-N3E-SOC04', step: 'FINAL_ET_DC', slots: '홀수 13매', card: 'PC-N3E-B02', program: 'PGM_N3E_PCM_V09', module: 'SRAM_01', param: 'SNM', equip: 'DC-4082-02', note: '최종 ET' },
+  { id: uid(), lot: 'N2P-2612-01', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N2P-A01', program: 'PGM_N2P_PCM_V12', module: 'PFET_01', param: 'ID_SAT', equip: 'DC-4082-01', note: 'PFET 추가' },
+  { id: uid(), lot: 'HBM4-2612-04', product: 'PRD-HBM4-CORE2', step: 'CELL_PERI_DC', slots: '1-25', card: 'PC-HBM4-C01', program: 'PGM_HBM4_CELL_V05', module: 'PERI_01', param: 'VT_LIN', equip: 'DC-4073-03', note: 'PERI Vt' },
+  { id: uid(), lot: 'N3E-2612-08', product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N3E-B02', program: 'PGM_N3E_PCM_V09', module: 'NFET_02', param: 'VT_LIN', equip: 'DC-4082-02', note: '' },
   emptyRow(DC_COLS),
 ];
 
 const initialEvalRows = (): Row[] => [
-  { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-01', slots: '1-5', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 1000h', criteria: '불량 0건 (77ea)', equip: 'HTOL-CH-01', qty: '77', note: '' },
+  { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-01', slots: '1-5', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 1000h', criteria: '불량 0건 (77ea)', equip: 'HTOL-CH-01', qty: '77', note: 'MP Qual 본시험' },
+  { id: uid(), device: 'DEV-N3E-004', product: 'Logic 3nm FinFET / N3E', lot: 'N3E-2612-08', slots: '6-10', spec: 'REL-TC-002', condition: '-65~150°C, 1000cycle', criteria: '불량 0건 (77ea)', equip: 'TC-CH-03', qty: '77', note: '' },
+  { id: uid(), device: 'DEV-HBM4-002', product: 'DRAM HBM4 / Core2', lot: 'HBM4-2612-04', slots: '11-13', spec: 'FA-TEM-010', condition: 'FIB 단면 + TEM', criteria: '결함 원인 특정', equip: 'TEM-02', qty: '3', note: '불량 부위 3ea' },
+  { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-02', slots: '1-5', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 500h', criteria: '불량 0건 (45ea)', equip: 'HTOL-CH-01', qty: '45', note: '중간 readout' },
+  { id: uid(), device: 'DEV-N3E-004', product: 'Logic 3nm FinFET / N3E', lot: 'N3E-2612-09', slots: '11-15', spec: 'REL-TC-002', condition: '-65~150°C, 500cycle', criteria: '불량 0건 (45ea)', equip: 'TC-CH-03', qty: '45', note: '' },
+  { id: uid(), device: 'DEV-HBM4-002', product: 'DRAM HBM4 / Core2', lot: 'HBM4-2612-04', slots: '14-15', spec: 'FA-TEM-010', condition: 'FIB 단면 + EDS', criteria: '결함 원인 특정', equip: 'TEM-02', qty: '2', note: 'EDS 추가' },
+  { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-01', slots: '6-10', spec: 'REL-HTOL-001', condition: '150°C, 1.2Vdd, 168h', criteria: '불량 0건 (45ea)', equip: 'HTOL-CH-01', qty: '45', note: '가속 조건' },
   emptyRow(EVAL_COLS),
 ];
 
@@ -317,7 +329,7 @@ export function UnifiedRequestPage() {
               isLabelHidden
               size="sm"
               width="100%"
-              placeholder="선택하세요"
+              placeholder="선택"
               value={row[c.key] || undefined}
               status={bad ? { type: 'error' } : undefined}
               options={opts.map((o) => ({ value: o, label: o }))}
@@ -345,34 +357,31 @@ export function UnifiedRequestPage() {
     {
       key: '__check',
       header: '유효성 체크',
-      width: pixel(260),
+      width: pixel(228),
       resizable: false,
       renderCell: (row) => {
         const ri = rows.findIndex((r) => r.id === row.id);
         const check = checks[ri];
-        const variant =
-          check.state === 'ok'
-            ? 'green'
-            : check.state === 'error'
-              ? 'red'
-              : check.state === 'incomplete'
-                ? 'orange'
-                : check.state === 'warn'
-                  ? 'warning'
-                  : 'neutral';
+        const icon =
+          check.state === 'ok' ? '✓' : check.state === 'error' ? '✕' : check.state === 'wait' ? '·' : '!';
         return (
-          <div className={`ur-check ur-check-${check.state}`}>
-          <HStack gap={1} vAlign="center">
-            <Badge variant={variant} style={{ flex: 'none' }} label={check.state === 'ok' ? '통과' : check.state === 'error' ? '오류' : check.state === 'incomplete' ? '미완료' : check.state === 'warn' ? '확인 필요' : '대기'} />
-            <Button
-              label={check.label}
-              variant="ghost"
-              size="sm"
-              className="ur-check-btn"
-              onClick={() => focusCell(row.id, check.firstKey)}
-            />
-          </HStack>
-          </div>
+          <button
+            type="button"
+            className={`ur-check ur-check-${check.state}`}
+            title={check.label}
+            onClick={() => focusCell(row.id, check.firstKey)}
+          >
+            <span className="ur-check-icon" aria-hidden>
+              {check.state === 'ok' ? (
+                <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 5.5 4 8 8.5 2" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              ) : check.state === 'error' ? (
+                <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              ) : (
+                icon
+              )}
+            </span>
+            <span className="ur-check-text">{check.label}</span>
+          </button>
         );
       },
     },
@@ -392,7 +401,7 @@ export function UnifiedRequestPage() {
       <Layout
         content={
           <LayoutContent padding={3}>
-            <VStack gap={3} height="100%" minHeight={0}>
+            <VStack gap={2} height="100%" minHeight={0}>
               <Card padding={0} className="ur-card ur-cond-card">
                 <div className="ur-sec-head">
                   <HStack gap={2} vAlign="center">
@@ -401,7 +410,7 @@ export function UnifiedRequestPage() {
                       의뢰 기본 조건 설정 ({condDefs.length}-Selector Master
                       Configuration)
                     </span>
-                    <Badge variant="orange" label="샘플 데이터 · 시뮬레이션" />
+                    <Badge variant="neutral" label="샘플 데이터" />
                   </HStack>
                   <HStack gap={2} vAlign="center">
                     <span className="ur-sec-hint">
@@ -425,7 +434,7 @@ export function UnifiedRequestPage() {
                   </HStack>
                 </div>
                 <div className="ur-cond-body">
-                  <Grid columns={3} gap={3}>
+                  <Grid columns={3} gap={2}>
                     {condDefs.map((d, i) => (
                       <VStack key={d.key} gap={1}>
                         <span className="ur-cond-label">
@@ -492,8 +501,9 @@ export function UnifiedRequestPage() {
                     <div className="ur-sec-head ur-toolbar">
                       <HStack gap={1} vAlign="center">
                         <span className="ur-step ur-step-2">2</span>
+                        <span className="ur-sec-title">의뢰 항목 입력</span>
                         <Button
-                          label="행 추가"
+                          label="+ 행 추가"
                           size="sm"
                           variant="primary"
                           className="ur-btn-dark"
@@ -502,7 +512,7 @@ export function UnifiedRequestPage() {
                           }
                         />
                         <Button
-                          label="행 복제"
+                          label="⧉ 행 복제"
                           size="sm"
                           variant="secondary"
                           className="ur-btn-outline"
@@ -514,7 +524,7 @@ export function UnifiedRequestPage() {
                           }
                         />
                         <Button
-                          label="행 삭제"
+                          label="− 행 삭제"
                           size="sm"
                           variant="secondary"
                           className="ur-btn-outline ur-btn-danger"
