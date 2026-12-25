@@ -430,3 +430,68 @@
 .ur-cond-body .astryx-selector{min-height:36px}
 
 .ur-check{width:fit-content!important}
+
+/* --- 80점 피드백 v3: 디테일 완성도 --- */
+.ur-root{
+  --ur-strip: color-mix(in srgb, var(--ur-accent-bg) 13%, var(--color-background-surface));
+  background: color-mix(in srgb, var(--color-background-muted) 72%, var(--color-background-body));
+  font-variant-numeric: tabular-nums;
+}
+.ur-root .ur-card{border-radius:12px;box-shadow:0 1px 3px rgb(15 23 42/.07),0 4px 16px rgb(15 23 42/.04)}
+.ur-sec-head{padding:10px 16px}
+.ur-sec-title{font-size:13.5px}
+.ur-sec-sub{font-size:11.5px;color:var(--color-text-secondary);white-space:nowrap}
+.ur-cond-body{padding:14px 16px 16px}
+.ur-cond-body .astryx-selector{min-height:38px;border-radius:8px!important}
+.ur-cond-body .astryx-selector:hover{border-color:var(--ur-accent-border)}
+.ur-meta-bar{padding:8px 16px}
+.ur-meta-sep{display:inline-block;width:1px;height:12px;margin:0 2px;background:var(--color-border-emphasized);vertical-align:-1px}
+.ur-meta-warn{color:var(--color-text-warning,#b45309)}
+.ur-progress{width:128px;height:7px}
+/* 툴바: 행 추가는 액센트, 제출 버튼과 경쟁하는 검정 제거 */
+.ur-root .ur-btn-add{background:var(--ur-accent);color:#fff;border-radius:8px!important;font-size:12px;font-weight:700;padding:6px 12px!important}
+.ur-root .ur-btn-add:hover{filter:brightness(1.07)}
+.ur-hint{border-radius:6px;background:color-mix(in srgb,var(--color-background-muted) 60%,var(--color-background-surface))}
+.ur-hint-blue{background:color-mix(in srgb,var(--ur-accent-bg) 45%,var(--color-background-surface))}
+/* 표: 행 높이·헤더·zebra 리듬 */
+.ur-scroll{background-position:0 40px;background-size:auto 40px}
+.ur-scroll thead th{height:40px;padding:0 10px;letter-spacing:.01em}
+.ur-scroll tbody td{height:40px;padding:0 8px}
+.ur-scroll tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--color-background-muted) 38%,var(--color-background-surface))}
+.ur-scroll tbody tr:hover td{background:color-mix(in srgb,var(--ur-accent-bg) 30%,var(--color-background-surface))}
+/* 코드성 컬럼 mono, 숫자 우측 정렬 */
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(2) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(3) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(4) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(6) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(7) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(8) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(9) input,
+.ur-root[data-req-type='dc'] .ur-scroll tbody td:nth-child(10) input,
+.ur-root[data-req-type='eval'] .ur-scroll tbody td:nth-child(2) input,
+.ur-root[data-req-type='eval'] .ur-scroll tbody td:nth-child(4) input,
+.ur-root[data-req-type='eval'] .ur-scroll tbody td:nth-child(6) input,
+.ur-root[data-req-type='eval'] .ur-scroll tbody td:nth-child(9) input{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px!important;letter-spacing:-.02em}
+.ur-root[data-req-type='eval'] .ur-scroll tbody td:nth-child(10) input{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600}
+.ur-scroll tbody td:first-child{color:var(--color-text-secondary);font-size:12px}
+/* 유효성 pill: 컬럼 폭에 맞춰 정돈, 과한 파스텔 완화 */
+.ur-check{width:100%!important;min-width:0;padding:5px 10px;border-radius:9999px}
+.ur-check-ok{background:color-mix(in srgb,var(--color-success-muted) 32%,var(--color-background-surface))}
+.ur-check-warn{background:color-mix(in srgb,var(--color-warning-muted) 42%,var(--color-background-surface))}
+.ur-check-wait{background:transparent;border-color:var(--ur-line);color:var(--color-text-secondary)}
+.ur-check-wait .ur-check-icon{background:transparent;color:var(--color-text-secondary);border:1.5px dashed var(--color-border-emphasized)}
+/* 도크: 요약 한 줄 + 총계 강조 */
+.ur-dock{padding:12px 16px!important}
+.ur-dock-summary{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--color-text-secondary)}
+.ur-dock-summary strong{color:var(--color-text-primary)}
+.ur-dock-total{font-size:12.5px;color:var(--color-text-secondary);padding:6px 12px;border-radius:8px;background:color-mix(in srgb,var(--ur-accent-bg) 35%,var(--color-background-surface));border:1px solid var(--ur-accent-border)}
+.ur-dock-total strong{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;color:var(--ur-accent-text)}
+.ur-root .ur-submit-btn{padding:11px 22px!important;font-size:13px}
+/* 유형 토글 또렷하게 */
+.ur-root [role='radio']{padding:5px 12px;font-weight:600}
+
+/* v3 2차: 유효성 pill 축소, 메타 간격 */
+.ur-check{width:fit-content!important;min-width:94px}
+.ur-meta-bar strong{margin-left:5px}
+.ur-dock-summary strong{margin-left:3px}

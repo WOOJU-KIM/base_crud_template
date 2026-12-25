@@ -97,29 +97,29 @@ const EVAL_MASTER: Record<string, Partial<Row>> = {
 };
 
 const DC_COLS = [
-  { key: 'lot', label: 'Lot ID', w: 160, required: true },
-  { key: 'product', label: '제품', w: 135, required: true },
-  { key: 'step', label: '공정 스텝', w: 120, required: true },
-  { key: 'slots', label: 'Wafer / Slot', w: 120, required: true },
-  { key: 'card', label: '프로브카드', w: 150, required: true },
-  { key: 'program', label: '프로그램', w: 220, required: true },
-  { key: 'module', label: '모듈', w: 155, required: true },
-  { key: 'param', label: '파라미터', w: 145, required: true },
-  { key: 'equip', label: '설비', w: 160, required: false },
-  { key: 'note', label: '비고', w: 135, required: false },
+  { key: 'lot', label: 'Lot ID', w: 150, required: true },
+  { key: 'product', label: '제품', w: 150, required: true },
+  { key: 'step', label: '공정 스텝', w: 128, required: true },
+  { key: 'slots', label: 'Wafer / Slot', w: 112, required: true },
+  { key: 'card', label: '프로브카드', w: 162, required: true },
+  { key: 'program', label: '프로그램', w: 228, required: true },
+  { key: 'module', label: '모듈', w: 142, required: true },
+  { key: 'param', label: '파라미터', w: 132, required: true },
+  { key: 'equip', label: '설비', w: 152, required: false },
+  { key: 'note', label: '비고', w: 194, required: false },
 ] as const;
 
 const EVAL_COLS = [
-  { key: 'device', label: '디바이스 / 품목코드', w: 170, required: true },
-  { key: 'product', label: '제품명 / 공정노드', w: 175, required: true },
-  { key: 'lot', label: 'Lot ID', w: 140, required: true },
-  { key: 'slots', label: 'Wafer / Slot', w: 110, required: true },
-  { key: 'spec', label: '평가규격코드', w: 150, required: true },
-  { key: 'condition', label: '시험조건', w: 185, required: true },
-  { key: 'criteria', label: '합격기준', w: 160, required: true },
-  { key: 'equip', label: '배정설비', w: 130, required: false },
-  { key: 'qty', label: '시료수', w: 90, required: true },
-  { key: 'note', label: '분석포인트 / 비고', w: 140, required: false },
+  { key: 'device', label: '디바이스 / 품목코드', w: 168, required: true },
+  { key: 'product', label: '제품명 / 공정노드', w: 192, required: true },
+  { key: 'lot', label: 'Lot ID', w: 138, required: true },
+  { key: 'slots', label: 'Wafer / Slot', w: 108, required: true },
+  { key: 'spec', label: '평가규격코드', w: 148, required: true },
+  { key: 'condition', label: '시험조건', w: 218, required: true },
+  { key: 'criteria', label: '합격기준', w: 168, required: true },
+  { key: 'equip', label: '배정설비', w: 128, required: false },
+  { key: 'qty', label: '시료수', w: 82, required: true },
+  { key: 'note', label: '분석포인트 / 비고', w: 200, required: false },
 ] as const;
 
 const emptyRow = (cols: readonly { key: string }[]): Row =>
@@ -134,6 +134,10 @@ const initialDcRows = (): Row[] => [
   { id: uid(), lot: 'N2P-2612-01', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N2P-A01', program: 'PGM_N2P_PCM_V12', module: 'PFET_01', param: 'ID_SAT', equip: 'DC-4082-01', note: 'PFET 추가' },
   { id: uid(), lot: 'HBM4-2612-04', product: 'PRD-HBM4-CORE2', step: 'CELL_PERI_DC', slots: '1-25', card: 'PC-HBM4-C01', program: 'PGM_HBM4_CELL_V05', module: 'PERI_01', param: 'VT_LIN', equip: 'DC-4073-03', note: 'PERI Vt' },
   { id: uid(), lot: 'N3E-2612-08', product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N3E-B02', program: 'PGM_N3E_PCM_V09', module: 'NFET_02', param: 'VT_LIN', equip: 'DC-4082-02', note: '' },
+  { id: uid(), lot: 'N2P-2612-01', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-25', card: 'PC-N2P-A01', program: 'PGM_N2P_PCM_V12', module: 'NFET_01', param: 'VT_SAT', equip: 'DC-4082-01', note: 'VT_SAT 추가' },
+  { id: uid(), lot: 'N3E-2612-09', product: 'PRD-N3E-SOC04', step: 'FINAL_ET_DC', slots: '짝수 12매', card: 'PC-N3E-B02', program: 'PGM_N3E_PCM_V09', module: 'SRAM_01', param: 'VDD_MIN', equip: 'DC-4082-02', note: '' },
+  { id: uid(), lot: 'HBM4-2612-04', product: 'PRD-HBM4-CORE2', step: 'CELL_PERI_DC', slots: '1-25', card: 'PC-HBM4-C01', program: 'PGM_HBM4_CELL_V05', module: 'CELL_01', param: 'VBD', equip: 'DC-4073-03', note: 'VBD 산포 확인' },
+  { id: uid(), lot: 'N2P-2612-99', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: '1-10', card: 'PC-N2P-A01', program: 'PGM_N2P_PCM_V12', module: 'PFET_01', param: 'VT_LIN', equip: 'DC-4082-01', note: '신규 Lot' },
   emptyRow(DC_COLS),
 ];
 
@@ -145,6 +149,10 @@ const initialEvalRows = (): Row[] => [
   { id: uid(), device: 'DEV-N3E-004', product: 'Logic 3nm FinFET / N3E', lot: 'N3E-2612-09', slots: '11-15', spec: 'REL-TC-002', condition: '-65~150°C, 500cycle', criteria: '불량 0건 (45ea)', equip: 'TC-CH-03', qty: '45', note: '' },
   { id: uid(), device: 'DEV-HBM4-002', product: 'DRAM HBM4 / Core2', lot: 'HBM4-2612-04', slots: '14-15', spec: 'FA-TEM-010', condition: 'FIB 단면 + EDS', criteria: '결함 원인 특정', equip: 'TEM-02', qty: '2', note: 'EDS 추가' },
   { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-01', slots: '6-10', spec: 'REL-HTOL-001', condition: '150°C, 1.2Vdd, 168h', criteria: '불량 0건 (45ea)', equip: 'HTOL-CH-01', qty: '45', note: '가속 조건' },
+  { id: uid(), device: 'DEV-N3E-004', product: 'Logic 3nm FinFET / N3E', lot: 'N3E-2612-08', slots: '16-20', spec: 'REL-TC-002', condition: '-65~150°C, 1000cycle', criteria: '불량 0건 (77ea)', equip: 'TC-CH-03', qty: '77', note: 'TC 연장' },
+  { id: uid(), device: 'DEV-HBM4-002', product: 'DRAM HBM4 / Core2', lot: 'HBM4-2612-04', slots: '16-18', spec: 'FA-TEM-010', condition: 'FIB 단면 + TEM', criteria: '결함 원인 특정', equip: 'TEM-02', qty: '3', note: '' },
+  { id: uid(), device: 'DEV-N2P-001', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-02', slots: '6-10', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 1000h', criteria: '불량 0건 (77ea)', equip: 'HTOL-CH-01', qty: '77', note: '' },
+  { id: uid(), device: 'DEV-N2P-999', product: 'Logic 2nm GAA / N2P', lot: 'N2P-2612-99', slots: '1-3', spec: 'REL-HTOL-001', condition: '125°C, 1.1Vdd, 168h', criteria: '불량 0건 (15ea)', equip: 'HTOL-CH-01', qty: '15', note: '신규 디바이스' },
   emptyRow(EVAL_COLS),
 ];
 
@@ -157,7 +165,7 @@ interface RowCheck {
 function checkRow(type: ReqType, row: Row): RowCheck {
   const cols = type === 'dc' ? DC_COLS : EVAL_COLS;
   const filled = cols.filter((c) => (row[c.key] ?? '').trim() !== '');
-  if (filled.length === 0) return { state: 'wait', label: '자동 체크 대기' };
+  if (filled.length === 0) return { state: 'wait', label: '입력 대기' };
 
   const missing = cols.filter((c) => c.required && !(row[c.key] ?? '').trim());
   const errors: { key: string; msg: string }[] = [];
@@ -180,8 +188,8 @@ function checkRow(type: ReqType, row: Row): RowCheck {
 
   if (errors.length) return { state: 'error', label: `오류 ${errors.length}건 — ${errors[0].msg}`, firstKey: errors[0].key };
   if (missing.length)
-    return { state: 'incomplete', label: `미완료 ${missing.length}건 — ${missing[0].label} 입력하세요`, firstKey: missing[0].key };
-  if (warns.length) return { state: 'warn', label: `통과 · 확인 필요 — ${warns[0]}` };
+    return { state: 'incomplete', label: `미완료 ${missing.length}건 · ${missing[0].label}`, firstKey: missing[0].key };
+  if (warns.length) return { state: 'warn', label: '확인 필요' };
   return { state: 'ok', label: '통과' };
 }
 
@@ -286,7 +294,7 @@ export function UnifiedRequestPage() {
   // SEMI-FLOW 원본의 메타 바(선택 완료도·예상 TAT) 계산
   const filledCond = condDefs.filter((d) => (cond[d.key] ?? '').trim()).length;
   const slaLabel = isDc ? cond.priority : cond.sla;
-  const okCount = checks.filter((c) => c.state === 'ok' || c.state === 'warn').length;
+  const okCount = checks.filter((c) => c.state === 'ok').length;
 
   const stickyColumns = useTableStickyColumns<Row>({ endKeys: ['__check'] });
   const otherRows = isDc ? evalRows : dcRows;
@@ -344,6 +352,13 @@ export function UnifiedRequestPage() {
             isLabelHidden
             size="sm"
             width="100%"
+            placeholder={
+              !row[c.key] && ((isDc && c.key === 'lot') || (!isDc && c.key === 'device'))
+                ? isDc
+                  ? 'Lot ID + Enter'
+                  : '코드 입력 + Enter'
+                : undefined
+            }
             value={row[c.key] ?? ''}
             status={bad ? { type: 'error' } : undefined}
             // 자동완성 후보(datalist) — Astryx TextInput에 후보 목록 prop이 없어 네이티브 list로 연결
@@ -357,7 +372,7 @@ export function UnifiedRequestPage() {
     {
       key: '__check',
       header: '유효성 체크',
-      width: pixel(228),
+      width: pixel(158),
       resizable: false,
       renderCell: (row) => {
         const ri = rows.findIndex((r) => r.id === row.id);
@@ -406,16 +421,13 @@ export function UnifiedRequestPage() {
                 <div className="ur-sec-head">
                   <HStack gap={2} vAlign="center">
                     <span className="ur-step ur-step-1">1</span>
-                    <span className="ur-sec-title">
-                      의뢰 기본 조건 설정 ({condDefs.length}-Selector Master
-                      Configuration)
+                    <span className="ur-sec-title">의뢰 기본 조건 설정</span>
+                    <span className="ur-sec-sub">
+                      {condDefs.length}개 조건 · 선택 즉시 SLA·TAT 계산
                     </span>
                     <Badge variant="neutral" label="샘플 데이터" />
                   </HStack>
                   <HStack gap={2} vAlign="center">
-                    <span className="ur-sec-hint">
-                      조건 선택 시 SLA와 예상 TAT가 자동 계산됩니다.
-                    </span>
                     {otherCount > 0 && (
                       <Badge
                         variant={isDc ? 'teal' : 'blue'}
@@ -434,7 +446,7 @@ export function UnifiedRequestPage() {
                   </HStack>
                 </div>
                 <div className="ur-cond-body">
-                  <Grid columns={3} gap={2}>
+                  <Grid columns={isDc ? 4 : 3} gap={2}>
                     {condDefs.map((d, i) => (
                       <VStack key={d.key} gap={1}>
                         <span className="ur-cond-label">
@@ -465,18 +477,12 @@ export function UnifiedRequestPage() {
                 <div className="ur-meta-bar">
                   <HStack gap={4} vAlign="center">
                     <span>
-                      적용 SLA: <strong>{slaLabel || '미선택'}</strong>
+                      적용 SLA <strong>{slaLabel || '미선택'}</strong>
                     </span>
+                    <span className="ur-meta-sep" aria-hidden />
                     <span>
-                      의뢰 항목: <strong>{activeCount}건</strong>
-                    </span>
-                    <span>
-                      {isDc ? '누적 측정 Wafer' : '예상 비용'}:{' '}
-                      <strong className="ur-meta-accent">
-                        {isDc
-                          ? `${dcWafers}매`
-                          : `₩${evalCost.toLocaleString()}`}
-                      </strong>
+                      {isDc ? '접수 경로' : '담당 Lab'}{' '}
+                      <strong>{isDc ? cond.route : cond.lab}</strong>
                     </span>
                   </HStack>
                   <HStack gap={2} vAlign="center">
@@ -506,7 +512,7 @@ export function UnifiedRequestPage() {
                           label="+ 행 추가"
                           size="sm"
                           variant="primary"
-                          className="ur-btn-dark"
+                          className="ur-btn-add"
                           onClick={() =>
                             setRows((prev) => [...prev, emptyRow(cols)])
                           }
@@ -573,56 +579,44 @@ export function UnifiedRequestPage() {
                         ) : null;
                       })}
                     </div>
-                    <div className="ur-grid-foot">
-                      <HStack gap={3} vAlign="center">
-                        <span>
-                          의뢰 항목 <strong>{activeCount}건</strong>
-                        </span>
-                        <span>
-                          {isDc ? '누적 측정 Wafer' : '예상 비용'}{' '}
-                          <strong>
-                            {isDc
-                              ? `${dcWafers}매`
-                              : `₩${evalCost.toLocaleString()}`}
-                          </strong>
-                        </span>
-                      </HStack>
-                      <span>
-                        유효성 통과{' '}
-                        <strong className="ur-meta-ok">{okCount}행</strong>
-                        {badCount > 0 && (
-                          <>
-                            {' · '}
-                            <strong className="ur-meta-bad">
-                              미완료·오류 {badCount}건
-                            </strong>
-                          </>
-                        )}
-                      </span>
-                    </div>
                   </VStack>
                 </Card>
               </StackItem>
 
               <Card padding={3} className="ur-card ur-dock">
                 <HStack hAlign="between" vAlign="center" gap={2}>
-                  <HStack gap={2} vAlign="center">
-                    <Badge
-                      variant={filledCond === condDefs.length ? 'green' : 'warning'}
-                      label={`✓ ${condDefs.length}개 조건 (${filledCond}/${condDefs.length})`}
-                    />
-                    <Badge
-                      variant={activeCount > 0 ? 'blue' : 'red'}
-                      label={`✓ 의뢰 항목 ${activeCount}건`}
-                    />
-                    <Badge
-                      variant="neutral"
-                      label={
-                        isDc
-                          ? `누적 측정 Wafer ${dcWafers}매`
-                          : `예상 비용 ₩${evalCost.toLocaleString()}`
-                      }
-                    />
+                  <HStack gap={3} vAlign="center">
+                    <span className="ur-dock-summary">
+                      의뢰 항목 <strong>{activeCount}건</strong>
+                      <span className="ur-meta-sep" aria-hidden />
+                      유효성 통과{' '}
+                      <strong className="ur-meta-ok">{okCount}행</strong>
+                      {checks.some((c) => c.state === 'warn') && (
+                        <>
+                          <span className="ur-meta-sep" aria-hidden />
+                          확인 필요{' '}
+                          <strong className="ur-meta-warn">
+                            {checks.filter((c) => c.state === 'warn').length}행
+                          </strong>
+                        </>
+                      )}
+                      {badCount > 0 && (
+                        <>
+                          <span className="ur-meta-sep" aria-hidden />
+                          <strong className="ur-meta-bad">
+                            미완료·오류 {badCount}건
+                          </strong>
+                        </>
+                      )}
+                    </span>
+                    <span className="ur-dock-total">
+                      {isDc ? '누적 측정 Wafer' : '예상 비용'}{' '}
+                      <strong>
+                        {isDc
+                          ? `${dcWafers}매`
+                          : `₩${evalCost.toLocaleString()}`}
+                      </strong>
+                    </span>
                     {notice ? <Text type="supporting">{notice}</Text> : null}
                   </HStack>
                   <HStack gap={1}>
