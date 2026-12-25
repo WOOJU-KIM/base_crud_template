@@ -5,7 +5,6 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
-import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
@@ -31,6 +30,9 @@ import './unifiedRequest.css';
  * - 상단 유형 카드·제목 줄 없음. 조건 카드 헤더의 작은 토글로 유형 전환, 반대 유형 초안 보존.
  * - 조건은 처음부터 펼쳐진 하나의 그리드. 페이지 스크롤 없이 스프레드시트 내부만 스크롤.
  * - 맨 우측 sticky '유효성 체크' 컬럼이 셀 입력마다 자동 검증한다.
+ * 디자인은 WOODY가 준 SEMI-FLOW Request & MDM Suite HTML의 디자인 언어
+ * (slate 캔버스, 흰 rounded-xl 카드, 섹션 헤더 스트립+번호 배지, 3열 조건,
+ * 메타 바, 스프레드시트 툴바/요약 바, 제출 도크)를 Astryx 컴포넌트/토큰으로 재현했다.
  * 데이터는 샘플(시뮬레이션)이다.
  */
 
@@ -269,6 +271,10 @@ export function UnifiedRequestPage() {
   };
 
   const typeVariant = isDc ? 'blue' : 'teal';
+  // SEMI-FLOW 원본의 메타 바(선택 완료도·예상 TAT) 계산
+  const filledCond = condDefs.filter((d) => (cond[d.key] ?? '').trim()).length;
+  const slaLabel = isDc ? cond.priority : cond.sla;
+  const okCount = checks.filter((c) => c.state === 'ok' || c.state === 'warn').length;
 
   const stickyColumns = useTableStickyColumns<Row>({ endKeys: ['__check'] });
   const otherRows = isDc ? evalRows : dcRows;
@@ -387,91 +393,123 @@ export function UnifiedRequestPage() {
         content={
           <LayoutContent padding={3}>
             <VStack gap={3} height="100%" minHeight={0}>
-              <Card padding={3} className="ur-cond-card">
-                <VStack gap={2}>
-                  <HStack hAlign="between" vAlign="center">
-                    <HStack gap={2} vAlign="center">
-                      <span className="ur-accent-dot" aria-hidden />
-                      <Heading level={5}>의뢰 조건</Heading>
-                      <Badge variant="orange" label="샘플 데이터 · 시뮬레이션" />
-                    </HStack>
-                    <HStack gap={2} vAlign="center">
-                      {otherCount > 0 && (
-                        <Badge
-                          variant={isDc ? 'teal' : 'blue'}
-                          label={`${isDc ? '평가·분석' : 'DC 공정 측정'} 초안 ${otherCount}행`}
-                        />
-                      )}
-                      <SegmentedControl
-                        label="의뢰 유형"
-                        size="sm"
-                        value={type}
-                        onChange={(v) => setType(v as ReqType)}
-                      >
-                        <SegmentedControlItem value="dc" label="DC 공정 측정" />
-                        <SegmentedControlItem value="eval" label="평가·분석" />
-                      </SegmentedControl>
-                    </HStack>
+              <Card padding={0} className="ur-card ur-cond-card">
+                <div className="ur-sec-head">
+                  <HStack gap={2} vAlign="center">
+                    <span className="ur-step ur-step-1">1</span>
+                    <span className="ur-sec-title">
+                      의뢰 기본 조건 설정 ({condDefs.length}-Selector Master
+                      Configuration)
+                    </span>
+                    <Badge variant="orange" label="샘플 데이터 · 시뮬레이션" />
                   </HStack>
-                  <Grid columns={4} gap={2}>
-                    {condDefs.map((d, i) => (
-                      <Selector
-                        key={d.key}
-                        label={`${String(i + 1).padStart(2, '0')} ${d.label}`}
-                        size="sm"
-                        width="100%"
-                        value={cond[d.key]}
-                        options={d.options.map((o) => ({ value: o, label: o }))}
-                        onChange={(v) =>
-                          setCond((p) => ({ ...p, [d.key]: v }))
-                        }
+                  <HStack gap={2} vAlign="center">
+                    <span className="ur-sec-hint">
+                      조건 선택 시 SLA와 예상 TAT가 자동 계산됩니다.
+                    </span>
+                    {otherCount > 0 && (
+                      <Badge
+                        variant={isDc ? 'teal' : 'blue'}
+                        label={`${isDc ? '평가·분석' : 'DC 공정 측정'} 초안 ${otherCount}행`}
                       />
+                    )}
+                    <SegmentedControl
+                      label="의뢰 유형"
+                      size="sm"
+                      value={type}
+                      onChange={(v) => setType(v as ReqType)}
+                    >
+                      <SegmentedControlItem value="dc" label="DC 공정 측정" />
+                      <SegmentedControlItem value="eval" label="평가·분석" />
+                    </SegmentedControl>
+                  </HStack>
+                </div>
+                <div className="ur-cond-body">
+                  <Grid columns={3} gap={3}>
+                    {condDefs.map((d, i) => (
+                      <VStack key={d.key} gap={1}>
+                        <span className="ur-cond-label">
+                          <span className="ur-num">
+                            {String(i + 1).padStart(2, '0')}
+                          </span>
+                          {d.label}
+                          <span className="ur-req">*</span>
+                        </span>
+                        <Selector
+                          label={d.label}
+                          isLabelHidden
+                          size="sm"
+                          width="100%"
+                          value={cond[d.key]}
+                          options={d.options.map((o) => ({
+                            value: o,
+                            label: o,
+                          }))}
+                          onChange={(v) =>
+                            setCond((prev) => ({ ...prev, [d.key]: v }))
+                          }
+                        />
+                      </VStack>
                     ))}
                   </Grid>
-                </VStack>
+                </div>
+                <div className="ur-meta-bar">
+                  <HStack gap={4} vAlign="center">
+                    <span>
+                      적용 SLA: <strong>{slaLabel || '미선택'}</strong>
+                    </span>
+                    <span>
+                      의뢰 항목: <strong>{activeCount}건</strong>
+                    </span>
+                    <span>
+                      {isDc ? '누적 측정 Wafer' : '예상 비용'}:{' '}
+                      <strong className="ur-meta-accent">
+                        {isDc
+                          ? `${dcWafers}매`
+                          : `₩${evalCost.toLocaleString()}`}
+                      </strong>
+                    </span>
+                  </HStack>
+                  <HStack gap={2} vAlign="center">
+                    <span className="ur-meta-label">선택 완료도</span>
+                    <span className="ur-progress">
+                      <span
+                        style={{
+                          width: `${(filledCond / condDefs.length) * 100}%`,
+                        }}
+                      />
+                    </span>
+                    <strong className="ur-meta-ok">
+                      {filledCond}/{condDefs.length}
+                    </strong>
+                  </HStack>
+                </div>
               </Card>
 
               <StackItem size="fill">
-                <Card padding={0} height="100%">
+                <Card padding={0} height="100%" className="ur-card">
                   <VStack gap={0} height="100%" minHeight={0}>
-                    <HStack
-                      hAlign="between"
-                      vAlign="center"
-                      padding={3}
-                      paddingBlock={2}
-                    >
-                      <HStack gap={2} vAlign="center">
-                        <span className="ur-accent-dot" aria-hidden />
-                        <Heading level={5}>의뢰 항목</Heading>
-                        <Badge variant={typeVariant} label={`입력 ${activeCount}행`} />
-                        {badCount > 0 ? (
-                          <Badge variant="red" label={`미완료·오류 ${badCount}건`} />
-                        ) : activeCount > 0 ? (
-                          <Badge variant="green" label="제출 가능" />
-                        ) : null}
-                        <Text type="supporting" color="secondary">
-                          {isDc
-                            ? 'Lot 입력 후 Enter를 누르면 자동 조회됩니다'
-                            : '디바이스 입력 후 Enter를 누르면 기준정보가 채워집니다 · 엑셀 붙여넣기 가능'}
-                        </Text>
-                      </HStack>
-                      <HStack gap={1}>
+                    <div className="ur-sec-head ur-toolbar">
+                      <HStack gap={1} vAlign="center">
+                        <span className="ur-step ur-step-2">2</span>
                         <Button
                           label="행 추가"
                           size="sm"
-                          variant="secondary"
+                          variant="primary"
+                          className="ur-btn-dark"
                           onClick={() =>
-                            setRows((p) => [...p, emptyRow(cols)])
+                            setRows((prev) => [...prev, emptyRow(cols)])
                           }
                         />
                         <Button
                           label="행 복제"
                           size="sm"
                           variant="secondary"
+                          className="ur-btn-outline"
                           onClick={() =>
-                            setRows((p) => [
-                              ...p,
-                              { ...p[p.length - 1], id: uid() },
+                            setRows((prev) => [
+                              ...prev,
+                              { ...prev[prev.length - 1], id: uid() },
                             ])
                           }
                         />
@@ -479,12 +517,31 @@ export function UnifiedRequestPage() {
                           label="행 삭제"
                           size="sm"
                           variant="secondary"
+                          className="ur-btn-outline ur-btn-danger"
                           onClick={() =>
-                            setRows((p) => (p.length > 1 ? p.slice(0, -1) : p))
+                            setRows((prev) =>
+                              prev.length > 1 ? prev.slice(0, -1) : prev,
+                            )
                           }
                         />
+                        <span className="ur-vdiv" aria-hidden />
+                        <Badge variant={typeVariant} label={`입력 ${activeCount}행`} />
+                        {badCount > 0 ? (
+                          <Badge variant="red" label={`미완료·오류 ${badCount}건`} />
+                        ) : activeCount > 0 ? (
+                          <Badge variant="green" label="제출 가능" />
+                        ) : null}
                       </HStack>
-                    </HStack>
+                      <HStack gap={1} vAlign="center">
+                        <span className="ur-hint ur-hint-blue">
+                          {isDc
+                            ? 'Enter: Lot 자동 조회'
+                            : 'Enter: 기준정보 검색/불러오기'}
+                        </span>
+                        <span className="ur-hint">Tab: 셀 이동</span>
+                        <span className="ur-hint">Ctrl+V: 엑셀 붙여넣기</span>
+                      </HStack>
+                    </div>
                     {/* 스프레드시트 내부 스크롤 전용 영역 (페이지 스크롤 없음) */}
                     <div className="ur-scroll" onPaste={onPaste}>
                       <Table
@@ -506,16 +563,50 @@ export function UnifiedRequestPage() {
                         ) : null;
                       })}
                     </div>
+                    <div className="ur-grid-foot">
+                      <HStack gap={3} vAlign="center">
+                        <span>
+                          의뢰 항목 <strong>{activeCount}건</strong>
+                        </span>
+                        <span>
+                          {isDc ? '누적 측정 Wafer' : '예상 비용'}{' '}
+                          <strong>
+                            {isDc
+                              ? `${dcWafers}매`
+                              : `₩${evalCost.toLocaleString()}`}
+                          </strong>
+                        </span>
+                      </HStack>
+                      <span>
+                        유효성 통과{' '}
+                        <strong className="ur-meta-ok">{okCount}행</strong>
+                        {badCount > 0 && (
+                          <>
+                            {' · '}
+                            <strong className="ur-meta-bad">
+                              미완료·오류 {badCount}건
+                            </strong>
+                          </>
+                        )}
+                      </span>
+                    </div>
                   </VStack>
                 </Card>
               </StackItem>
 
-              <Card padding={2}>
+              <Card padding={3} className="ur-card ur-dock">
                 <HStack hAlign="between" vAlign="center" gap={2}>
                   <HStack gap={2} vAlign="center">
-                    <Badge variant={typeVariant} label={`입력 ${activeCount}행`} />
                     <Badge
-                      variant="teal"
+                      variant={filledCond === condDefs.length ? 'green' : 'warning'}
+                      label={`✓ ${condDefs.length}개 조건 (${filledCond}/${condDefs.length})`}
+                    />
+                    <Badge
+                      variant={activeCount > 0 ? 'blue' : 'red'}
+                      label={`✓ 의뢰 항목 ${activeCount}건`}
+                    />
+                    <Badge
+                      variant="neutral"
                       label={
                         isDc
                           ? `누적 측정 Wafer ${dcWafers}매`
@@ -529,13 +620,14 @@ export function UnifiedRequestPage() {
                       label="초기화"
                       size="sm"
                       variant="secondary"
+                      className="ur-btn-outline"
                       onClick={() => {
                         setRows([emptyRow(cols)]);
                         setNotice('');
                       }}
                     />
                     <Button
-                      label="의뢰 제출 (Ctrl+Enter)"
+                      label="최종 의뢰 제출하기"
                       size="sm"
                       variant="primary"
                       className={`ur-submit-btn${isDc ? '' : ' ur-submit-eval'}`}

@@ -1,15 +1,238 @@
 /*
- * 통합 의뢰 — Astryx 컴포넌트로 표현할 수 없는 부분만 남긴 최소 CSS.
- * 1) 페이지 스크롤 금지 + 스프레드시트 내부 스크롤 영역 높이 체인
- * 2) Astryx Table 머리행 sticky (내부 스크롤 시 헤더 고정)
- * 3) 유효성 체크 버튼 긴 문구 말줄임
- * 우측 유효성 컬럼 고정은 Astryx Table stickyColumns 플러그인이 담당한다.
+ * 통합 의뢰 — SEMI-FLOW Request & MDM Suite HTML(WOODY 제공)의 디자인 언어를
+ * Astryx 컴포넌트/토큰으로 재현한다. Tailwind/Lucide CDN은 쓰지 않는다.
+ * 원본 토큰 대응: canvas #F8FAFC, ink #0F172A, line #E2E8F0, sapphire #2563EB,
+ * 흰 rounded-xl 카드 + slate-50 섹션 헤더 스트립 + 번호 배지, 3열 조건 그리드,
+ * 메타 바, 스프레드시트(36px 셀·borderless 입력·slate-100 머리행), 제출 도크.
+ * 색은 전부 Astryx 토큰(color-mix)으로 만들어 다크 모드도 따라간다.
+ * DC=파랑, 평가·분석=청록(다른 페이지 팔레트 유지).
  */
 .ur-root {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  --ur-accent: var(--color-data-categorical-blue);
+  --ur-accent-text: var(--color-text-blue);
+  --ur-accent-bg: var(--color-background-blue);
+  --ur-accent-border: var(--color-border-blue);
+  --ur-line: color-mix(
+    in srgb,
+    var(--color-border-emphasized) 55%,
+    var(--color-background-surface)
+  );
+  --ur-strip: color-mix(
+    in srgb,
+    var(--color-background-blue) 10%,
+    var(--color-background-surface)
+  );
+  background: color-mix(
+    in srgb,
+    var(--color-background-blue) 14%,
+    var(--color-background-body)
+  );
 }
+.ur-root[data-req-type='eval'] {
+  --ur-accent: var(--color-data-categorical-teal);
+  --ur-accent-text: var(--color-text-teal);
+  --ur-accent-bg: var(--color-background-teal);
+  --ur-accent-border: var(--color-border-teal);
+  --ur-strip: color-mix(
+    in srgb,
+    var(--color-background-teal) 12%,
+    var(--color-background-surface)
+  );
+}
+
+/* 카드: bg-white rounded-xl border-slate-200 shadow-xs */
+.ur-root .ur-card {
+  background: var(--color-background-surface);
+  border: 1px solid var(--ur-line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  overflow: hidden;
+}
+
+/* 섹션 헤더 스트립: px-4 py-2.5 bg-slate-50/80 border-b */
+.ur-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--ur-strip);
+  border-bottom: 1px solid var(--ur-line);
+}
+.ur-step {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--color-on-dark, #fff);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ur-step-1 {
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
+}
+.ur-step-2 {
+  background: var(--ur-accent);
+}
+.ur-sec-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+.ur-sec-hint {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.ur-vdiv {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--color-border-emphasized);
+}
+
+/* 조건 그리드: p-4, 3열, 라벨 11px + mono 번호 칩 + 빨간 * */
+.ur-cond-body {
+  padding: 16px;
+}
+.ur-cond-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.ur-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ur-accent-text);
+  background: color-mix(
+    in srgb,
+    var(--ur-accent-bg) 45%,
+    var(--color-background-surface)
+  );
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.ur-req {
+  color: var(--color-error);
+}
+/* 조건 셀렉터: bg-slate-50/70 rounded-lg text-xs font-semibold */
+.ur-cond-body .astryx-selector {
+  background: color-mix(
+    in srgb,
+    var(--color-background-muted) 70%,
+    var(--color-background-surface)
+  );
+  border: 1px solid var(--ur-line);
+  border-radius: 8px !important;
+  padding: 6px 10px !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ur-cond-body .astryx-selector:hover {
+  background: var(--color-background-surface);
+}
+
+/* 메타 바: px-4 py-2 bg-slate-50 border-t text-[11px] + emerald 진행바 */
+.ur-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--ur-strip);
+  border-top: 1px solid var(--ur-line);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.ur-meta-bar strong {
+  color: var(--color-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ur-meta-accent {
+  color: var(--ur-accent-text) !important;
+}
+.ur-meta-ok {
+  color: var(--color-text-success) !important;
+}
+.ur-meta-bad {
+  color: var(--color-text-error);
+}
+.ur-meta-label {
+  font-weight: 600;
+}
+.ur-progress {
+  display: inline-block;
+  width: 96px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--color-border-emphasized);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.ur-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--color-success);
+  transition: width 0.2s ease;
+}
+
+/* 툴바 버튼: 행 추가=slate-900, 복제/삭제=white border-slate-200, rounded-lg text-xs */
+.ur-root .ur-btn-dark {
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
+  border-radius: 8px !important;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px !important;
+}
+.ur-root .ur-btn-outline {
+  background: var(--color-background-surface);
+  border: 1px solid var(--ur-line);
+  border-radius: 8px !important;
+  padding: 6px 10px !important;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.ur-root .ur-btn-danger:hover {
+  color: var(--color-text-error);
+  border-color: var(--color-error-muted);
+}
+/* 키보드 힌트 칩 */
+.ur-hint {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--ur-line);
+  background: var(--color-background-surface);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.ur-hint-blue {
+  background: color-mix(
+    in srgb,
+    var(--ur-accent-bg) 40%,
+    var(--color-background-surface)
+  );
+  border-color: var(--ur-accent-border);
+  color: var(--ur-accent-text);
+}
+
+/* 스프레드시트: 내부 스크롤만, 머리행 slate-100 sticky, 36px 셀 */
 .ur-scroll {
   flex: 1;
   min-height: 0;
@@ -21,6 +244,92 @@
   position: sticky;
   top: 0;
   z-index: 3;
+  background: color-mix(
+    in srgb,
+    var(--color-background-muted) 85%,
+    var(--color-background-surface)
+  );
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--color-border-emphasized);
+}
+.ur-scroll tbody td {
+  height: 36px;
+  padding: 0 4px;
+  background: var(--color-background-surface);
+  border-right: 1px solid var(--ur-line);
+  border-bottom: 1px solid var(--ur-line);
+  vertical-align: middle;
+}
+.ur-scroll tbody tr:hover td {
+  background: var(--ur-strip);
+}
+/* 셀 입력: borderless 12px (원본 .grid-input), 활성 셀 파란 outline */
+.ur-scroll .astryx-text-input,
+.ur-scroll .astryx-selector {
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  box-shadow: none;
+  font-size: 12px;
+  min-height: 32px;
+}
+.ur-scroll .astryx-text-input:focus-within,
+.ur-scroll .astryx-selector:focus-within {
+  outline: 2px solid var(--ur-accent);
+  outline-offset: -2px;
+  background: color-mix(
+    in srgb,
+    var(--ur-accent-bg) 30%,
+    var(--color-background-surface)
+  );
+}
+/* 그리드 요약 바: px-4 py-2.5 bg-slate-50 border-t text-xs */
+.ur-grid-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--ur-strip);
+  border-top: 1px solid var(--ur-line);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.ur-grid-foot strong {
+  color: var(--color-text-primary);
+}
+
+/* 유효성 체크 상태 배경 */
+.ur-check {
+  border-radius: 8px;
+  padding: 2px 6px;
+}
+.ur-check-ok {
+  background: color-mix(
+    in srgb,
+    var(--color-success-muted) 45%,
+    var(--color-background-surface)
+  );
+}
+.ur-check-error {
+  background: color-mix(
+    in srgb,
+    var(--color-error-muted) 55%,
+    var(--color-background-surface)
+  );
+}
+.ur-check-incomplete,
+.ur-check-warn {
+  background: color-mix(
+    in srgb,
+    var(--color-warning-muted) 55%,
+    var(--color-background-surface)
+  );
+}
+.ur-check-wait {
+  background: var(--color-background-muted);
 }
 .ur-check-btn {
   max-width: 220px;
@@ -29,79 +338,50 @@
   white-space: nowrap;
 }
 
-/*
- * 색 액센트 — 다른 페이지(00 메인·08~10 Testplan) 팔레트에 맞춘다.
- * DC=파랑(#2563eb 계열), 평가·분석=청록(메인 가동 초록 계열). 보라는 다른 페이지에 없어 쓰지 않는다.
- * 선택 카드 표현은 08/09와 동일하게 옅은 배경 + 하단 inset 라인으로 통일하고,
- * 상단 액센트 라인·그라데이션처럼 다른 페이지에 없는 장식은 쓰지 않는다.
- */
-.ur-root {
-  --ur-accent: var(--color-data-categorical-blue);
-  --ur-accent-text: var(--color-text-blue);
-  --ur-accent-bg: var(--color-background-blue);
-  --ur-accent-border: var(--color-border-blue);
+/* 제출 도크 + 버튼: blue-600 rounded-xl shadow-blue-600/20 + Ctrl+Enter kbd */
+.ur-dock {
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.08);
 }
-.ur-root[data-req-type='eval'] {
-  --ur-accent: var(--color-data-categorical-teal);
-  --ur-accent-text: var(--color-text-teal);
-  --ur-accent-bg: var(--color-background-teal);
-  --ur-accent-border: var(--color-border-teal);
-}
-.ur-accent-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ur-accent);
-}
-/* 조건 카드: 08 공법/대상·09 Type 선택 카드와 같은 옅은 배경 + 하단 inset 라인 */
-.ur-cond-card {
-  background: color-mix(in srgb, var(--ur-accent-bg) 20%, var(--color-background-surface));
-  box-shadow: inset 0 -3px 0 var(--ur-accent);
-}
-/* 유형 토글 선택 상태 */
-.ur-root [role='radio'][aria-checked='true'],
-.ur-root [aria-pressed='true'] {
-  background: color-mix(in srgb, var(--ur-accent-bg) 55%, var(--color-background-surface));
-  color: var(--ur-accent-text);
-  box-shadow: inset 0 0 0 1px var(--ur-accent-border);
-}
-/* 스프레드시트 머리행: 08/09처럼 회색 배경 + 중립 글자, 액센트는 하단 라인만 */
-.ur-scroll thead th {
-  background: var(--color-background-muted);
-  color: var(--color-text-secondary);
-  border-bottom: 1px solid var(--ur-accent-border);
-}
-.ur-scroll tbody tr:hover td {
-  background: var(--color-background-hover, var(--color-background-muted));
-}
-/* 유효성 체크 상태 배경 (메인 에러/점검/가동 색과 같은 계열) */
-.ur-check {
-  border-radius: 8px;
-  padding: 2px 6px;
-}
-.ur-check-ok {
-  background: color-mix(in srgb, var(--color-success-muted) 45%, var(--color-background-surface));
-}
-.ur-check-error {
-  background: color-mix(in srgb, var(--color-error-muted) 55%, var(--color-background-surface));
-}
-.ur-check-incomplete,
-.ur-check-warn {
-  background: color-mix(in srgb, var(--color-warning-muted) 55%, var(--color-background-surface));
-}
-.ur-check-wait {
-  background: var(--color-background-muted);
-}
-/* 제출 버튼만 유형 색 primary (행 추가 등 보조 버튼은 다른 페이지처럼 중립) */
-.ur-submit-btn {
+.ur-root .ur-submit-btn {
   background: var(--color-data-categorical-blue);
   color: var(--color-on-dark, #fff);
+  border-radius: 12px !important;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 10px 20px !important;
+  box-shadow: 0 4px 14px
+    color-mix(in srgb, var(--color-data-categorical-blue) 25%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .ur-root[data-req-type='eval'] .ur-submit-btn,
 .ur-submit-btn.ur-submit-eval {
   background: var(--color-data-categorical-teal);
+  box-shadow: 0 4px 14px
+    color-mix(in srgb, var(--color-data-categorical-teal) 25%, transparent);
+}
+.ur-root .ur-submit-btn::after {
+  content: 'Ctrl+Enter';
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.22);
 }
 .ur-submit-btn:hover {
   filter: brightness(1.08);
+}
+
+/* 유형 토글 선택 상태 */
+.ur-root [role='radio'][aria-checked='true'],
+.ur-root [aria-pressed='true'] {
+  background: color-mix(
+    in srgb,
+    var(--ur-accent-bg) 55%,
+    var(--color-background-surface)
+  );
+  color: var(--ur-accent-text);
+  box-shadow: inset 0 0 0 1px var(--ur-accent-border);
 }
