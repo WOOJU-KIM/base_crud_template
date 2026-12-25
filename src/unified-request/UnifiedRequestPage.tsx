@@ -32,7 +32,7 @@ import './unifiedRequest.css';
  * - 맨 우측 sticky '유효성 체크' 컬럼이 셀 입력마다 자동 검증한다.
  * 디자인은 WOODY가 준 SEMI-FLOW Request & MDM Suite HTML의 디자인 언어
  * (slate 캔버스, 흰 rounded-xl 카드, 섹션 헤더 스트립+번호 배지, 3열 조건,
- * 메타 바, 스프레드시트 툴바/요약 바, 제출 도크)를 Astryx 컴포넌트/토큰으로 재현했다.
+ * 스프레드시트 툴바/요약 바, 제출 도크)를 Astryx 컴포넌트/토큰으로 재현했다.
  * 데이터는 샘플(시뮬레이션)이다.
  */
 
@@ -291,9 +291,6 @@ export function UnifiedRequestPage() {
   };
 
   const typeVariant = 'blue';
-  // SEMI-FLOW 원본의 메타 바(선택 완료도·예상 TAT) 계산
-  const filledCond = condDefs.filter((d) => (cond[d.key] ?? '').trim()).length;
-  const slaLabel = isDc ? cond.priority : cond.sla;
   const okCount = checks.filter((c) => c.state === 'ok').length;
 
   const stickyColumns = useTableStickyColumns<Row>({ endKeys: ['__check'] });
@@ -423,7 +420,7 @@ export function UnifiedRequestPage() {
                     <span className="ur-step ur-step-1">1</span>
                     <span className="ur-sec-title">의뢰 기본 조건 설정</span>
                     <span className="ur-sec-sub">
-                      {condDefs.length}개 조건 · 선택 즉시 SLA·TAT 계산
+                      {condDefs.length}개 조건
                     </span>
                     <Badge variant="neutral" label="샘플 데이터" />
                   </HStack>
@@ -473,31 +470,6 @@ export function UnifiedRequestPage() {
                       </VStack>
                     ))}
                   </Grid>
-                </div>
-                <div className="ur-meta-bar">
-                  <HStack gap={4} vAlign="center">
-                    <span>
-                      적용 SLA <strong>{slaLabel || '미선택'}</strong>
-                    </span>
-                    <span className="ur-meta-sep" aria-hidden />
-                    <span>
-                      {isDc ? '접수 경로' : '담당 Lab'}{' '}
-                      <strong>{isDc ? cond.route : cond.lab}</strong>
-                    </span>
-                  </HStack>
-                  <HStack gap={2} vAlign="center">
-                    <span className="ur-meta-label">선택 완료도</span>
-                    <span className="ur-progress">
-                      <span
-                        style={{
-                          width: `${(filledCond / condDefs.length) * 100}%`,
-                        }}
-                      />
-                    </span>
-                    <strong className="ur-meta-ok">
-                      {filledCond}/{condDefs.length}
-                    </strong>
-                  </HStack>
                 </div>
               </Card>
 

@@ -132,22 +132,6 @@
   background: var(--color-background-surface);
 }
 
-/* 메타 바: px-4 py-2 bg-slate-50 border-t text-[11px] + emerald 진행바 */
-.ur-meta-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 16px;
-  background: var(--ur-strip);
-  border-top: 1px solid var(--ur-line);
-  font-size: 11px;
-  color: var(--color-text-secondary);
-}
-.ur-meta-bar strong {
-  color: var(--color-text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
 .ur-meta-accent {
   color: var(--ur-accent-text) !important;
 }
@@ -156,25 +140,6 @@
 }
 .ur-meta-bad {
   color: var(--color-text-error);
-}
-.ur-meta-label {
-  font-weight: 600;
-}
-.ur-progress {
-  display: inline-block;
-  width: 96px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--color-border-emphasized);
-  overflow: hidden;
-  vertical-align: middle;
-}
-.ur-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: 9999px;
-  background: var(--color-success);
-  transition: width 0.2s ease;
 }
 
 /* 툴바 버튼: 행 추가=slate-900, 복제/삭제=white border-slate-200, rounded-lg text-xs */
@@ -381,7 +346,6 @@
 .ur-cond-body{padding:12px 16px 14px}
 .ur-cond-label{font-size:12px;color:var(--color-text-primary)}
 .ur-cond-body .astryx-selector{padding:7px 10px!important;font-size:13px;border-color:var(--color-border-emphasized)}
-.ur-meta-bar{padding:7px 16px;font-size:12px}
 .ur-toolbar{gap:8px}
 .ur-hint{padding:3px 8px;font-size:11px}
 .ur-scroll{
@@ -426,10 +390,8 @@
 .ur-cond-body{padding:14px 16px 16px}
 .ur-cond-body .astryx-selector{min-height:38px;border-radius:8px!important}
 .ur-cond-body .astryx-selector:hover{border-color:var(--ur-accent-border)}
-.ur-meta-bar{padding:8px 16px}
 .ur-meta-sep{display:inline-block;width:1px;height:12px;margin:0 2px;background:var(--color-border-emphasized);vertical-align:-1px}
 .ur-meta-warn{color:var(--color-text-warning,#b45309)}
-.ur-progress{width:128px;height:7px}
 /* 툴바: 행 추가는 액센트, 제출 버튼과 경쟁하는 검정 제거 */
 .ur-root .ur-btn-add{background:var(--ur-accent);color:#fff;border-radius:8px!important;font-size:12px;font-weight:700;padding:6px 12px!important}
 .ur-root .ur-btn-add:hover{filter:brightness(1.07)}
@@ -475,5 +437,4 @@
 
 /* v3 2차: 유효성 pill 축소, 메타 간격 */
 .ur-check{width:fit-content!important;min-width:94px}
-.ur-meta-bar strong{margin-left:5px}
 .ur-dock-summary strong{margin-left:3px}
