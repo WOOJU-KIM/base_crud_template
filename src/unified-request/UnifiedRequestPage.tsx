@@ -290,7 +290,7 @@ export function UnifiedRequestPage() {
     return null;
   };
 
-  const typeVariant = isDc ? 'blue' : 'teal';
+  const typeVariant = 'blue';
   // SEMI-FLOW 원본의 메타 바(선택 완료도·예상 TAT) 계산
   const filledCond = condDefs.filter((d) => (cond[d.key] ?? '').trim()).length;
   const slaLabel = isDc ? cond.priority : cond.sla;
@@ -430,7 +430,7 @@ export function UnifiedRequestPage() {
                   <HStack gap={2} vAlign="center">
                     {otherCount > 0 && (
                       <Badge
-                        variant={isDc ? 'teal' : 'blue'}
+                        variant="blue"
                         label={`${isDc ? '평가·분석' : 'DC 공정 측정'} 초안 ${otherCount}행`}
                       />
                     )}
@@ -634,7 +634,7 @@ export function UnifiedRequestPage() {
                       label="최종 의뢰 제출하기"
                       size="sm"
                       variant="primary"
-                      className={`ur-submit-btn${isDc ? '' : ' ur-submit-eval'}`}
+                      className="ur-submit-btn"
                       onClick={trySubmit}
                     />
                   </HStack>
@@ -708,7 +708,7 @@ export function UnifiedRequestPage() {
                 <Button
                   label="제출"
                   variant="primary"
-                  className={`ur-submit-btn${isDc ? '' : ' ur-submit-eval'}`}
+                  className="ur-submit-btn"
                   onClick={() => {
                     setConfirmOpen(false);
                     setNotice(

@@ -5,7 +5,7 @@
  * 흰 rounded-xl 카드 + slate-50 섹션 헤더 스트립 + 번호 배지, 3열 조건 그리드,
  * 메타 바, 스프레드시트(36px 셀·borderless 입력·slate-100 머리행), 제출 도크.
  * 색은 전부 Astryx 토큰(color-mix)으로 만들어 다크 모드도 따라간다.
- * DC=파랑, 평가·분석=청록(다른 페이지 팔레트 유지).
+ * DC·평가·분석 모두 파랑(원본 SEMI-FLOW sapphire). 유형 구분은 토글/배지 문구로.
  */
 .ur-root {
   height: 100%;
@@ -31,18 +31,6 @@
     var(--color-background-body)
   );
 }
-.ur-root[data-req-type='eval'] {
-  --ur-accent: var(--color-data-categorical-teal);
-  --ur-accent-text: var(--color-text-teal);
-  --ur-accent-bg: var(--color-background-teal);
-  --ur-accent-border: var(--color-border-teal);
-  --ur-strip: color-mix(
-    in srgb,
-    var(--color-background-teal) 12%,
-    var(--color-background-surface)
-  );
-}
-
 /* 카드: bg-white rounded-xl border-slate-200 shadow-xs */
 .ur-root .ur-card {
   background: var(--color-background-surface);
@@ -354,12 +342,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.ur-root[data-req-type='eval'] .ur-submit-btn,
-.ur-submit-btn.ur-submit-eval {
-  background: var(--color-data-categorical-teal);
-  box-shadow: 0 4px 14px
-    color-mix(in srgb, var(--color-data-categorical-teal) 25%, transparent);
 }
 .ur-root .ur-submit-btn::after {
   content: 'Ctrl+Enter';
