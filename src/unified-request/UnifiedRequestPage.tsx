@@ -1,4 +1,27 @@
 import { useMemo, useRef, useState } from 'react';
+import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
+import { VStack } from '@astryxdesign/core/VStack';
+import { HStack } from '@astryxdesign/core/HStack';
+import { StackItem } from '@astryxdesign/core/Stack';
+import { Card } from '@astryxdesign/core/Card';
+import { Grid } from '@astryxdesign/core/Grid';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { Selector } from '@astryxdesign/core/Selector';
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from '@astryxdesign/core/SegmentedControl';
+import {
+  Table,
+  pixel,
+  useTableStickyColumns,
+  type TableColumn,
+} from '@astryxdesign/core/Table';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import './unifiedRequest.css';
 
 /**
@@ -76,11 +99,11 @@ const DC_COLS = [
   { key: 'product', label: '제품', w: 160, required: true },
   { key: 'step', label: '공정 스텝', w: 140, required: true },
   { key: 'slots', label: 'Wafer / Slot', w: 120, required: true },
-  { key: 'card', label: '프로브카드', w: 150, required: true },
-  { key: 'program', label: '프로그램', w: 190, required: true },
-  { key: 'module', label: '모듈', w: 120, required: true },
-  { key: 'param', label: '파라미터', w: 120, required: true },
-  { key: 'equip', label: '설비', w: 140, required: false },
+  { key: 'card', label: '프로브카드', w: 175, required: true },
+  { key: 'program', label: '프로그램', w: 215, required: true },
+  { key: 'module', label: '모듈', w: 145, required: true },
+  { key: 'param', label: '파라미터', w: 135, required: true },
+  { key: 'equip', label: '설비', w: 165, required: false },
   { key: 'note', label: '비고', w: 180, required: false },
 ] as const;
 
@@ -159,7 +182,7 @@ export function UnifiedRequestPage() {
   const [evalRows, setEvalRows] = useState<Row[]>(initialEvalRows);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const cellRefs = useRef(new Map<string, HTMLInputElement | HTMLSelectElement>());
+  const cellRefs = useRef(new Map<string, HTMLElement>());
 
   const isDc = type === 'dc';
   const cols = isDc ? DC_COLS : EVAL_COLS;
@@ -245,160 +268,340 @@ export function UnifiedRequestPage() {
     return null;
   };
 
+  const stickyColumns = useTableStickyColumns<Row>({ endKeys: ['__check'] });
+  const otherRows = isDc ? evalRows : dcRows;
+  const otherCount = otherRows.filter((r) =>
+    Object.entries(r).some(([k, v]) => k !== 'id' && v),
+  ).length;
+
+  const columns: TableColumn<Row>[] = [
+    {
+      key: '__num',
+      header: '#',
+      width: pixel(44),
+      align: 'center',
+      resizable: false,
+      renderCell: (row) => (
+        <Text type="supporting" color="secondary">
+          {rows.findIndex((r) => r.id === row.id) + 1}
+        </Text>
+      ),
+    },
+    ...cols.map((c): TableColumn<Row> => ({
+      key: c.key,
+      header: `${c.label}${c.required ? ' *' : ''}`,
+      width: pixel(c.w),
+      renderCell: (row) => {
+        const ri = rows.findIndex((r) => r.id === row.id);
+        const check = checks[ri];
+        const bad =
+          check?.firstKey === c.key &&
+          (check.state === 'error' || check.state === 'incomplete');
+        const opts = optionsFor(row, c.key);
+        const refCb = (el: HTMLElement | null) => {
+          if (el) cellRefs.current.set(`${row.id}:${c.key}`, el);
+        };
+        if (opts && isDc && c.key !== 'lot') {
+          return (
+            <Selector
+              ref={refCb}
+              label={c.label}
+              isLabelHidden
+              size="sm"
+              width="100%"
+              placeholder="선택하세요"
+              value={row[c.key] || undefined}
+              status={bad ? { type: 'error' } : undefined}
+              options={opts.map((o) => ({ value: o, label: o }))}
+              onChange={(v) => onCellChange(row, c.key, v)}
+            />
+          );
+        }
+        return (
+          <TextInput
+            ref={refCb}
+            label={c.label}
+            isLabelHidden
+            size="sm"
+            width="100%"
+            value={row[c.key] ?? ''}
+            status={bad ? { type: 'error' } : undefined}
+            // 자동완성 후보(datalist) — Astryx TextInput에 후보 목록 prop이 없어 네이티브 list로 연결
+            {...(opts ? { list: `ur-${c.key}-list` } : {})}
+            onChange={(v) => onCellChange(row, c.key, v)}
+            onEnter={() => onCellEnter(row, c.key, row[c.key] ?? '')}
+          />
+        );
+      },
+    })),
+    {
+      key: '__check',
+      header: '유효성 체크',
+      width: pixel(300),
+      resizable: false,
+      renderCell: (row) => {
+        const ri = rows.findIndex((r) => r.id === row.id);
+        const check = checks[ri];
+        const variant =
+          check.state === 'ok'
+            ? 'success'
+            : check.state === 'error'
+              ? 'error'
+              : check.state === 'wait'
+                ? 'neutral'
+                : 'warning';
+        return (
+          <HStack gap={1} vAlign="center">
+            <Badge variant={variant} style={{ flex: 'none' }} label={check.state === 'ok' ? '통과' : check.state === 'error' ? '오류' : check.state === 'incomplete' ? '미완료' : check.state === 'warn' ? '확인 필요' : '대기'} />
+            <Button
+              label={check.label}
+              variant="ghost"
+              size="sm"
+              className="ur-check-btn"
+              onClick={() => focusCell(row.id, check.firstKey)}
+            />
+          </HStack>
+        );
+      },
+    },
+  ];
+
   return (
     <div
       className="ur-root"
       onKeyDown={(e) => {
-        if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); trySubmit(); }
+        if (e.ctrlKey && e.key === 'Enter') {
+          e.preventDefault();
+          trySubmit();
+        }
       }}
     >
-      <section className="ur-card ur-cond">
-        <header className="ur-card-head">
-          <strong>의뢰 조건</strong>
-          <span className="ur-sim">샘플 데이터 · 시뮬레이션</span>
-          <div className="ur-toggle" role="tablist" aria-label="의뢰 유형">
-            {([['dc', 'DC 공정 측정', dcRows], ['eval', '평가·분석', evalRows]] as const).map(([t, label, rs]) => (
-              <button key={t} type="button" className={type === t ? 'is-on' : ''} onClick={() => setType(t)}>
-                {label}
-                {type !== t && rs.some((r) => Object.values(r).some((v) => v && v !== r.id)) && (
-                  <span className="ur-badge">{rs.filter((r) => Object.entries(r).some(([k, v]) => k !== 'id' && v)).length}행</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </header>
-        <div className="ur-cond-grid">
-          {condDefs.map((d, i) => (
-            <label key={d.key} className="ur-field">
-              <span>{String(i + 1).padStart(2, '0')} {d.label}</span>
-              <select value={cond[d.key]} onChange={(e) => setCond((p) => ({ ...p, [d.key]: e.target.value }))}>
-                {d.options.map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
-      </section>
-
-      <section className="ur-card ur-grid-card">
-        <header className="ur-card-head">
-          <strong>의뢰 항목</strong>
-          <span className="ur-sim">{isDc ? 'Lot 입력 후 Enter를 누르면 자동 조회됩니다' : '디바이스 입력 후 Enter를 누르면 기준정보가 채워집니다 · 엑셀 붙여넣기 가능'}</span>
-          <div className="ur-tools">
-            <button type="button" onClick={() => setRows((p) => [...p, emptyRow(cols)])}>행 추가</button>
-            <button type="button" onClick={() => setRows((p) => [...p, { ...p[p.length - 1], id: uid() }])}>행 복제</button>
-            <button type="button" onClick={() => setRows((p) => (p.length > 1 ? p.slice(0, -1) : p))}>행 삭제</button>
-          </div>
-        </header>
-        <div className="ur-scroll" onPaste={onPaste}>
-          <table className="ur-table">
-            <thead>
-              <tr>
-                <th className="ur-num">#</th>
-                {cols.map((c) => <th key={c.key} style={{ width: c.w }}>{c.label}{c.required ? ' *' : ''}</th>)}
-                <th className="ur-check-col">유효성 체크</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, ri) => {
-                const check = checks[ri];
-                return (
-                  <tr key={row.id}>
-                    <td className="ur-num">{ri + 1}</td>
-                    {cols.map((c) => {
-                      const opts = optionsFor(row, c.key);
-                      const bad = check.firstKey === c.key && (check.state === 'error' || check.state === 'incomplete');
-                      const common = {
-                        value: row[c.key] ?? '',
-                        className: bad ? 'is-bad' : '',
-                        ref: (el: HTMLInputElement | HTMLSelectElement | null) => {
-                          if (el) cellRefs.current.set(`${row.id}:${c.key}`, el);
-                        },
-                        onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
-                          if (e.key === 'Enter') { e.preventDefault(); onCellEnter(row, c.key, (e.target as HTMLInputElement).value); }
-                        },
-                      };
-                      return (
-                        <td key={c.key}>
-                          {opts && isDc && c.key !== 'lot' ? (
-                            <select {...common} onChange={(e) => onCellChange(row, c.key, e.target.value)}>
-                              <option value="">선택하세요</option>
-                              {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-                            </select>
-                          ) : (
-                            <>
-                              <input
-                                {...common}
-                                list={opts ? `ur-${c.key}-list` : undefined}
-                                onChange={(e) => onCellChange(row, c.key, e.target.value)}
-                              />
-                              {opts && ri === 0 && (
-                                <datalist id={`ur-${c.key}-list`}>
-                                  {opts.map((o) => <option key={o} value={o} />)}
-                                </datalist>
-                              )}
-                            </>
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="ur-check-col">
-                      <button
-                        type="button"
-                        className={`ur-check is-${check.state}`}
-                        onClick={() => focusCell(row.id, check.firstKey)}
-                        title={check.label}
+      <Layout
+        content={
+          <LayoutContent padding={3}>
+            <VStack gap={3} height="100%" minHeight={0}>
+              <Card padding={3}>
+                <VStack gap={2}>
+                  <HStack hAlign="between" vAlign="center">
+                    <HStack gap={2} vAlign="center">
+                      <Heading level={5}>의뢰 조건</Heading>
+                      <Badge variant="neutral" label="샘플 데이터 · 시뮬레이션" />
+                    </HStack>
+                    <HStack gap={2} vAlign="center">
+                      {otherCount > 0 && (
+                        <Badge
+                          variant="blue"
+                          label={`${isDc ? '평가·분석' : 'DC 공정 측정'} 초안 ${otherCount}행`}
+                        />
+                      )}
+                      <SegmentedControl
+                        label="의뢰 유형"
+                        size="sm"
+                        value={type}
+                        onChange={(v) => setType(v as ReqType)}
                       >
-                        {check.label}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                        <SegmentedControlItem value="dc" label="DC 공정 측정" />
+                        <SegmentedControlItem value="eval" label="평가·분석" />
+                      </SegmentedControl>
+                    </HStack>
+                  </HStack>
+                  <Grid columns={4} gap={2}>
+                    {condDefs.map((d, i) => (
+                      <Selector
+                        key={d.key}
+                        label={`${String(i + 1).padStart(2, '0')} ${d.label}`}
+                        size="sm"
+                        width="100%"
+                        value={cond[d.key]}
+                        options={d.options.map((o) => ({ value: o, label: o }))}
+                        onChange={(v) =>
+                          setCond((p) => ({ ...p, [d.key]: v }))
+                        }
+                      />
+                    ))}
+                  </Grid>
+                </VStack>
+              </Card>
 
-      <footer className="ur-dock">
-        <span>
-          {notice || (isDc
-            ? `입력 ${activeCount}행 · 누적 측정 Wafer ${dcWafers}매`
-            : `입력 ${activeCount}행 · 예상 비용 ₩${evalCost.toLocaleString()}`)}
-        </span>
-        <button type="button" className="ur-ghost" onClick={() => { setRows([emptyRow(cols)]); setNotice(''); }}>초기화</button>
-        <button type="button" className="ur-submit" onClick={trySubmit}>의뢰 제출 (Ctrl+Enter)</button>
-      </footer>
+              <StackItem size="fill">
+                <Card padding={0} height="100%">
+                  <VStack gap={0} height="100%" minHeight={0}>
+                    <HStack
+                      hAlign="between"
+                      vAlign="center"
+                      padding={3}
+                      paddingBlock={2}
+                    >
+                      <HStack gap={2} vAlign="center">
+                        <Heading level={5}>의뢰 항목</Heading>
+                        <Text type="supporting" color="secondary">
+                          {isDc
+                            ? 'Lot 입력 후 Enter를 누르면 자동 조회됩니다'
+                            : '디바이스 입력 후 Enter를 누르면 기준정보가 채워집니다 · 엑셀 붙여넣기 가능'}
+                        </Text>
+                      </HStack>
+                      <HStack gap={1}>
+                        <Button
+                          label="행 추가"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            setRows((p) => [...p, emptyRow(cols)])
+                          }
+                        />
+                        <Button
+                          label="행 복제"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            setRows((p) => [
+                              ...p,
+                              { ...p[p.length - 1], id: uid() },
+                            ])
+                          }
+                        />
+                        <Button
+                          label="행 삭제"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            setRows((p) => (p.length > 1 ? p.slice(0, -1) : p))
+                          }
+                        />
+                      </HStack>
+                    </HStack>
+                    {/* 스프레드시트 내부 스크롤 전용 영역 (페이지 스크롤 없음) */}
+                    <div className="ur-scroll" onPaste={onPaste}>
+                      <Table
+                        idKey="id"
+                        data={rows}
+                        columns={columns}
+                        density="compact"
+                        dividers="grid"
+                        plugins={{ stickyColumns }}
+                      />
+                      {cols.map((c) => {
+                        const opts = optionsFor(rows[0] ?? emptyRow(cols), c.key);
+                        return opts && !(isDc && c.key !== 'lot') ? (
+                          <datalist key={c.key} id={`ur-${c.key}-list`}>
+                            {opts.map((o) => (
+                              <option key={o} value={o} />
+                            ))}
+                          </datalist>
+                        ) : null;
+                      })}
+                    </div>
+                  </VStack>
+                </Card>
+              </StackItem>
 
-      {confirmOpen && (
-        <div className="ur-overlay" role="dialog" aria-modal="true" aria-label="제출 확인">
-          <div className="ur-modal">
-            <h3>{isDc ? 'DC 공정 측정' : '평가·분석'} 의뢰를 제출하시겠습니까?</h3>
-            <dl>
-              {condDefs.map((d) => (
-                <div key={d.key}><dt>{d.label}</dt><dd>{cond[d.key]}</dd></div>
-              ))}
-              <div><dt>항목</dt><dd>{activeCount}행{isDc ? ` · 누적 측정 Wafer ${dcWafers}매` : ` · 예상 비용 ₩${evalCost.toLocaleString()}`}</dd></div>
-              {checks.some((c) => c.state === 'warn') && (
-                <div><dt>확인 필요</dt><dd>{checks.filter((c) => c.state === 'warn').length}건 (기준정보에 없는 값 포함)</dd></div>
-              )}
-            </dl>
-            <div className="ur-modal-btns">
-              <button type="button" className="ur-ghost" onClick={() => setConfirmOpen(false)}>취소</button>
-              <button
-                type="button"
-                className="ur-submit"
-                autoFocus
-                onClick={() => {
-                  setConfirmOpen(false);
-                  setNotice(`접수 완료 — ${isDc ? 'DC 공정 측정' : '평가·분석'} 의뢰 ${activeCount}행이 접수됐습니다. (시뮬레이션)`);
-                }}
-              >
-                제출
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <Card padding={2}>
+                <HStack hAlign="between" vAlign="center" gap={2}>
+                  <Text type="supporting">
+                    {notice ||
+                      (isDc
+                        ? `입력 ${activeCount}행 · 누적 측정 Wafer ${dcWafers}매`
+                        : `입력 ${activeCount}행 · 예상 비용 ₩${evalCost.toLocaleString()}`)}
+                  </Text>
+                  <HStack gap={1}>
+                    <Button
+                      label="초기화"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setRows([emptyRow(cols)]);
+                        setNotice('');
+                      }}
+                    />
+                    <Button
+                      label="의뢰 제출 (Ctrl+Enter)"
+                      size="sm"
+                      variant="primary"
+                      onClick={trySubmit}
+                    />
+                  </HStack>
+                </HStack>
+              </Card>
+            </VStack>
+          </LayoutContent>
+        }
+      />
+
+      <Dialog
+        isOpen={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        width={560}
+        purpose="form"
+      >
+        <Layout
+          defaultHasDividers
+          header={
+            <DialogHeader
+              title={`${isDc ? 'DC 공정 측정' : '평가·분석'} 의뢰를 제출하시겠습니까?`}
+              onOpenChange={setConfirmOpen}
+            />
+          }
+          content={
+            <LayoutContent>
+              <VStack gap={2}>
+                {condDefs.map((d) => (
+                  <HStack key={d.key} gap={3}>
+                    <StackItem size="static">
+                      <Text type="supporting" color="secondary">
+                        {d.label}
+                      </Text>
+                    </StackItem>
+                    <Text type="supporting">{cond[d.key]}</Text>
+                  </HStack>
+                ))}
+                <HStack gap={3}>
+                  <Text type="supporting" color="secondary">
+                    항목
+                  </Text>
+                  <Text type="supporting">
+                    {activeCount}행
+                    {isDc
+                      ? ` · 누적 측정 Wafer ${dcWafers}매`
+                      : ` · 예상 비용 ₩${evalCost.toLocaleString()}`}
+                  </Text>
+                </HStack>
+                {checks.some((c) => c.state === 'warn') && (
+                  <HStack gap={3}>
+                    <Text type="supporting" color="secondary">
+                      확인 필요
+                    </Text>
+                    <Badge
+                      variant="warning"
+                      label={`${checks.filter((c) => c.state === 'warn').length}건 (기준정보에 없는 값 포함)`}
+                    />
+                  </HStack>
+                )}
+              </VStack>
+            </LayoutContent>
+          }
+          footer={
+            <LayoutFooter>
+              <HStack gap={2} hAlign="end">
+                <Button
+                  label="취소"
+                  variant="secondary"
+                  onClick={() => setConfirmOpen(false)}
+                />
+                <Button
+                  label="제출"
+                  variant="primary"
+                  onClick={() => {
+                    setConfirmOpen(false);
+                    setNotice(
+                      `접수 완료 — ${isDc ? 'DC 공정 측정' : '평가·분석'} 의뢰 ${activeCount}행이 접수됐습니다. (시뮬레이션)`,
+                    );
+                  }}
+                />
+              </HStack>
+            </LayoutFooter>
+          }
+        />
+      </Dialog>
     </div>
   );
 }

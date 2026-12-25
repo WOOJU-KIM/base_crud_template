@@ -1,129 +1,30 @@
-/* 통합 의뢰 — 페이지 스크롤 없이 스프레드시트 내부만 스크롤 */
+/*
+ * 통합 의뢰 — Astryx 컴포넌트로 표현할 수 없는 부분만 남긴 최소 CSS.
+ * 1) 페이지 스크롤 금지 + 스프레드시트 내부 스크롤 영역 높이 체인
+ * 2) Astryx Table 머리행 sticky (내부 스크롤 시 헤더 고정)
+ * 3) 유효성 체크 버튼 긴 문구 말줄임
+ * 우측 유효성 컬럼 고정은 Astryx Table stickyColumns 플러그인이 담당한다.
+ */
 .ur-root {
   height: 100%;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  box-sizing: border-box;
   overflow: hidden;
-  background: var(--color-surface, #fff);
-  color: var(--color-text, #1c2330);
-  font-size: 13px;
 }
-[data-theme="dark"] .ur-root { background: var(--color-surface, #16181d); }
-
-.ur-card {
-  border: 1px solid var(--color-border-subtle, rgba(128,128,128,.25));
-  border-radius: 10px;
-  background: var(--color-surface-elevated, #fff);
-  display: flex;
-  flex-direction: column;
+.ur-scroll {
+  flex: 1;
   min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
-[data-theme="dark"] .ur-card { background: var(--color-surface-elevated, #1f2229); }
-.ur-grid-card { flex: 1; min-height: 0; }
-
-.ur-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,.2));
+.ur-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
-.ur-sim { color: var(--color-text-secondary, #5a6270); font-size: 12px; }
-
-.ur-toggle { margin-left: auto; display: flex; border: 1px solid var(--color-border-subtle, rgba(128,128,128,.35)); border-radius: 8px; overflow: hidden; }
-.ur-toggle button {
-  border: 0; background: transparent; padding: 5px 12px; cursor: pointer;
-  font-size: 12px; color: inherit; display: inline-flex; gap: 6px; align-items: center;
+.ur-check-btn {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.ur-toggle button.is-on { background: #2563eb; color: #fff; font-weight: 600; }
-.ur-badge { background: rgba(37,99,235,.15); color: #2563eb; border-radius: 999px; padding: 0 6px; font-size: 11px; }
-
-.ur-cond-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 12px;
-  padding: 10px 12px;
-}
-.ur-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ur-field span { font-size: 12px; color: var(--color-text-secondary, #5a6270); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ur-field select,
-.ur-table input,
-.ur-table select {
-  width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px;
-  border: 1px solid var(--color-border-subtle, rgba(128,128,128,.35));
-  border-radius: 6px; background: transparent; color: inherit; font-size: 13px;
-}
-.ur-table input.is-bad, .ur-table select.is-bad { border-color: #dc2626; background: rgba(220,38,38,.06); }
-
-.ur-tools { margin-left: auto; display: flex; gap: 6px; }
-.ur-tools button, .ur-ghost {
-  border: 1px solid var(--color-border-subtle, rgba(128,128,128,.35));
-  background: transparent; color: inherit; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 12px;
-}
-
-.ur-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.ur-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; min-width: 100%; }
-.ur-table th, .ur-table td {
-  padding: 4px 6px; text-align: left; white-space: nowrap;
-  border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,.16));
-  border-right: 1px solid var(--color-border-subtle, rgba(128,128,128,.12));
-}
-.ur-table thead th {
-  position: sticky; top: 0; z-index: 3; height: 34px;
-  background: var(--color-surface-elevated, #f7f8fa);
-  font-size: 12px; color: var(--color-text-secondary, #5a6270);
-}
-[data-theme="dark"] .ur-table thead th { background: var(--color-surface-elevated, #23262e); }
-.ur-num { width: 38px; text-align: center !important; color: var(--color-text-secondary, #5a6270); }
-.ur-check-col {
-  position: sticky; right: 0; z-index: 2; width: 300px; min-width: 300px;
-  background: var(--color-surface-elevated, #fff);
-  box-shadow: -6px 0 8px -6px rgba(0,0,0,.18);
-}
-[data-theme="dark"] .ur-check-col { background: var(--color-surface-elevated, #1f2229); }
-thead .ur-check-col { z-index: 4; }
-
-.ur-check {
-  width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer;
-  font-size: 12px; padding: 4px 2px; color: inherit;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.ur-check.is-wait { color: var(--color-text-secondary, #8a93a3); }
-.ur-check.is-incomplete { color: #b45309; }
-.ur-check.is-error { color: #dc2626; font-weight: 600; }
-.ur-check.is-warn { color: #b45309; }
-.ur-check.is-ok { color: #15803d; }
-
-.ur-dock {
-  display: flex; align-items: center; gap: 8px;
-  border: 1px solid var(--color-border-subtle, rgba(128,128,128,.25));
-  border-radius: 10px; padding: 8px 12px;
-  background: var(--color-surface-elevated, #fff);
-}
-[data-theme="dark"] .ur-dock { background: var(--color-surface-elevated, #1f2229); }
-.ur-dock span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ur-submit {
-  border: 0; background: #2563eb; color: #fff; font-weight: 600;
-  border-radius: 6px; padding: 7px 16px; cursor: pointer; font-size: 13px;
-}
-
-.ur-overlay {
-  position: fixed; inset: 0; z-index: 80; background: rgba(15,23,42,.45);
-  display: flex; align-items: center; justify-content: center;
-}
-.ur-modal {
-  width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 80px); overflow: auto;
-  background: var(--color-surface, #fff); color: var(--color-text, #1c2330);
-  border-radius: 12px; padding: 18px 20px; box-shadow: 0 18px 48px rgba(0,0,0,.28);
-}
-[data-theme="dark"] .ur-modal { background: #1f2229; color: #e5e9f0; }
-.ur-modal h3 { margin: 0 0 12px; font-size: 16px; }
-.ur-modal dl { margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.ur-modal dl div { display: flex; gap: 12px; }
-.ur-modal dt { width: 150px; flex: none; color: var(--color-text-secondary, #5a6270); }
-.ur-modal dd { margin: 0; }
-.ur-modal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
