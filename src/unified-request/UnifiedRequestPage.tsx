@@ -268,6 +268,14 @@ export function UnifiedRequestPage() {
     return null;
   };
 
+  const priorityLabel = isDc ? cond.priority : cond.sla;
+  const priorityVariant = priorityLabel?.includes('Super')
+    ? 'red'
+    : priorityLabel?.includes('긴급')
+      ? 'orange'
+      : 'green';
+  const typeVariant = isDc ? 'blue' : 'purple';
+
   const stickyColumns = useTableStickyColumns<Row>({ endKeys: ['__check'] });
   const otherRows = isDc ? evalRows : dcRows;
   const otherCount = otherRows.filter((r) =>
@@ -344,13 +352,16 @@ export function UnifiedRequestPage() {
         const check = checks[ri];
         const variant =
           check.state === 'ok'
-            ? 'success'
+            ? 'green'
             : check.state === 'error'
-              ? 'error'
-              : check.state === 'wait'
-                ? 'neutral'
-                : 'warning';
+              ? 'red'
+              : check.state === 'incomplete'
+                ? 'orange'
+                : check.state === 'warn'
+                  ? 'warning'
+                  : 'neutral';
         return (
+          <div className={`ur-check ur-check-${check.state}`}>
           <HStack gap={1} vAlign="center">
             <Badge variant={variant} style={{ flex: 'none' }} label={check.state === 'ok' ? '통과' : check.state === 'error' ? '오류' : check.state === 'incomplete' ? '미완료' : check.state === 'warn' ? '확인 필요' : '대기'} />
             <Button
@@ -361,6 +372,7 @@ export function UnifiedRequestPage() {
               onClick={() => focusCell(row.id, check.firstKey)}
             />
           </HStack>
+          </div>
         );
       },
     },
@@ -369,6 +381,7 @@ export function UnifiedRequestPage() {
   return (
     <div
       className="ur-root"
+      data-req-type={type}
       onKeyDown={(e) => {
         if (e.ctrlKey && e.key === 'Enter') {
           e.preventDefault();
@@ -380,17 +393,23 @@ export function UnifiedRequestPage() {
         content={
           <LayoutContent padding={3}>
             <VStack gap={3} height="100%" minHeight={0}>
-              <Card padding={3}>
+              <Card padding={3} className="ur-cond-card">
                 <VStack gap={2}>
                   <HStack hAlign="between" vAlign="center">
                     <HStack gap={2} vAlign="center">
+                      <span className="ur-accent-dot" aria-hidden />
                       <Heading level={5}>의뢰 조건</Heading>
-                      <Badge variant="neutral" label="샘플 데이터 · 시뮬레이션" />
+                      <Badge
+                        variant={typeVariant}
+                        label={isDc ? 'DC 공정 측정' : '평가·분석'}
+                      />
+                      <Badge variant={priorityVariant} label={priorityLabel} />
+                      <Badge variant="orange" label="샘플 데이터 · 시뮬레이션" />
                     </HStack>
                     <HStack gap={2} vAlign="center">
                       {otherCount > 0 && (
                         <Badge
-                          variant="blue"
+                          variant={isDc ? 'purple' : 'blue'}
                           label={`${isDc ? '평가·분석' : 'DC 공정 측정'} 초안 ${otherCount}행`}
                         />
                       )}
@@ -424,7 +443,7 @@ export function UnifiedRequestPage() {
               </Card>
 
               <StackItem size="fill">
-                <Card padding={0} height="100%">
+                <Card padding={0} height="100%" className="ur-grid-card">
                   <VStack gap={0} height="100%" minHeight={0}>
                     <HStack
                       hAlign="between"
@@ -433,7 +452,14 @@ export function UnifiedRequestPage() {
                       paddingBlock={2}
                     >
                       <HStack gap={2} vAlign="center">
+                        <span className="ur-accent-dot" aria-hidden />
                         <Heading level={5}>의뢰 항목</Heading>
+                        <Badge variant={typeVariant} label={`입력 ${activeCount}행`} />
+                        {badCount > 0 ? (
+                          <Badge variant="red" label={`미완료·오류 ${badCount}건`} />
+                        ) : activeCount > 0 ? (
+                          <Badge variant="green" label="제출 가능" />
+                        ) : null}
                         <Text type="supporting" color="secondary">
                           {isDc
                             ? 'Lot 입력 후 Enter를 누르면 자동 조회됩니다'
@@ -445,6 +471,7 @@ export function UnifiedRequestPage() {
                           label="행 추가"
                           size="sm"
                           variant="secondary"
+                          className="ur-add-btn"
                           onClick={() =>
                             setRows((p) => [...p, emptyRow(cols)])
                           }
@@ -495,14 +522,20 @@ export function UnifiedRequestPage() {
                 </Card>
               </StackItem>
 
-              <Card padding={2}>
+              <Card padding={2} className="ur-foot-card">
                 <HStack hAlign="between" vAlign="center" gap={2}>
-                  <Text type="supporting">
-                    {notice ||
-                      (isDc
-                        ? `입력 ${activeCount}행 · 누적 측정 Wafer ${dcWafers}매`
-                        : `입력 ${activeCount}행 · 예상 비용 ₩${evalCost.toLocaleString()}`)}
-                  </Text>
+                  <HStack gap={2} vAlign="center">
+                    <Badge variant={typeVariant} label={`입력 ${activeCount}행`} />
+                    <Badge
+                      variant="teal"
+                      label={
+                        isDc
+                          ? `누적 측정 Wafer ${dcWafers}매`
+                          : `예상 비용 ₩${evalCost.toLocaleString()}`
+                      }
+                    />
+                    {notice ? <Text type="supporting">{notice}</Text> : null}
+                  </HStack>
                   <HStack gap={1}>
                     <Button
                       label="초기화"
@@ -517,6 +550,7 @@ export function UnifiedRequestPage() {
                       label="의뢰 제출 (Ctrl+Enter)"
                       size="sm"
                       variant="primary"
+                      className={`ur-submit-btn${isDc ? '' : ' ur-submit-eval'}`}
                       onClick={trySubmit}
                     />
                   </HStack>
@@ -590,6 +624,7 @@ export function UnifiedRequestPage() {
                 <Button
                   label="제출"
                   variant="primary"
+                  className={`ur-submit-btn${isDc ? '' : ' ur-submit-eval'}`}
                   onClick={() => {
                     setConfirmOpen(false);
                     setNotice(

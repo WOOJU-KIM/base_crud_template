@@ -28,3 +28,96 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/*
+ * 색 액센트 — Astryx 토큰만 사용한다. DC=파랑, 평가·분석=보라.
+ * 흰색 플랫 톤은 유지하고 카드 상단·머리행·상태·제출에만 절제해서 쓴다.
+ */
+.ur-root {
+  --ur-accent: var(--color-data-categorical-blue);
+  --ur-accent-text: var(--color-text-blue);
+  --ur-accent-bg: var(--color-background-blue);
+  --ur-accent-border: var(--color-border-blue);
+}
+.ur-root[data-req-type='eval'] {
+  --ur-accent: var(--color-data-categorical-purple);
+  --ur-accent-text: var(--color-text-purple);
+  --ur-accent-bg: var(--color-background-purple);
+  --ur-accent-border: var(--color-border-purple);
+}
+.ur-accent-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ur-accent);
+}
+.ur-cond-card {
+  border-top: 3px solid var(--ur-accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ur-accent-bg) 32%, var(--color-background-surface)),
+    var(--color-background-surface) 88px
+  );
+}
+.ur-grid-card {
+  border-top: 3px solid var(--ur-accent-border);
+}
+.ur-foot-card {
+  border-left: 3px solid var(--ur-accent);
+}
+/* 유형 토글 선택 상태 */
+.ur-root [role='radio'][aria-checked='true'],
+.ur-root [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ur-accent-bg) 55%, var(--color-background-surface));
+  color: var(--ur-accent-text);
+  box-shadow: inset 0 0 0 1px var(--ur-accent-border);
+}
+/* 스프레드시트 머리행·행 번호·호버 */
+.ur-scroll thead th {
+  background: color-mix(in srgb, var(--ur-accent-bg) 42%, var(--color-background-surface));
+  color: var(--ur-accent-text);
+  border-bottom: 2px solid var(--ur-accent-border);
+}
+.ur-scroll tbody td:first-child {
+  color: var(--ur-accent-text);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ur-accent-bg) 22%, var(--color-background-surface));
+}
+.ur-scroll tbody tr:hover td {
+  background: color-mix(in srgb, var(--ur-accent-bg) 16%, var(--color-background-surface));
+}
+/* 유효성 체크 상태 배경 */
+.ur-check {
+  border-radius: 8px;
+  padding: 2px 6px;
+}
+.ur-check-ok {
+  background: color-mix(in srgb, var(--color-success-muted) 45%, var(--color-background-surface));
+}
+.ur-check-error {
+  background: color-mix(in srgb, var(--color-error-muted) 55%, var(--color-background-surface));
+}
+.ur-check-incomplete,
+.ur-check-warn {
+  background: color-mix(in srgb, var(--color-warning-muted) 55%, var(--color-background-surface));
+}
+.ur-check-wait {
+  background: var(--color-background-muted);
+}
+/* 행 추가·제출 버튼 */
+.ur-add-btn {
+  color: var(--ur-accent-text);
+  box-shadow: inset 0 0 0 1px var(--ur-accent-border);
+}
+.ur-submit-btn {
+  background: var(--color-data-categorical-blue);
+  color: var(--color-on-dark, #fff);
+}
+.ur-root[data-req-type='eval'] .ur-submit-btn,
+.ur-submit-btn.ur-submit-eval {
+  background: var(--color-data-categorical-purple);
+}
+.ur-submit-btn:hover {
+  filter: brightness(1.08);
+}
