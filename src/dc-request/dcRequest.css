@@ -10,38 +10,45 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  padding: 16px;
   overflow: hidden;
   background: var(--color-background-surface, #ffffff);
   color: var(--color-text-primary, #171717);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
 }
 
-/* ---------- 1. 상단 타이틀 & 전역 액션 바 ---------- */
+/* ---------- 1. 상단 타이틀 & 전역 액션 바 (Test Plan tp-section-head 통일) ---------- */
 .dc-topbar {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-  background: var(--color-background-surface, #ffffff);
 }
 
 .dc-topbar-left {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+}
+
+.dc-topbar-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .dc-topbar-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
+  line-height: 1.3;
   letter-spacing: -0.01em;
   color: var(--color-text-primary, #171717);
   white-space: nowrap;
@@ -49,23 +56,23 @@
 
 .dc-topbar-sub {
   font-size: 12px;
-  color: var(--color-text-secondary, #6b7280);
-  white-space: nowrap;
+  color: var(--color-text-secondary, #737373);
 }
 
 .dc-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-/* ---------- 2. 8종 공통 헤더 Selector 스트립 ---------- */
+/* ---------- 2. 8종 공통 헤더 Selector 카드 (Test Plan 블루 틴트, 깔끔한 라운드) ---------- */
 .dc-header-panel {
   flex: 0 0 auto;
-  padding: 10px 16px 12px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-  background: var(--color-background-body, #f7f8fa);
+  padding: 12px 16px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border-blue, #a1caff) 70%, var(--color-background-surface, #ffffff));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-background-blue, #b9d7ff) 18%, var(--color-background-surface, #ffffff));
 }
 
 .dc-header-panel-bar {
@@ -73,7 +80,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .dc-header-panel.is-collapsed .dc-header-panel-bar {
@@ -83,10 +90,11 @@
 .dc-header-panel-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
+  gap: 7px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--color-text-secondary, #52525b);
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary, #171717);
   white-space: nowrap;
 }
 
@@ -103,7 +111,7 @@
 .dc-header-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 12px;
+  gap: 10px 14px;
 }
 
 @media (max-width: 1080px) {
@@ -116,7 +124,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .dc-selector-label {
@@ -130,26 +138,28 @@
 
 .dc-native-select {
   width: 100%;
-  height: 30px;
-  padding: 0 26px 0 9px;
+  height: 31px;
+  padding: 0 26px 0 10px;
   font-size: 12.5px;
   color: var(--color-text-primary, #171717);
   background-color: var(--color-background-surface, #ffffff);
   border: 1px solid var(--color-border, #d4d4d8);
-  border-radius: 6px;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-text-primary, #0f172a) 3%, transparent);
   outline: none;
   cursor: pointer;
   appearance: auto;
   text-overflow: ellipsis;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .dc-native-select:hover:not(:disabled) {
-  border-color: var(--color-text-secondary, #71717a);
+  border-color: color-mix(in srgb, var(--color-accent, #2563eb) 45%, var(--color-border, #94a3b8));
 }
 
 .dc-native-select:focus {
-  border-color: var(--color-data-categorical-blue, #2563eb);
+  border-color: var(--color-accent, #2563eb);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent, #2563eb) 15%, transparent);
 }
 
 .dc-native-select:disabled {
@@ -158,10 +168,9 @@
   background-color: var(--color-background-body, #f4f4f5);
 }
 
-/* ---------- 3. 알림 스트립 & 그리드 액션 툴바 ---------- */
+/* ---------- 3. 알림 스트립 & 독립 툴바 (Test Plan tp-toolbar 통일 — 표 바깥 상단 배치) ---------- */
 .dc-banner-wrap {
   flex: 0 0 auto;
-  padding: 8px 16px 0;
 }
 
 .dc-toolbar {
@@ -171,8 +180,36 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
+}
+
+.dc-toolbar-metrics {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--color-text-secondary, #737373);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dc-toolbar-metrics strong {
+  font-family: var(--dc-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text-primary, #171717);
+  margin-left: 2px;
+}
+
+/* ---------- 4. 독립 스프레드시트 프레임 (둥근 모서리 + 단일 스크롤) ---------- */
+.dc-grid-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 10px;
+  overflow: hidden;
   background: var(--color-background-surface, #ffffff);
 }
 
@@ -190,32 +227,6 @@
   margin: 0 2px;
 }
 
-.dc-sample-label {
-  font-size: 11.5px;
-  color: var(--color-text-secondary, #6b7280);
-  white-space: nowrap;
-}
-
-.dc-sample-chip {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 5px;
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: var(--color-background-body, #f7f8fa);
-  color: var(--color-text-primary, #171717);
-  font-family: var(--dc-mono);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
-}
-
-.dc-sample-chip:hover {
-  border-color: var(--color-data-categorical-blue, #2563eb);
-  background: var(--color-background-surface, #ffffff);
-}
-
 /* ---------- 4. 메인 스마트 스프레드시트 (단일 스크롤 컨테이너) ---------- */
 .dc-grid-scroll {
   flex: 1 1 auto;
@@ -228,7 +239,7 @@
 
 .dc-sheet {
   width: 100%;
-  min-width: 1320px;
+  min-width: 1290px;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -257,7 +268,7 @@
 }
 
 .dc-sheet tr.dc-group-row th.is-chain-group {
-  color: var(--color-data-categorical-blue, #2563eb);
+  color: var(--color-accent, #2563eb);
 }
 
 /* 2단 컬럼 헤더 */
@@ -391,7 +402,7 @@
 }
 
 .dc-cell-input:focus {
-  border-color: var(--color-data-categorical-blue, #2563eb);
+  border-color: var(--color-accent, #2563eb);
   background: var(--color-background-surface, #ffffff);
 }
 
@@ -494,7 +505,7 @@
 }
 
 .dc-cell-select:focus {
-  border-color: var(--color-data-categorical-blue, #2563eb);
+  border-color: var(--color-accent, #2563eb);
   background: var(--color-background-surface, #ffffff);
 }
 
@@ -525,7 +536,7 @@
 }
 
 .dc-picker-cell:focus-visible {
-  outline: 2px solid var(--color-data-categorical-blue, #2563eb);
+  outline: 2px solid var(--color-accent, #2563eb);
   outline-offset: -2px;
 }
 
@@ -579,14 +590,13 @@
   align-items: center;
 }
 
-/* 우측 고정 상태 & 행 액션 셀 */
-.dc-status-actions {
+/* 우측 고정 상태 셀 */
+.dc-status-only {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
   height: 100%;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
 .dc-status-pill {
@@ -650,39 +660,55 @@
   cursor: not-allowed;
 }
 
-/* ---------- 5. 하단 요약 푸터 바 ---------- */
-.dc-footer {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  padding: 8px 16px;
-  border-top: 1px solid var(--color-border, #e5e7eb);
-  background: var(--color-background-body, #f7f8fa);
-  font-size: 12px;
-  color: var(--color-text-secondary, #52525b);
-}
-
-.dc-footer-stats {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.dc-footer-stats strong {
-  color: var(--color-text-primary, #171717);
-}
-
-/* ---------- 6. 모달 내부 Astryx Table 음수 블리드(헤더 잘림) 방지 ---------- */
+/* ---------- 5. 모달 내부 Astryx Table 음수 블리드(헤더 잘림) 방지 및 선택 버튼 정규화 ---------- */
 .dc-modal-table-wrap {
   --container-padding-inline-start: 0px;
   --container-padding-inline-end: 0px;
   --container-padding-block-start: 0px;
   --container-padding-block-end: 0px;
   border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 320px;
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-modal-table-wrap td:first-child {
+  background: var(--color-background-surface, #ffffff);
+}
+
+.dc-modal-pick-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.dc-modal-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
   border-radius: 6px;
-  overflow: hidden;
+  border: 1px solid var(--color-border, #d4d4d8);
+  background: var(--color-background-surface, #ffffff);
+  color: var(--color-text-primary, #171717);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.dc-modal-pick-btn:hover {
+  background: var(--color-background-body, #f4f5f7);
+  border-color: var(--color-text-secondary, #71717a);
+}
+
+.dc-modal-pick-btn.is-selected {
+  border-color: var(--color-border-blue, #93c5fd);
+  background: var(--color-background-blue, #eff6ff);
+  color: var(--color-data-categorical-blue, #1d4ed8);
 }

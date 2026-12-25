@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
 import {
-  ArrowDownToLine,
   ChevronDown,
   ChevronUp,
   CopyPlus,
@@ -27,7 +26,6 @@ import {
   createEmptyDcRequestRow,
   createInitialDcRequestRows,
   DC_EQUIP_CATALOG,
-  DC_LOT_CATALOG,
   DC_PROBECARD_CATALOG,
   DC_PROGRAM_CATALOG,
   DEFAULT_HEADER_STATE,
@@ -192,36 +190,9 @@ export function DcMeasurementRequestPage() {
     setRows((prev) => [...prev, createEmptyDcRequestRow(newId)]);
   }, []);
 
-  const handleSplitCloneRow = useCallback(
-    (sourceRowId: string) => {
-      setRows((prev) => {
-        const idx = prev.findIndex((r) => r.id === sourceRowId);
-        if (idx === -1) return prev;
-        const src = prev[idx];
-        const cloned: DcRequestRow = {
-          ...src,
-          id: `dc-split-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 6)}`,
-          params: src.params.map((p) => ({ ...p })),
-          remark: src.resolvedLotId
-            ? `${src.resolvedLotId} Split 추가 조건`
-            : src.remark,
-        };
-        const next = [...prev];
-        next.splice(idx + 1, 0, cloned);
-        return next;
-      });
-      toast({
-        body: '동일 Lot Split 행이 바로 아래에 복제되었습니다. Wafer·온도·프로그램을 조정하세요.',
-      });
-    },
-    [toast]
-  );
-
-  const handleSplitCloneSelected = useCallback(() => {
+  const handleCopyAddSelected = useCallback(() => {
     if (selectedIds.size === 0) {
-      toast({ body: 'Split 복제할 행을 먼저 체크하세요.' });
+      toast({ body: '복사 추가할 행을 먼저 체크하세요.' });
       return;
     }
     setRows((prev) => {
@@ -231,117 +202,19 @@ export function DcMeasurementRequestPage() {
         if (selectedIds.has(r.id)) {
           next.push({
             ...r,
-            id: `dc-split-${Date.now()}-${Math.random()
+            id: `dc-copy-${Date.now()}-${Math.random()
               .toString(36)
               .slice(2, 6)}`,
             params: r.params.map((p) => ({ ...p })),
-            remark: r.resolvedLotId
-              ? `${r.resolvedLotId} Split 조건`
-              : r.remark,
           });
         }
       }
       return next;
     });
     toast({
-      body: `선택한 ${selectedIds.size}개 행의 Split 복제본을 추가했습니다.`,
+      body: `선택한 ${selectedIds.size}개 행을 아래에 복사 추가했습니다.`,
     });
   }, [selectedIds, toast]);
-
-  const handleFillDownSettings = useCallback(() => {
-    let copiedCount = 0;
-    let skippedIncompatible = 0;
-
-    setRows((prev) => {
-      const targetFilter =
-        selectedIds.size > 0
-          ? (r: DcRequestRow) => selectedIds.has(r.id)
-          : () => true;
-
-      let lastSource: DcRequestRow | null = null;
-
-      return prev.map((row) => {
-        if (row.resolvedLotId && row.programId && row.probeCardId && !lastSource) {
-          lastSource = row;
-          return row;
-        }
-
-        if (!lastSource || !row.resolvedLotId || !targetFilter(row)) {
-          return row;
-        }
-
-        if (row.id === lastSource.id) return row;
-
-        const cardOk = DC_PROBECARD_CATALOG.some(
-          (c) =>
-            c.cardId === lastSource!.probeCardId &&
-            c.compatibleProducts.includes(row.productCode) &&
-            c.compatibleSteps.includes(row.processStep)
-        );
-        const pgmOk = DC_PROGRAM_CATALOG.some(
-          (p) =>
-            p.programId === lastSource!.programId &&
-            p.compatibleProducts.includes(row.productCode) &&
-            p.compatibleSteps.includes(row.processStep)
-        );
-        const equipOk = DC_EQUIP_CATALOG.some(
-          (e) =>
-            e.equipId === lastSource!.equipId &&
-            e.supportedSteps.includes(row.processStep)
-        );
-
-        if (!cardOk || !pgmOk) {
-          skippedIncompatible += 1;
-          return {
-            ...row,
-            chuckTemp: lastSource.chuckTemp,
-            siteIds: [...lastSource.siteIds],
-            equipId: equipOk ? lastSource.equipId : row.equipId,
-          };
-        }
-
-        copiedCount += 1;
-        return {
-          ...row,
-          equipId: equipOk ? lastSource.equipId : row.equipId,
-          chuckTemp: lastSource.chuckTemp,
-          siteIds: [...lastSource.siteIds],
-          probeCardId: lastSource.probeCardId,
-          programId: lastSource.programId,
-          moduleIds: [...lastSource.moduleIds],
-          params: lastSource.params.map((p) => ({ ...p })),
-        };
-      });
-    });
-
-    if (copiedCount === 0 && skippedIncompatible === 0) {
-      toast({
-        body: '기준이 될 완성된 윗줄과 Lot 조회가 완료된 대상 행이 필요합니다.',
-      });
-    } else if (skippedIncompatible > 0) {
-      toast({
-        body: `호환 행 ${copiedCount}건 전체 채움 완료 (제품·스텝이 다른 ${skippedIncompatible}건은 온도·Site만 복사됨)`,
-      });
-    } else {
-      toast({
-        body: `윗줄의 측정 설정을 ${copiedCount}개 행에 일괄 채웠습니다.`,
-      });
-    }
-  }, [selectedIds, toast]);
-
-  const handleDeleteRow = useCallback((rowId: string) => {
-    setRows((prev) => {
-      const next = prev.filter((r) => r.id !== rowId);
-      return next.length > 0
-        ? next
-        : [createEmptyDcRequestRow(`dc-row-${Date.now()}`)];
-    });
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      next.delete(rowId);
-      return next;
-    });
-  }, []);
 
   const handleDeleteSelected = useCallback(() => {
     if (selectedIds.size === 0) return;
@@ -540,6 +413,17 @@ export function DcMeasurementRequestPage() {
     return warnings;
   }, [nonEmptyRows]);
 
+  const prevOverlapSigRef = useRef<string>('');
+  useEffect(() => {
+    const sig = overlapWarnings.join(' · ');
+    if (sig && sig !== prevOverlapSigRef.current) {
+      toast({
+        body: `동일 Lot 중복 Wafer Split 안내: ${sig} (의도된 다중 조건 비교 측정이면 그대로 제출 가능)`,
+      });
+    }
+    prevOverlapSigRef.current = sig;
+  }, [overlapWarnings, toast]);
+
   const handleOpenSubmitCheck = useCallback(() => {
     if (nonEmptyRows.length === 0) {
       toast({ body: '최소 1개 이상의 Lot 행을 입력하고 조회해 주세요.' });
@@ -613,13 +497,15 @@ export function DcMeasurementRequestPage() {
 
   return (
     <div className="dc-page">
-      {/* 1. 상단 타이틀 및 주요 액션 바 */}
+      {/* 1. 상단 타이틀 및 주요 액션 바 (Test Plan 헤더 구조 통일) */}
       <header className="dc-topbar">
         <div className="dc-topbar-left">
-          <h2 className="dc-topbar-title">DC 공정 측정의뢰 작성</h2>
-          <Badge variant="purple" label="소자평가 전용" />
+          <div className="dc-topbar-title-row">
+            <h2 className="dc-topbar-title">DC 공정 측정의뢰 작성</h2>
+            <Badge variant="blue" label="소자평가 전용" />
+          </div>
           <span className="dc-topbar-sub">
-            Lot 입력(Enter 조회) → 셀 클릭 팝업으로 순차 조건 지정
+            상단 8종 의뢰 조건을 선택한 뒤, 하단 스프레드시트에서 Lot 입력(Enter 조회) → 셀 클릭 팝업으로 측정 조건을 지정합니다.
           </span>
         </div>
 
@@ -830,7 +716,7 @@ export function DcMeasurementRequestPage() {
         )}
       </section>
 
-      {/* 접수 완료 / 중복 Split 안내 배너 */}
+      {/* 접수 완료 안내 배너 */}
       {lastSubmittedNo && (
         <div className="dc-banner-wrap">
           <Banner
@@ -844,20 +730,7 @@ export function DcMeasurementRequestPage() {
         </div>
       )}
 
-      {overlapWarnings.length > 0 && (
-        <div className="dc-banner-wrap">
-          <Banner
-            status="info"
-            collapsible={false}
-            title="동일 Lot 중복 Wafer Split 측정 안내"
-            description={`${overlapWarnings.join(
-              ' · '
-            )} — 의도된 다중 조건 비교 측정이면 그대로 제출할 수 있습니다.`}
-          />
-        </div>
-      )}
-
-      {/* 3. 그리드 액션 툴바 */}
+      {/* 3. 독립 그리드 액션 툴바 (좌측: 행 작업 버튼 / 우측: 작성 현황 지표) */}
       <div className="dc-toolbar">
         <div className="dc-toolbar-group">
           <Button
@@ -871,86 +744,54 @@ export function DcMeasurementRequestPage() {
             size="sm"
             variant="secondary"
             icon={<CopyPlus size={14} />}
-            label="Split 복제"
+            label="복사 추가"
             isDisabled={selectedIds.size === 0}
-            onClick={handleSplitCloneSelected}
+            onClick={handleCopyAddSelected}
           />
           <Button
             size="sm"
-            variant="secondary"
-            icon={<ArrowDownToLine size={14} />}
-            label="윗줄 설정 채우기"
-            onClick={handleFillDownSettings}
+            variant="destructive"
+            icon={<Trash2 size={14} />}
+            label={
+              selectedIds.size > 0
+                ? `선택 삭제 (${selectedIds.size})`
+                : '선택 삭제'
+            }
+            isDisabled={selectedIds.size === 0}
+            onClick={handleDeleteSelected}
           />
-          {selectedIds.size > 0 && (
-            <Button
-              size="sm"
-              variant="destructive"
-              icon={<Trash2 size={14} />}
-              label={`선택 삭제 (${selectedIds.size})`}
-              onClick={handleDeleteSelected}
-            />
-          )}
         </div>
 
-        <div className="dc-toolbar-group">
-          <span className="dc-sample-label">샘플 Lot 빠른 입력:</span>
-          {DC_LOT_CATALOG.slice(0, 4).map((lot) => (
-            <button
-              key={lot.lotId}
-              type="button"
-              className="dc-sample-chip"
-              title={`${lot.productCode} · ${lot.processStep} (${lot.availableSlots.length}매)`}
-              onClick={() => {
-                const emptyTarget = rows.find(
-                  (r) => !r.resolvedLotId && r.lotIdInput.trim() === ''
-                );
-                if (emptyTarget) {
-                  handleLookupLot(emptyTarget.id, lot.lotId);
-                } else {
-                  const newId = `dc-row-${Date.now()}`;
-                  setRows((prev) => [
-                    ...prev,
-                    {
-                      ...createEmptyDcRequestRow(newId),
-                      lotIdInput: lot.lotId,
-                      resolvedLotId: lot.lotId,
-                      productCode: lot.productCode,
-                      deviceFamily: lot.deviceFamily,
-                      processStep: lot.processStep,
-                      availableSlots: lot.availableSlots,
-                    },
-                  ]);
-                  toast({
-                    body: `새 행에 [${lot.lotId}] (${lot.productCode} / ${lot.processStep}) 조회 결과를 추가했습니다.`,
-                  });
-                }
-              }}
-            >
-              {lot.lotId}
-            </button>
-          ))}
+        <div className="dc-toolbar-metrics">
+          <span>
+            완료 <strong>{completedRows.length}</strong> / 작성중{' '}
+            <strong>{nonEmptyRows.length}</strong>행
+          </span>
+          <span>
+            누적 측정 Wafer <strong>{totalWafers}매</strong>
+          </span>
         </div>
       </div>
 
-      {/* 4. 메인 스마트 스프레드시트 (단일 스크롤, 잘림 0건, 좌우 Sticky 고정) */}
-      <div className="dc-grid-scroll">
+      {/* 4. 독립 스프레드시트 프레임 (둥근 모서리, 좌우 Sticky 고정 유지) */}
+      <div className="dc-grid-frame">
+        <div className="dc-grid-scroll">
         <table className="dc-sheet">
           <colgroup>
             <col style={{ width: 42 }} />
-            <col style={{ width: 114 }} />
-            <col style={{ width: 124 }} />
+            <col style={{ width: 112 }} />
+            <col style={{ width: 122 }} />
             <col style={{ width: 42 }} />
+            <col style={{ width: 94 }} />
+            <col style={{ width: 106 }} />
+            <col style={{ width: 64 }} />
+            <col style={{ width: 82 }} />
+            <col style={{ width: 102 }} />
+            <col style={{ width: 140 }} />
+            <col style={{ width: 104 }} />
             <col style={{ width: 96 }} />
-            <col style={{ width: 106 }} />
-            <col style={{ width: 66 }} />
-            <col style={{ width: 84 }} />
-            <col style={{ width: 104 }} />
-            <col style={{ width: 142 }} />
-            <col style={{ width: 106 }} />
-            <col style={{ width: 98 }} />
-            <col style={{ width: 104 }} />
-            <col style={{ width: 114 }} />
+            <col style={{ width: 136 }} />
+            <col style={{ width: 72 }} />
           </colgroup>
 
           <thead>
@@ -964,7 +805,7 @@ export function DcMeasurementRequestPage() {
                 3. 순차 종속 레시피 체인 (카드·프로그램 → 모듈 → 파라미터)
               </th>
               <th>메모</th>
-              <th className="dc-sticky-right">상태 · 작업</th>
+              <th className="dc-sticky-right is-center">상태</th>
             </tr>
             <tr className="dc-col-row">
               <th className="dc-sticky-left-0 is-center">
@@ -993,7 +834,7 @@ export function DcMeasurementRequestPage() {
               <th>Shot 내 모듈</th>
               <th>세부 파라미터</th>
               <th>비고 (Split 메모)</th>
-              <th className="dc-sticky-right">상태 / 복제</th>
+              <th className="dc-sticky-right is-center">상태</th>
             </tr>
           </thead>
 
@@ -1451,9 +1292,9 @@ export function DcMeasurementRequestPage() {
                     </div>
                   </td>
 
-                  {/* 14. 상태 & 행 작업 (Sticky Right) */}
-                  <td className="dc-sticky-right">
-                    <div className="dc-status-actions">
+                  {/* 14. 상태 (Sticky Right) */}
+                  <td className="dc-sticky-right is-center">
+                    <div className="dc-status-only">
                       {isBlank ? (
                         <span className="dc-status-pill is-idle">대기</span>
                       ) : missing.length === 0 ? (
@@ -1466,28 +1307,6 @@ export function DcMeasurementRequestPage() {
                           미입력 {missing.length}
                         </span>
                       )}
-
-                      <div className="dc-row-btns">
-                        <button
-                          type="button"
-                          className="dc-row-icon-btn"
-                          disabled={!isResolved}
-                          title="이 행을 바로 아래에 Split 복제"
-                          aria-label="동일 Lot Split 행 복제"
-                          onClick={() => handleSplitCloneRow(row.id)}
-                        >
-                          <CopyPlus size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="dc-row-icon-btn is-danger"
-                          title="행 삭제"
-                          aria-label="행 삭제"
-                          onClick={() => handleDeleteRow(row.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
                     </div>
                   </td>
                 </tr>
@@ -1495,24 +1314,8 @@ export function DcMeasurementRequestPage() {
             })}
           </tbody>
         </table>
-      </div>
-
-      {/* 5. 하단 요약 푸터 */}
-      <footer className="dc-footer">
-        <div className="dc-footer-stats">
-          <span>
-            완료 <strong>{completedRows.length}</strong> / 작성중{' '}
-            <strong>{nonEmptyRows.length}</strong>행
-          </span>
-          <span>
-            누적 측정 Wafer <strong>{totalWafers}매</strong>
-          </span>
         </div>
-        <span>
-          순차 종속: [Lot Enter 조회] → [Wafer·설비·Site·카드·프로그램] → [Shot
-          내 모듈] → [세부 파라미터]
-        </span>
-      </footer>
+      </div>
 
       {/* 셀 클릭 선택 팝업 */}
       <DcCellPickerDialog

@@ -282,7 +282,7 @@ export function DcCellPickerDialog({
       {
         key: 'cardId',
         header: '프로브카드 ID',
-        width: pixel(135),
+        width: pixel(124),
         renderCell: (item) => (
           <Text type="supporting" weight="semibold">
             {item.cardId}
@@ -292,13 +292,13 @@ export function DcCellPickerDialog({
       {
         key: 'cardName',
         header: '카드 명칭',
-        width: proportional(1, { minWidth: 190 }),
+        width: proportional(1, { minWidth: 200 }),
         renderCell: (item) => <Text type="supporting">{item.cardName}</Text>,
       },
       {
         key: 'pinCount',
         header: '핀 수',
-        width: pixel(76),
+        width: pixel(74),
         align: 'center',
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
@@ -309,7 +309,7 @@ export function DcCellPickerDialog({
       {
         key: 'modules',
         header: '지원 모듈',
-        width: pixel(88),
+        width: pixel(92),
         align: 'center',
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
@@ -320,7 +320,7 @@ export function DcCellPickerDialog({
       {
         key: 'needleHealth',
         header: '바늘 상태',
-        width: pixel(130),
+        width: pixel(132),
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
             {item.needleHealth}
@@ -330,18 +330,21 @@ export function DcCellPickerDialog({
       {
         key: 'pick',
         header: '지정',
-        width: pixel(110),
-        align: 'end',
+        width: pixel(92),
+        align: 'center',
         renderCell: (item) => {
           const isCurrent = draftCardId === item.cardId;
           return (
-            <Button
-              size="sm"
-              variant={isCurrent ? 'ghost' : 'secondary'}
-              icon={isCurrent ? <Check size={13} /> : undefined}
-              label={isCurrent ? '선택됨' : '선택'}
-              onClick={() => setDraftCardId(item.cardId)}
-            />
+            <div className="dc-modal-pick-cell">
+              <button
+                type="button"
+                className={`dc-modal-pick-btn ${isCurrent ? 'is-selected' : ''}`}
+                onClick={() => setDraftCardId(item.cardId)}
+              >
+                {isCurrent && <Check size={12} />}
+                <span>{isCurrent ? '선택됨' : '선택'}</span>
+              </button>
+            </div>
           );
         },
       },
@@ -354,7 +357,7 @@ export function DcCellPickerDialog({
       {
         key: 'programId',
         header: '프로그램 ID',
-        width: pixel(165),
+        width: pixel(162),
         renderCell: (item) => (
           <Text type="supporting" weight="semibold">
             {item.programId}
@@ -364,7 +367,7 @@ export function DcCellPickerDialog({
       {
         key: 'programName',
         header: '레시피 명칭',
-        width: proportional(1, { minWidth: 200 }),
+        width: proportional(1, { minWidth: 220 }),
         renderCell: (item) => (
           <VStack gap={0.5}>
             <Text type="supporting" weight="medium">
@@ -379,7 +382,7 @@ export function DcCellPickerDialog({
       {
         key: 'supportedModules',
         header: '지원 모듈',
-        width: pixel(86),
+        width: pixel(94),
         align: 'center',
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
@@ -390,7 +393,7 @@ export function DcCellPickerDialog({
       {
         key: 'estMinutesPerWafer',
         header: '예상 시간',
-        width: pixel(92),
+        width: pixel(96),
         align: 'center',
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
@@ -401,18 +404,21 @@ export function DcCellPickerDialog({
       {
         key: 'pick',
         header: '지정',
-        width: pixel(110),
-        align: 'end',
+        width: pixel(92),
+        align: 'center',
         renderCell: (item) => {
           const isCurrent = draftProgramId === item.programId;
           return (
-            <Button
-              size="sm"
-              variant={isCurrent ? 'ghost' : 'secondary'}
-              icon={isCurrent ? <Check size={13} /> : undefined}
-              label={isCurrent ? '선택됨' : '선택'}
-              onClick={() => setDraftProgramId(item.programId)}
-            />
+            <div className="dc-modal-pick-cell">
+              <button
+                type="button"
+                className={`dc-modal-pick-btn ${isCurrent ? 'is-selected' : ''}`}
+                onClick={() => setDraftProgramId(item.programId)}
+              >
+                {isCurrent && <Check size={12} />}
+                <span>{isCurrent ? '선택됨' : '선택'}</span>
+              </button>
+            </div>
           );
         },
       },
@@ -425,7 +431,7 @@ export function DcCellPickerDialog({
       {
         key: 'checked',
         header: '선택',
-        width: pixel(60),
+        width: pixel(52),
         align: 'center',
         renderCell: (item) => {
           const checked = draftModules.includes(item.moduleId);
@@ -449,7 +455,7 @@ export function DcCellPickerDialog({
       {
         key: 'moduleId',
         header: '모듈 ID',
-        width: pixel(145),
+        width: pixel(136),
         renderCell: (item) => (
           <Text type="supporting" weight="semibold">
             {item.moduleId}
@@ -459,13 +465,13 @@ export function DcCellPickerDialog({
       {
         key: 'moduleName',
         header: 'Photo Shot 내 모듈명',
-        width: proportional(1, { minWidth: 185 }),
+        width: proportional(1, { minWidth: 175 }),
         renderCell: (item) => <Text type="supporting">{item.moduleName}</Text>,
       },
       {
         key: 'category',
         header: '소자 분류',
-        width: pixel(110),
+        width: pixel(104),
         renderCell: (item) => (
           <Badge
             variant={
@@ -484,7 +490,7 @@ export function DcCellPickerDialog({
       {
         key: 'padPinGroup',
         header: 'Pad / Pin',
-        width: pixel(135),
+        width: pixel(130),
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
             {item.padPinGroup}
@@ -494,7 +500,7 @@ export function DcCellPickerDialog({
       {
         key: 'dutCount',
         header: 'DUT 수',
-        width: pixel(76),
+        width: pixel(68),
         align: 'center',
         renderCell: (item) => (
           <Text type="supporting" color="secondary">
@@ -660,7 +666,15 @@ export function DcCellPickerDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      width={modal.kind === 'param' ? 840 : 720}
+      width={
+        modal.kind === 'param'
+          ? 920
+          : modal.kind === 'probeCard' ||
+            modal.kind === 'program' ||
+            modal.kind === 'module'
+          ? 820
+          : 720
+      }
       purpose="form"
     >
       <Layout
@@ -885,15 +899,13 @@ export function DcCellPickerDialog({
                   />
                 ) : (
                   <div className="dc-modal-table-wrap">
-                    <ScrollableArea label="호환 프로브카드 목록" height={280}>
-                      <Table
-                        idKey="cardId"
-                        data={compatibleProbeCards.map((c) => ({ ...c }))}
-                        columns={probeCardColumns}
-                        density="balanced"
-                        dividers="rows"
-                      />
-                    </ScrollableArea>
+                    <Table
+                      idKey="cardId"
+                      data={compatibleProbeCards.map((c) => ({ ...c }))}
+                      columns={probeCardColumns}
+                      density="balanced"
+                      dividers="rows"
+                    />
                   </div>
                 )}
               </VStack>
@@ -930,15 +942,13 @@ export function DcCellPickerDialog({
                   />
                 ) : (
                   <div className="dc-modal-table-wrap">
-                    <ScrollableArea label="호환 측정 프로그램 목록" height={300}>
-                      <Table
-                        idKey="programId"
-                        data={compatiblePrograms.map((p) => ({ ...p }))}
-                        columns={programColumns}
-                        density="balanced"
-                        dividers="rows"
-                      />
-                    </ScrollableArea>
+                    <Table
+                      idKey="programId"
+                      data={compatiblePrograms.map((p) => ({ ...p }))}
+                      columns={programColumns}
+                      density="balanced"
+                      dividers="rows"
+                    />
                   </div>
                 )}
               </VStack>
