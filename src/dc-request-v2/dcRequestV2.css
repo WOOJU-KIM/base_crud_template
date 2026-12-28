@@ -298,7 +298,7 @@
 }
 .dc2-range-empty { font-size: 12px; color: var(--dc2-sub); }
 .dc2-group-selects {
-  margin-top: 9px; display: grid; grid-template-columns: 140px auto minmax(0, 1fr); gap: 8px; align-items: center;
+  margin-top: 9px; display: grid; grid-template-columns: 152px auto minmax(0, 1fr); gap: 8px; align-items: center;
 }
 /* 온도+Bake 세트 — 줄바꿈 없이 한 행에 붙어 있고 줄어들지 않는다 */
 .dc2-temp-bake {
@@ -318,6 +318,50 @@
   text-align: right; font-variant-numeric: tabular-nums; color: var(--dc2-ink); background: none; padding: 0;
 }
 .dc2-temp-input span { font-size: 12px; font-weight: 600; color: var(--dc2-sub); white-space: nowrap; }
+
+/* 그룹 카드 구성안 비교 — A안 2행 3열 / B안 라벨 두 묶음 */
+.dc2-variant-tag {
+  flex: none; font-size: 11px; font-weight: 800; line-height: 1;
+  padding: 4px 7px; border-radius: 6px;
+  border: 1px solid var(--dc2-line); background: #fff; color: var(--dc2-sub);
+}
+.dc2-group-grid-a { display: flex; flex-direction: column; }
+.dc2-group-grid-a .dc2-group-selects-row2 { margin-top: 7px; }
+.dc2-group-bundles { display: flex; flex-direction: column; gap: 8px; margin-top: 9px; }
+.dc2-bundle {
+  border: 1px solid var(--dc2-line); border-radius: 9px;
+  padding: 7px 9px 9px; background: rgba(255, 255, 255, .55);
+}
+.dc2-bundle-label {
+  display: block; font-size: 11px; font-weight: 800; letter-spacing: .02em;
+  color: var(--dc2-sub); margin-bottom: 5px;
+}
+.dc2-bundle .dc2-group-selects { margin-top: 0; }
+.dc2-spc-toggle {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px;
+  padding: 0 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--dc2-line); background: #fff;
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--dc2-sub);
+  white-space: nowrap; flex: none;
+}
+.dc2-spc-track {
+  width: 30px; height: 17px; border-radius: 999px; flex: none;
+  background: #d5dbe3; position: relative; transition: background .15s;
+}
+.dc2-spc-thumb {
+  position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
+  border-radius: 50%; background: #fff; transition: left .15s;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, .25);
+}
+.dc2-spc-toggle.is-on { border-color: #f04438; background: #fef3f2; color: #d92d20; }
+.dc2-spc-toggle.is-on .dc2-spc-track { background: #d92d20; }
+.dc2-spc-toggle.is-on .dc2-spc-thumb { left: 15px; }
+.dc2-request-status {
+  justify-self: start; font-size: 11.5px; font-weight: 700; line-height: 1;
+  padding: 5px 8px; border-radius: 999px;
+  background: #ecfdf3; color: #067647; white-space: nowrap;
+}
+.dc2-request-status.is-hold { background: #fef3f2; color: #d92d20; }
 /* 배정 현황 — 하단 고정 */
 .dc2-status {
   flex: none;

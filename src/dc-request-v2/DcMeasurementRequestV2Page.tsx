@@ -72,6 +72,12 @@ interface Group {
   /** Bake 여부 */
   bake: boolean;
   probe: string;
+  /** 요청 STEP */
+  requestStep: string;
+  /** SPC HOLD 여부 */
+  spcHold: boolean;
+  /** 그룹 카드 구성안 비교용 — A: 2행 3열 그리드, B: 라벨 두 묶음 */
+  variant: 'A' | 'B';
   /** 선택한 test 조건 — 항목 id + 파라미터 값(기본값에서 바꾼 값 포함) */
   testConds: SelectedTestCond[];
 }
@@ -96,6 +102,7 @@ const LOT_CATALOG: Record<string, LotInfo> = {
 const MEASURE_STEPS = ['M1_PCM_DC', 'M4_BEOL_DC', 'FINAL_ET', 'CELL_DC'];
 const PGM_OPTIONS = ['PGM_N2P_PCM_V12', 'PGM_N2P_BEOL_V07', 'PGM_ET_FULL_V03', 'PGM_CELL_DC_V05'];
 const PROBE_OPTIONS = ['PC-N2P-A01', 'PC-N3E-B02', 'PC-HBM4-C01'];
+const REQUEST_STEPS = ['M1_PCM_REQ', 'M4_BEOL_REQ', 'FINAL_ET_REQ', 'CELL_DC_REQ'];
 /**
  * test 조건 카탈로그 — 모듈 → DUT → Category 계층.
  * 모달 트리 하나에서 각 레벨 체크로 모듈전체/DUT전체/카테고리를 선택하고,
@@ -371,7 +378,7 @@ const waferRanges = (g: Group): string[] => {
   return out;
 };
 
-/** 미리보기와 같은 샘플 — Lot 2개 · 그룹 3개, G2 활성·측정포인트 미지정 */
+/** 샘플 — Lot 2개 · 그룹 2개(G1 A안·G2 B안 비교), G2 활성·측정포인트 미지정 */
 const initialGroups = (): Group[] => [
   {
     id: 'g1', name: '센터 대표', color: 0,
@@ -379,6 +386,7 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: 'std-2',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
+    requestStep: 'M1_PCM_REQ', spcHold: false, variant: 'A',
     testConds: [
       pickTestCond('FET/NFET_01/VT_LIN'),
       pickTestCond('FET/NFET_01/IDD', { VGS: '0.8' }),
@@ -391,22 +399,8 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: '',
     temp: '85', bake: true,
     probe: 'PC-N2P-A01',
+    requestStep: 'M1_PCM_REQ', spcHold: true, variant: 'B',
     testConds: [pickTestCond('FET/NFET_01/I_OFF')],
-  },
-  {
-    id: 'g3', name: '중복 확인', color: 2,
-    // #03–#05는 G1에도 속한다 (다중 소속 예시)
-    waferIds: [
-      ...[3, 4, 5].map((s) => wid('N2P-2612-01', s)),
-      ...[11, 12, 13].map((s) => wid('N2P-2612-02', s)),
-    ],
-    step: 'M4_BEOL_DC', pgm: 'PGM_N2P_BEOL_V07', mapFile: 'MAP_N3E_EDGE_V1.map', mapPreset: 'edge-1',
-    temp: '25', bake: false,
-    probe: 'PC-N2P-A01',
-    testConds: [
-      pickTestCond('RES/POLY_01/SHEET_R'),
-      pickTestCond('DIODE/PN_01/VF'),
-    ],
   },
 ];
 
@@ -418,6 +412,7 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   step: '', pgm: '', mapFile: MAP_FILES[0].name, mapPreset: '',
   temp: '25', bake: false,
   probe: 'PC-N2P-A01',
+  requestStep: '', spcHold: false, variant: 'A',
   testConds: [],
 });
 
@@ -488,6 +483,7 @@ export function DcMeasurementRequestV2Page() {
     const issues: string[] = [];
     if (g.waferIds.length === 0) issues.push('웨이퍼 없음');
     if (!g.step) issues.push('측정 스텝 미지정');
+    if (!g.requestStep) issues.push('요청STEP 미지정');
     if (!/^-?\d+$/.test(g.temp)) issues.push('온도 미입력');
     if (!g.mapFile) issues.push('Map 파일 미지정');
     if (!mapPresetOf(g.mapFile, g.mapPreset)) issues.push('측정포인트 미지정');
@@ -1092,6 +1088,7 @@ export function DcMeasurementRequestV2Page() {
                     aria-label="그룹 이름"
                   />
                   <span className="dc2-group-count">{g.waferIds.length}매</span>
+                  <span className="dc2-variant-tag">{g.variant}안</span>
                   {g.id === activeGroup?.id && <span className="dc2-selected-badge">선택됨</span>}
                   {issues.length === 0 ? (
                     <Badge variant="green" label="완료" />
@@ -1116,43 +1113,99 @@ export function DcMeasurementRequestV2Page() {
                     ? waferRanges(g).map((r) => <span key={r} className="dc2-range-chip">{r}</span>)
                     : <span className="dc2-range-empty">웨이퍼를 선택해 묶어 주세요</span>}
                 </div>
-                {/* 측정 스텝·온도는 그룹 카드에서 바로 지정한다 (우측 작은 맵 없음) */}
-                <div className="dc2-group-selects">
-                  <Selector
-                    label="측정 스텝" isLabelHidden size="sm" width="100%"
-                    value={g.step}
-                    placeholder="측정 스텝"
-                    onChange={(step) => updateGroup(g.id, { step, pgm: '' })}
-                    options={stepOptions}
-                  />
-                  {/* 온도+Bake는 한 세트 — 줄바꿈 없이 항상 붙어 있다 */}
-                  <span className="dc2-temp-bake">
-                  <label className="dc2-temp-input">
-                    <input
-                      type="text" inputMode="numeric" aria-label="온도(℃)"
-                      value={g.temp}
-                      placeholder="25"
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (/^-?\d*$/.test(v)) updateGroup(g.id, { temp: v });
-                      }}
+                {/* 그룹 정보 구성안 비교 — G1 A안(2행 3열) / G2 B안(라벨 두 묶음) */}
+                {(() => {
+                  const stepControl = (
+                    <Selector
+                      label="측정 스텝" isLabelHidden size="sm" width="100%"
+                      value={g.step}
+                      placeholder="측정 스텝"
+                      onChange={(step) => updateGroup(g.id, { step, pgm: '' })}
+                      options={stepOptions}
                     />
-                    <span>°C</span>
-                  </label>
-                  <CheckboxInput
-                    label="Bake" size="sm"
-                    value={g.bake}
-                    onChange={(bake) => updateGroup(g.id, { bake })}
-                  />
-                  </span>
-                  <Selector
-                    label="probe card" isLabelHidden size="sm" width="100%"
-                    value={g.probe}
-                    placeholder="probe card"
-                    onChange={(probe) => updateGroup(g.id, { probe })}
-                    options={PROBE_OPTIONS.map((v) => ({ value: v, label: v }))}
-                  />
-                </div>
+                  );
+                  const tempBakeControl = (
+                    /* 온도+Bake는 한 세트 — 줄바꿈 없이 항상 붙어 있다 */
+                    <span className="dc2-temp-bake">
+                      <label className="dc2-temp-input">
+                        <input
+                          type="text" inputMode="numeric" aria-label="온도(℃)"
+                          value={g.temp}
+                          placeholder="25"
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (/^-?\d*$/.test(v)) updateGroup(g.id, { temp: v });
+                          }}
+                        />
+                        <span>°C</span>
+                      </label>
+                      <CheckboxInput
+                        label="Bake" size="sm"
+                        value={g.bake}
+                        onChange={(bake) => updateGroup(g.id, { bake })}
+                      />
+                    </span>
+                  );
+                  const probeControl = (
+                    <Selector
+                      label="probe card" isLabelHidden size="sm" width="100%"
+                      value={g.probe}
+                      placeholder="probe card"
+                      onChange={(probe) => updateGroup(g.id, { probe })}
+                      options={PROBE_OPTIONS.map((v) => ({ value: v, label: v }))}
+                    />
+                  );
+                  const requestStepControl = (
+                    <Selector
+                      label="요청STEP" isLabelHidden size="sm" width="100%"
+                      value={g.requestStep}
+                      placeholder="요청STEP"
+                      onChange={(requestStep) => updateGroup(g.id, { requestStep })}
+                      options={REQUEST_STEPS.map((v) => ({ value: v, label: v }))}
+                    />
+                  );
+                  const spcHoldControl = (
+                    <button
+                      type="button" role="switch" aria-checked={g.spcHold}
+                      aria-label="SPC HOLD 여부"
+                      className={`dc2-spc-toggle ${g.spcHold ? 'is-on' : ''}`}
+                      onClick={() => updateGroup(g.id, { spcHold: !g.spcHold })}
+                    >
+                      <span className="dc2-spc-track"><span className="dc2-spc-thumb" /></span>
+                      SPC HOLD {g.spcHold ? 'ON' : 'OFF'}
+                    </button>
+                  );
+                  const requestStatus = (
+                    <span className={`dc2-request-status ${g.spcHold ? 'is-hold' : ''}`}>
+                      {g.spcHold ? 'HOLD 상태' : '정상 진행'}
+                    </span>
+                  );
+                  return g.variant === 'A' ? (
+                    <div className="dc2-group-grid-a">
+                      <div className="dc2-group-selects">
+                        {stepControl}{tempBakeControl}{probeControl}
+                      </div>
+                      <div className="dc2-group-selects dc2-group-selects-row2">
+                        {requestStepControl}{spcHoldControl}{requestStatus}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="dc2-group-bundles">
+                      <div className="dc2-bundle">
+                        <span className="dc2-bundle-label">측정 조건</span>
+                        <div className="dc2-group-selects">
+                          {stepControl}{tempBakeControl}{probeControl}
+                        </div>
+                      </div>
+                      <div className="dc2-bundle">
+                        <span className="dc2-bundle-label">요청 정보</span>
+                        <div className="dc2-group-selects">
+                          {requestStepControl}{spcHoldControl}{requestStatus}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
@@ -1674,7 +1727,7 @@ export function DcMeasurementRequestV2Page() {
                     <strong>G{i + 1} {g.name}</strong>
                     <span>{g.waferIds.length}매</span>
                     <span className="dc2-submit-cond">
-                      {g.step} · {tempLabel(g)} · {g.probe} · {g.mapFile} · {g.mapPreset} ({mapPresetOf(g.mapFile, g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm}
+                      {g.step} · 요청STEP {g.requestStep || '미지정'} · SPC HOLD {g.spcHold ? 'ON' : 'OFF'} · {tempLabel(g)} · {g.probe} · {g.mapFile} · {g.mapPreset} ({mapPresetOf(g.mapFile, g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm}
                     </span>
                     <span className="dc2-submit-cond dc2-submit-conds">
                       test 조건 {g.testConds.length}건
