@@ -807,11 +807,11 @@ export function DcMeasurementRequestV2Page() {
                   <input
                     className="dc2-group-name"
                     value={g.name}
-                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => updateGroup(g.id, { name: e.target.value })}
                     aria-label="그룹 이름"
                   />
                   <span className="dc2-group-count">{g.waferIds.length}매</span>
+                  {g.id === activeGroup?.id && <span className="dc2-selected-badge">선택됨</span>}
                   {issues.length === 0 ? (
                     <Badge variant="green" label="완료" />
                   ) : (
@@ -836,11 +836,7 @@ export function DcMeasurementRequestV2Page() {
                     : <span className="dc2-range-empty">웨이퍼를 선택해 묶어 주세요</span>}
                 </div>
                 {/* 측정 스텝·온도는 그룹 카드에서 바로 지정한다 (우측 작은 맵 없음) */}
-                <div
-                  className="dc2-group-selects"
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
+                <div className="dc2-group-selects">
                   <Selector
                     label="측정 스텝" isLabelHidden size="sm" width="100%"
                     value={g.step}

@@ -221,12 +221,21 @@
   flex: none;
   border: 1px solid var(--dc2-line); border-left: 4px solid var(--dc2-line);
   border-radius: 12px; padding: 11px 13px; cursor: pointer;
-  background: #fff;
+  background: #fff; opacity: .72;
+  transition: opacity .15s, box-shadow .15s, background .15s;
 }
-.dc2-group:hover { border-color: #c4c4c9; }
+.dc2-group:hover { border-color: #c4c4c9; opacity: .92; }
 .dc2-group.is-active {
+  opacity: 1;
+  border-color: var(--dc2-accent);
   outline: 2px solid var(--dc2-accent); outline-offset: -1px;
-  background: var(--dc2-strip);
+  background: #eaf3fe;
+  box-shadow: 0 6px 18px rgba(1, 113, 227, .18);
+}
+.dc2-selected-badge {
+  flex: none; font-size: 11px; font-weight: 800; line-height: 1;
+  padding: 4px 8px; border-radius: 999px;
+  background: var(--dc2-accent); color: #fff;
 }
 .dc2-group-g0 { border-left-color: rgb(1, 113, 227); }
 .dc2-group-g1 { border-left-color: #0e9384; }
