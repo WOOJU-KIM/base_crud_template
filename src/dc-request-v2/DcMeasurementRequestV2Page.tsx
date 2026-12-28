@@ -27,7 +27,7 @@ import './dcRequestV2.css';
 
 /**
  * DC공정 측정의뢰 (메뉴 12) — 미리보기 Space 12번과 같은 구조·토큰.
- * 상단 기본정보 → 컬럼 비율 바 → 세로로 긴 컬럼 3개 가로 배치 → 하단 도크.
+ * 상단 단계 현황판 → 컬럼 비율 바 → 세로로 긴 컬럼 3개 가로 배치 → 하단 도크.
  *   1번: Lot 조회 + 웨이퍼 선택 (대상만 다룬다)
  *   2번: 그룹 목록 (묶음 + 그룹별 측정 스텝·온도, 우측 작은 맵 없음)
  *   3번: 선택 그룹의 map/측정포인트(상단)와 pgm/측정 plan(하단)
@@ -422,12 +422,6 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
 });
 
 export function DcMeasurementRequestV2Page() {
-  /* 기본정보 */
-  const [reqTitle, setReqTitle] = useState('N2P PCM DC 측정 의뢰');
-  const [reqPurpose, setReqPurpose] = useState('엔지니어링 소자평가');
-  const [reqPriority, setReqPriority] = useState('일반 (24h 이내)');
-  const [lotAction, setLotAction] = useState('자동 Track-Out (후속 진행)');
-
   /* 컬럼 비율 */
   const [ratioMode, setRatioMode] = useState<RatioMode>('equal');
   const [focusPair, setFocusPair] = useState<FocusPair>('12');
@@ -498,6 +492,7 @@ export function DcMeasurementRequestV2Page() {
     if (!g.mapFile) issues.push('Map 파일 미지정');
     if (!mapPresetOf(g.mapFile, g.mapPreset)) issues.push('측정포인트 미지정');
     if (!g.pgm) issues.push('PGM ID 미지정');
+    if (g.testConds.length === 0) issues.push('test 조건 미지정');
     return issues;
   };
   const readyGroups = groups.filter((g) => groupIssues(g).length === 0);
@@ -508,6 +503,34 @@ export function DcMeasurementRequestV2Page() {
     lots.length > 0 && groups.length > 0 && unassigned.length === 0,
     groups.length > 0 && readyGroups.length === groups.length,
   ];
+  /* 상단 단계 현황판 — 완료 판정은 실제 상태 기준 */
+  const boardSteps = [
+    {
+      label: 'Lot 조회',
+      done: sectionDone[0],
+      detail: lots.length > 0
+        ? `${queriedLine} · Lot ${lots.length}개 · 웨이퍼 ${allWaferIds.length}매`
+        : '조회된 Lot이 없습니다',
+    },
+    {
+      label: '그룹 지정',
+      done: sectionDone[1],
+      detail: groups.length > 0
+        ? `그룹 ${groups.length}개 · 할당 ${assignedCount}/${allWaferIds.length}매${unassigned.length > 0 ? ` · 미할당 ${unassigned.length}매` : ''}`
+        : '그룹이 없습니다',
+    },
+    {
+      label: '조건 지정',
+      done: sectionDone[2],
+      detail: `Map · PGM · Test 조건 — 완료 그룹 ${readyGroups.length}/${groups.length}개`,
+    },
+    {
+      label: '제출',
+      done: canSubmit,
+      detail: canSubmit ? '제출할 수 있습니다' : '앞 단계를 완료해 주세요',
+    },
+  ];
+  const currentStep = boardSteps.findIndex((step) => !step.done);
 
   const queryLots = () => {
     const ids = [...new Set(lotInput.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
@@ -1438,29 +1461,34 @@ export function DcMeasurementRequestV2Page() {
           }}
         />
       )}
-      {/* 상단 기본정보 */}
-      <Card padding={0} variant="default" className="dc2-card dc2-basic">
-        <div className="dc2-basic-grid">
-          <TextInput
-            label="의뢰 제목" size="md" width="100%"
-            value={reqTitle} onChange={setReqTitle}
-          />
-          <Selector
-            label="의뢰 목적" size="md" width="100%"
-            value={reqPurpose} onChange={setReqPurpose}
-            options={['엔지니어링 소자평가', '양산 모니터링', '불량 분석', 'Qual · 신뢰성'].map((v) => ({ value: v, label: v }))}
-          />
-          <Selector
-            label="우선순위" size="md" width={190}
-            value={reqPriority} onChange={setReqPriority}
-            options={['일반 (24h 이내)', '긴급 Hot (8h 이내)', 'Super Hot (즉시 투입)'].map((v) => ({ value: v, label: v }))}
-          />
-          <Selector
-            label="측정 후 Lot 조치" size="md" width="100%"
-            value={lotAction} onChange={setLotAction}
-            options={['자동 Track-Out (후속 진행)', 'Hold 후 담당자 확인', 'Scrap 검토'].map((v) => ({ value: v, label: v }))}
-          />
-        </div>
+      {/* 상단 단계 현황판 */}
+      <Card padding={0} variant="default" className="dc2-card dc2-stepboard">
+        <ol className="dc2-stepboard-list">
+          {boardSteps.map((step, i) => {
+            const state = step.done ? 'is-done' : i === currentStep ? 'is-current' : 'is-waiting';
+            return (
+              <li key={step.label} className={`dc2-stepboard-item ${state}`}>
+                <span className="dc2-stepboard-num">
+                  {step.done ? <Check size={14} /> : i + 1}
+                </span>
+                <span className="dc2-stepboard-text">
+                  <span className="dc2-stepboard-title">
+                    {i + 1}. {step.label}
+                    {step.done
+                      ? <Badge variant="green" label="완료" />
+                      : i === currentStep
+                        ? <span className="dc2-stepboard-badge is-current">진행 중</span>
+                        : <span className="dc2-stepboard-badge">대기</span>}
+                  </span>
+                  <span className="dc2-stepboard-detail">{step.detail}</span>
+                </span>
+                {i < boardSteps.length - 1 && (
+                  <ChevronRight size={18} className="dc2-stepboard-arrow" aria-hidden="true" />
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </Card>
 
       {/* 컬럼 비율 전환 바 */}
@@ -1635,7 +1663,7 @@ export function DcMeasurementRequestV2Page() {
             <LayoutContent>
               <VStack gap={2}>
                 <Text type="supporting">
-                  {reqTitle} · {reqPurpose} · {reqPriority} · 측정 후 {lotAction}
+                  DC공정 측정의뢰 · {queriedLine}
                 </Text>
                 <Text type="supporting">
                   {queriedLine} · Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매(그룹 합계 {groupWaferTotal}매{overlapCount > 0 ? `, 중복 소속 ${overlapCount}매 포함` : ''}) · 그룹 {groups.length}개로 제출합니다.
