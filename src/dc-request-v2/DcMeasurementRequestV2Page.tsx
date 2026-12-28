@@ -13,9 +13,12 @@ import { VStack } from '@astryxdesign/core/VStack';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Layers,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -69,6 +72,13 @@ interface Group {
   /** Bake 여부 */
   bake: boolean;
   probe: string;
+  /** 선택한 test 조건 — 항목 id + 파라미터 값(기본값에서 바꾼 값 포함) */
+  testConds: SelectedTestCond[];
+}
+
+interface SelectedTestCond {
+  id: string;
+  params: Record<string, string>;
 }
 
 const range = (from: number, to: number) =>
@@ -86,6 +96,85 @@ const LOT_CATALOG: Record<string, LotInfo> = {
 const MEASURE_STEPS = ['M1_PCM_DC', 'M4_BEOL_DC', 'FINAL_ET', 'CELL_DC'];
 const PGM_OPTIONS = ['PGM_N2P_PCM_V12', 'PGM_N2P_BEOL_V07', 'PGM_ET_FULL_V03', 'PGM_CELL_DC_V05'];
 const PROBE_OPTIONS = ['PC-N2P-A01', 'PC-N3E-B02', 'PC-HBM4-C01'];
+/**
+ * test 조건 카탈로그 — 모듈 → DUT → Category 계층.
+ * 모달에서 모듈별/DUT별/Category별 기준으로 재배열해 선택하고,
+ * 항목마다 파라미터 기본값을 수정할 수 있다.
+ */
+interface TestCondParam {
+  key: string;
+  def: string;
+  unit?: string;
+}
+interface TestCondItem {
+  id: string;
+  module: string;
+  dut: string;
+  category: string;
+  params: TestCondParam[];
+}
+
+const tc = (
+  module: string, dut: string, category: string, params: [string, string, string?][],
+): TestCondItem => ({
+  id: `${module}/${dut}/${category}`,
+  module, dut, category,
+  params: params.map(([key, def, unit]) => ({ key, def, unit })),
+});
+
+const TEST_COND_CATALOG: TestCondItem[] = [
+  tc('FET', 'NFET_01', 'VT_LIN', [['VDS', '0.05', 'V'], ['I_TARGET', '100', 'nA'], ['VGS_START', '0', 'V'], ['VGS_STOP', '1.2', 'V']]),
+  tc('FET', 'NFET_01', 'VT_SAT', [['VDS', '0.9', 'V'], ['I_TARGET', '100', 'nA']]),
+  tc('FET', 'NFET_01', 'IDD', [['VGS', '0.9', 'V'], ['VDS', '0.9', 'V'], ['AVG_N', '5']]),
+  tc('FET', 'NFET_01', 'I_OFF', [['VGS', '0', 'V'], ['VDS', '0.9', 'V'], ['SETTLE', '10', 'ms']]),
+  tc('FET', 'NFET_02', 'VT_LIN', [['VDS', '0.05', 'V'], ['I_TARGET', '50', 'nA']]),
+  tc('FET', 'NFET_02', 'BV', [['I_FORCE', '1', 'uA'], ['V_LIMIT', '3.0', 'V']]),
+  tc('FET', 'NFET_02', 'CRES', [['I_FORCE', '100', 'uA'], ['REPEAT', '3']]),
+  tc('FET', 'PFET_01', 'VT_LIN', [['VDS', '-0.05', 'V'], ['I_TARGET', '-100', 'nA'], ['VGS_START', '0', 'V'], ['VGS_STOP', '-1.2', 'V']]),
+  tc('FET', 'PFET_01', 'VT_SAT', [['VDS', '-0.9', 'V'], ['I_TARGET', '-100', 'nA']]),
+  tc('FET', 'PFET_01', 'I_OFF', [['VGS', '0', 'V'], ['VDS', '-0.9', 'V']]),
+  tc('CAP', 'MIM_01', 'CAP_DENSITY', [['V_BIAS', '0', 'V'], ['FREQ', '100', 'kHz'], ['AC_LEVEL', '30', 'mV']]),
+  tc('CAP', 'MIM_01', 'LEAKAGE', [['V_BIAS', '1.8', 'V'], ['SETTLE', '100', 'ms']]),
+  tc('CAP', 'MIM_01', 'BV', [['RAMP', '0.1', 'V/s'], ['I_LIMIT', '1', 'uA']]),
+  tc('CAP', 'MOSCAP_01', 'CV_SWEEP', [['V_START', '-1.5', 'V'], ['V_STOP', '1.5', 'V'], ['FREQ', '100', 'kHz']]),
+  tc('CAP', 'MOSCAP_01', 'LEAKAGE', [['V_BIAS', '0.9', 'V'], ['SETTLE', '50', 'ms']]),
+  tc('CAP', 'MOSCAP_01', 'CAP_DENSITY', [['V_BIAS', '0.9', 'V'], ['FREQ', '1', 'MHz']]),
+  tc('CAP', 'MOM_01', 'CAP_DENSITY', [['V_BIAS', '0', 'V'], ['FREQ', '100', 'kHz']]),
+  tc('CAP', 'MOM_01', 'Q_FACTOR', [['FREQ', '1', 'GHz'], ['POWER', '-10', 'dBm']]),
+  tc('CAP', 'MOM_01', 'LEAKAGE', [['V_BIAS', '2.5', 'V'], ['SETTLE', '100', 'ms']]),
+  tc('RES', 'POLY_01', 'SHEET_R', [['I_FORCE', '100', 'uA'], ['REPEAT', '5']]),
+  tc('RES', 'POLY_01', 'TCR', [['TEMP_LOW', '-40', '°C'], ['TEMP_HIGH', '125', '°C'], ['I_FORCE', '10', 'uA']]),
+  tc('RES', 'POLY_01', 'VCR', [['V_SWEEP', '0.1~1.0', 'V'], ['STEP', '10']]),
+  tc('RES', 'METAL_01', 'SHEET_R', [['I_FORCE', '1', 'mA'], ['REPEAT', '5']]),
+  tc('RES', 'METAL_01', 'EM_STRESS', [['J_DENSITY', '1', 'MA/cm²'], ['DURATION', '60', 's']]),
+  tc('RES', 'METAL_01', 'TCR', [['TEMP_LOW', '25', '°C'], ['TEMP_HIGH', '125', '°C']]),
+  tc('RES', 'NWELL_01', 'SHEET_R', [['I_FORCE', '10', 'uA'], ['REPEAT', '3']]),
+  tc('RES', 'NWELL_01', 'VCR', [['V_SWEEP', '0.1~2.5', 'V'], ['STEP', '10']]),
+  tc('RES', 'NWELL_01', 'LEAKAGE', [['V_BIAS', '2.5', 'V'], ['SETTLE', '50', 'ms']]),
+  tc('DIODE', 'PN_01', 'VF', [['I_FORCE', '1', 'mA'], ['REPEAT', '3']]),
+  tc('DIODE', 'PN_01', 'IR', [['V_REV', '-2.5', 'V'], ['SETTLE', '10', 'ms']]),
+  tc('DIODE', 'PN_01', 'BV', [['I_FORCE', '-10', 'uA'], ['V_LIMIT', '-10', 'V']]),
+  tc('DIODE', 'ESD_01', 'VF', [['I_FORCE', '10', 'mA'], ['REPEAT', '3']]),
+  tc('DIODE', 'ESD_01', 'IR', [['V_REV', '-3.3', 'V'], ['SETTLE', '10', 'ms']]),
+  tc('DIODE', 'ESD_01', 'CRES', [['I_FORCE', '100', 'uA'], ['REPEAT', '3']]),
+  tc('DIODE', 'ZENER_01', 'VZ', [['I_FORCE', '1', 'mA'], ['REPEAT', '3']]),
+  tc('DIODE', 'ZENER_01', 'IR', [['V_REV', '-3.0', 'V'], ['SETTLE', '10', 'ms']]),
+  tc('DIODE', 'ZENER_01', 'BV', [['I_FORCE', '-100', 'uA'], ['V_LIMIT', '-8', 'V']]),
+];
+
+const testCondOf = (id: string) => TEST_COND_CATALOG.find((item) => item.id === id);
+const defaultParams = (item: TestCondItem): Record<string, string> =>
+  Object.fromEntries(item.params.map((param) => [param.key, param.def]));
+const modifiedParamCount = (sel: SelectedTestCond): number => {
+  const item = testCondOf(sel.id);
+  if (!item) return 0;
+  return item.params.filter((param) => (sel.params[param.key] ?? param.def) !== param.def).length;
+};
+const pickTestCond = (id: string, overrides: Record<string, string> = {}): SelectedTestCond => {
+  const item = testCondOf(id);
+  return { id, params: { ...(item ? defaultParams(item) : {}), ...overrides } };
+};
+
 
 /**
  * 측정포인트 map 프리셋 — 좌표는 웨이퍼 중심 (0,0) 기준 mm.
@@ -290,6 +379,11 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: 'std-2',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
+    testConds: [
+      pickTestCond('FET/NFET_01/VT_LIN'),
+      pickTestCond('FET/NFET_01/IDD', { VGS: '0.8' }),
+      pickTestCond('CAP/MIM_01/CAP_DENSITY'),
+    ],
   },
   {
     id: 'g2', name: '엣지 비교', color: 1,
@@ -297,6 +391,7 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: '',
     temp: '85', bake: true,
     probe: 'PC-N2P-A01',
+    testConds: [pickTestCond('FET/NFET_01/I_OFF')],
   },
   {
     id: 'g3', name: '중복 확인', color: 2,
@@ -308,6 +403,10 @@ const initialGroups = (): Group[] => [
     step: 'M4_BEOL_DC', pgm: 'PGM_N2P_BEOL_V07', mapFile: 'MAP_N3E_EDGE_V1.map', mapPreset: 'edge-1',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
+    testConds: [
+      pickTestCond('RES/POLY_01/SHEET_R'),
+      pickTestCond('DIODE/PN_01/VF'),
+    ],
   },
 ];
 
@@ -319,6 +418,7 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   step: '', pgm: '', mapFile: MAP_FILES[0].name, mapPreset: '',
   temp: '25', bake: false,
   probe: 'PC-N2P-A01',
+  testConds: [],
 });
 
 export function DcMeasurementRequestV2Page() {
@@ -356,6 +456,14 @@ export function DcMeasurementRequestV2Page() {
   const [moveTarget, setMoveTarget] = useState<string>('');
   const [message, setMessage] = useState<string>('');
   const [submitOpen, setSubmitOpen] = useState(false);
+  /* test 조건 모달 — 적용 전까지 초안(draft)으로 편집한다 */
+  const [condModalOpen, setCondModalOpen] = useState(false);
+  const [condDraft, setCondDraft] = useState<SelectedTestCond[]>([]);
+  const [condGroupMode, setCondGroupMode] = useState<'module' | 'dut' | 'category'>('module');
+  const [condSearch, setCondSearch] = useState('');
+  const [condFocusId, setCondFocusId] = useState<string>('');
+  const [condExpanded, setCondExpanded] = useState<Set<string>>(new Set());
+  const [condAccordionId, setCondAccordionId] = useState<string>('');
   const lastClicked = useRef<string | null>(null);
   /* 러버밴드 네모 선택 — 드래그 중 네모 좌표(client 기준) */
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
@@ -561,6 +669,7 @@ export function DcMeasurementRequestV2Page() {
       name: `${g.name} 복사`,
       color: groups.length % GROUP_COLORS.length,
       waferIds: [...g.waferIds],
+      testConds: g.testConds.map((sel) => ({ id: sel.id, params: { ...sel.params } })),
     };
     setGroups((prev) => [...prev, copy]);
     setActiveGroupId(copy.id);
@@ -582,6 +691,121 @@ export function DcMeasurementRequestV2Page() {
     setSelected(new Set());
   };
 
+
+  /* test 조건 — 그룹별 선택 목록 + 모달 초안 */
+  const setGroupTestConds = (groupId: string, testConds: SelectedTestCond[]) =>
+    updateGroup(groupId, { testConds });
+
+  const openCondModal = () => {
+    if (!activeGroup) return;
+    setCondDraft(activeGroup.testConds.map((sel) => ({ id: sel.id, params: { ...sel.params } })));
+    setCondFocusId(activeGroup.testConds[0]?.id ?? TEST_COND_CATALOG[0].id);
+    setCondSearch('');
+    setCondExpanded(new Set());
+    setCondModalOpen(true);
+  };
+
+  const draftIds = new Set(condDraft.map((sel) => sel.id));
+  const toggleDraftItems = (ids: string[], on: boolean) =>
+    setCondDraft((prev) => {
+      if (!on) return prev.filter((sel) => !ids.includes(sel.id));
+      const have = new Set(prev.map((sel) => sel.id));
+      return [...prev, ...ids.filter((id) => !have.has(id)).map((id) => pickTestCond(id))];
+    });
+
+  const setDraftParam = (id: string, key: string, value: string) =>
+    setCondDraft((prev) =>
+      prev.map((sel) => (sel.id === id ? { ...sel, params: { ...sel.params, [key]: value } } : sel)));
+
+  const setGroupParam = (groupId: string, id: string, key: string, value: string) =>
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? {
+              ...g,
+              testConds: g.testConds.map((sel) =>
+                sel.id === id ? { ...sel, params: { ...sel.params, [key]: value } } : sel),
+            }
+          : g));
+
+  interface CondTreeNode {
+    key: string;
+    label: string;
+    sub?: string;
+    itemId?: string;
+    itemIds: string[];
+    children: CondTreeNode[];
+  }
+
+  /* 그룹 기준에 따라 트리 뿌리를 재배열한다 */
+  const condTree = useMemo<CondTreeNode[]>(() => {
+    const q = condSearch.trim().toLowerCase();
+    const items = TEST_COND_CATALOG.filter(
+      (item) => !q || item.id.toLowerCase().includes(q),
+    );
+    const groupBy = (list: TestCondItem[], keyOf: (item: TestCondItem) => string) => {
+      const map = new Map<string, TestCondItem[]>();
+      list.forEach((item) => map.set(keyOf(item), [...(map.get(keyOf(item)) ?? []), item]));
+      return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+    };
+    const leaf = (item: TestCondItem, label: string, sub?: string): CondTreeNode => ({
+      key: item.id, label, sub, itemId: item.id, itemIds: [item.id], children: [],
+    });
+    const branch = (key: string, label: string, children: CondTreeNode[]): CondTreeNode => ({
+      key, label, children,
+      itemIds: children.flatMap((child) => child.itemIds),
+    });
+    if (condGroupMode === 'module') {
+      return groupBy(items, (i) => i.module).map(([module, list]) =>
+        branch(`m:${module}`, module,
+          groupBy(list, (i) => i.dut).map(([dut, dutList]) =>
+            branch(`m:${module}/${dut}`, dut,
+              dutList.map((item) => leaf(item, item.category))))));
+    }
+    if (condGroupMode === 'dut') {
+      return groupBy(items, (i) => i.dut).map(([dut, list]) =>
+        branch(`d:${dut}`, dut,
+          list.map((item) => leaf(item, item.category, item.module))));
+    }
+    return groupBy(items, (i) => i.category).map(([category, list]) =>
+      branch(`c:${category}`, category,
+        list.map((item) => leaf(item, `${item.module} · ${item.dut}`))));
+  }, [condGroupMode, condSearch]);
+
+  const renderParamInputs = (
+    item: TestCondItem,
+    values: Record<string, string>,
+    onChange: (key: string, value: string) => void,
+  ) => (
+    <div className="dc2-cond-params">
+      {item.params.map((param) => {
+        const value = values[param.key] ?? param.def;
+        const modified = value !== param.def;
+        return (
+          <label key={param.key} className={`dc2-cond-param ${modified ? 'is-modified' : ''}`}>
+            <span className="dc2-cond-param-key">{param.key}</span>
+            <span className="dc2-cond-param-input">
+              <input
+                type="text" value={value} aria-label={`${item.id} ${param.key}`}
+                onChange={(e) => onChange(param.key, e.target.value)}
+              />
+              {param.unit && <span className="dc2-cond-param-unit">{param.unit}</span>}
+            </span>
+            <span className="dc2-cond-param-def">기본 {param.def}{param.unit ?? ''}</span>
+            {modified && (
+              <button
+                type="button" className="dc2-cond-param-reset" aria-label={`${param.key} 기본값으로`}
+                title="기본값으로 되돌리기"
+                onClick={() => onChange(param.key, param.def)}
+              >
+                <RotateCcw size={12} />
+              </button>
+            )}
+          </label>
+        );
+      })}
+    </div>
+  );
 
   const lotBreakdown = (g: Group) => {
     const counts = new Map<string, number>();
@@ -1051,6 +1275,60 @@ export function DcMeasurementRequestV2Page() {
                 />
               </div>
             </div>
+            {/* pgm id 아래 — 선택된 test 조건 목록만 compact하게, 추가/편집은 모달 */}
+            <div className="dc2-cond-head">
+              <Text type="supporting" weight="semibold">
+                Test 조건 {activeGroup.testConds.length}건
+              </Text>
+              <Button
+                size="sm" variant="secondary" icon={<Plus size={14} />}
+                label="조건 추가" onClick={openCondModal}
+              />
+            </div>
+            <div className="dc2-cond-list">
+              {activeGroup.testConds.length === 0 && (
+                <span className="dc2-cond-empty">
+                  선택된 test 조건이 없습니다. 조건 추가를 눌러 주세요.
+                </span>
+              )}
+              {activeGroup.testConds.map((sel) => {
+                const item = testCondOf(sel.id);
+                if (!item) return null;
+                const modified = modifiedParamCount(sel);
+                const open = condAccordionId === sel.id;
+                return (
+                  <div key={sel.id} className={`dc2-cond-row ${open ? 'is-open' : ''}`}>
+                    <div
+                      className="dc2-cond-row-head" role="button" tabIndex={0}
+                      onClick={() => setCondAccordionId(open ? '' : sel.id)}
+                      onKeyDown={(e) => e.key === 'Enter' && setCondAccordionId(open ? '' : sel.id)}
+                    >
+                      {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      <span className="dc2-cond-row-name">
+                        {item.module} · {item.dut} · <strong>{item.category}</strong>
+                      </span>
+                      {modified > 0 && (
+                        <span className="dc2-cond-modified">파라미터 {modified}개 수정</span>
+                      )}
+                      <button
+                        type="button" className="dc2-icon-btn" aria-label={`${sel.id} 제거`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setGroupTestConds(
+                            activeGroup.id,
+                            activeGroup.testConds.filter((c) => c.id !== sel.id),
+                          );
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    {open && renderParamInputs(item, sel.params, (key, value) =>
+                      setGroupParam(activeGroup.id, sel.id, key, value))}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="dc2-col3-foot">
@@ -1095,6 +1373,69 @@ export function DcMeasurementRequestV2Page() {
       )}
     </div>
   );
+
+
+  /* test 조건 모달 트리 — 체크는 선택, 행 클릭은 오른쪽 파라미터 포커스 */
+  const renderCondNode = (node: CondTreeNode, depth: number): React.ReactNode => {
+    const checkedCount = node.itemIds.filter((id) => draftIds.has(id)).length;
+    const allChecked = checkedCount === node.itemIds.length && node.itemIds.length > 0;
+    const searching = condSearch.trim().length > 0;
+    /* 기본 전부 펼침 — condExpanded는 접은 노드 집합 */
+    const expanded = searching || !condExpanded.has(node.key);
+    const isLeaf = Boolean(node.itemId);
+    return (
+      <div key={node.key} className="dc2-cond-node">
+        <div
+          className={`dc2-cond-tree-row ${isLeaf && condFocusId === node.itemId ? 'is-focus' : ''}`}
+          style={{ paddingLeft: 8 + depth * 20 }}
+          onClick={() => { if (node.itemId) setCondFocusId(node.itemId); }}
+        >
+          {node.children.length > 0 ? (
+            <button
+              type="button" className="dc2-cond-toggle" aria-label={`${node.label} 펼치기/접기`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setCondExpanded((prev) => {
+                  const copy = new Set(prev);
+                  if (copy.has(node.key)) copy.delete(node.key); else copy.add(node.key);
+                  return copy;
+                });
+              }}
+            >
+              {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+          ) : (
+            <span className="dc2-cond-toggle-spacer" />
+          )}
+          <input
+            type="checkbox"
+            className="dc2-cond-check"
+            aria-label={`${node.label} 선택`}
+            checked={allChecked}
+            ref={(el) => { if (el) el.indeterminate = checkedCount > 0 && !allChecked; }}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => toggleDraftItems(node.itemIds, e.target.checked)}
+          />
+          <span className={`dc2-cond-tree-label ${isLeaf ? '' : 'is-branch'}`}>{node.label}</span>
+          {node.sub && <span className="dc2-cond-tree-sub">{node.sub}</span>}
+          {!isLeaf && (
+            <span className="dc2-cond-tree-count">{checkedCount}/{node.itemIds.length}</span>
+          )}
+          {isLeaf && node.itemId && draftIds.has(node.itemId) && (() => {
+            const sel = condDraft.find((c) => c.id === node.itemId);
+            const modified = sel ? modifiedParamCount(sel) : 0;
+            return modified > 0
+              ? <span className="dc2-cond-modified">파라미터 {modified}개 수정</span>
+              : null;
+          })()}
+        </div>
+        {expanded && node.children.map((child) => renderCondNode(child, depth + 1))}
+      </div>
+    );
+  };
+
+  const condFocusItem = testCondOf(condFocusId);
+  const condFocusSel = condDraft.find((sel) => sel.id === condFocusId);
 
   return (
     <div className="dc2-root">
@@ -1205,6 +1546,112 @@ export function DcMeasurementRequestV2Page() {
         </span>
       </div>
 
+
+      {/* test 조건 추가/편집 모달 — 왼쪽 목록(60%) + 오른쪽 파라미터(40%) */}
+      <Dialog isOpen={condModalOpen} onOpenChange={setCondModalOpen} width={1200} purpose="info">
+        <Layout
+          defaultHasDividers
+          header={
+            <DialogHeader
+              title={activeGroup
+                ? `Test 조건 선택 — G${(groupIndex.get(activeGroup.id) ?? 0) + 1} ${activeGroup.name}`
+                : 'Test 조건 선택'}
+              onOpenChange={setCondModalOpen}
+            />
+          }
+          content={
+            <LayoutContent>
+              <div className="dc2-cond-modal">
+                <div className="dc2-cond-modal-left">
+                  <div className="dc2-cond-modal-tools">
+                    <div className="dc2-cond-mode" role="group" aria-label="그룹 기준">
+                      {([
+                        ['module', '모듈별'], ['dut', 'DUT별'], ['category', 'Category별'],
+                      ] as const).map(([mode, label]) => (
+                        <button
+                          key={mode} type="button"
+                          className={condGroupMode === mode ? 'is-on' : ''}
+                          onClick={() => setCondGroupMode(mode)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="dc2-cond-search">
+                      <TextInput
+                        label="검색" isLabelHidden size="md" width="100%"
+                        value={condSearch} onChange={setCondSearch}
+                        placeholder="모듈 · DUT · Category 검색"
+                      />
+                    </div>
+                  </div>
+                  <div className="dc2-cond-tree">
+                    {condTree.length === 0 && (
+                      <span className="dc2-cond-empty">검색 결과가 없습니다.</span>
+                    )}
+                    {condTree.map((node) => renderCondNode(node, 0))}
+                  </div>
+                </div>
+                <div className="dc2-cond-modal-right">
+                  {condFocusItem ? (
+                    <>
+                      <div className="dc2-cond-focus-head">
+                        <span className="dc2-cond-focus-path">
+                          {condFocusItem.module} · {condFocusItem.dut}
+                        </span>
+                        <strong>{condFocusItem.category}</strong>
+                        {condFocusSel ? (
+                          <Badge variant="green" label="선택됨" />
+                        ) : (
+                          <Badge variant="neutral" label="미선택" />
+                        )}
+                      </div>
+                      {condFocusSel ? (
+                        renderParamInputs(condFocusItem, condFocusSel.params, (key, value) =>
+                          setDraftParam(condFocusItem.id, key, value))
+                      ) : (
+                        <div className="dc2-cond-focus-empty">
+                          <span>아직 선택되지 않은 조건입니다. 선택하면 파라미터를 수정할 수 있습니다.</span>
+                          <Button
+                            size="sm" variant="secondary" icon={<Plus size={14} />}
+                            label="이 조건 선택"
+                            onClick={() => toggleDraftItems([condFocusItem.id], true)}
+                          />
+                          {renderParamInputs(condFocusItem, defaultParams(condFocusItem), () => {})}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span className="dc2-cond-empty">왼쪽에서 항목을 눌러 주세요.</span>
+                  )}
+                </div>
+              </div>
+            </LayoutContent>
+          }
+          footer={
+            <LayoutFooter>
+              <HStack gap={2} hAlign="between" vAlign="center">
+                <Text type="supporting">
+                  선택 {condDraft.length}건
+                  {condDraft.some((sel) => modifiedParamCount(sel) > 0) &&
+                    ` · 파라미터 수정 ${condDraft.filter((sel) => modifiedParamCount(sel) > 0).length}건`}
+                </Text>
+                <HStack gap={2}>
+                  <Button size="sm" variant="secondary" label="취소" onClick={() => setCondModalOpen(false)} />
+                  <Button
+                    size="sm" variant="primary" label="적용"
+                    onClick={() => {
+                      if (activeGroup) setGroupTestConds(activeGroup.id, condDraft);
+                      setCondModalOpen(false);
+                    }}
+                  />
+                </HStack>
+              </HStack>
+            </LayoutFooter>
+          }
+        />
+      </Dialog>
+
       <Dialog isOpen={submitOpen} onOpenChange={setSubmitOpen} width={720} purpose="info">
         <Layout
           defaultHasDividers
@@ -1225,6 +1672,11 @@ export function DcMeasurementRequestV2Page() {
                     <span>{g.waferIds.length}매</span>
                     <span className="dc2-submit-cond">
                       {g.step} · {tempLabel(g)} · {g.probe} · {g.mapFile} · {g.mapPreset} ({mapPresetOf(g.mapFile, g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm}
+                    </span>
+                    <span className="dc2-submit-cond dc2-submit-conds">
+                      test 조건 {g.testConds.length}건
+                      {g.testConds.length > 0 &&
+                        `: ${g.testConds.map((sel) => sel.id + (modifiedParamCount(sel) > 0 ? ` (파라미터 ${modifiedParamCount(sel)}개 수정)` : '')).join(', ')}`}
                     </span>
                   </div>
                 ))}
