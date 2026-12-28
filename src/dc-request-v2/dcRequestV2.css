@@ -443,12 +443,6 @@
 .dc2-dot-g4, .dc2-tag-g4 { background: #7a5af8; }
 .dc2-dot-g5, .dc2-tag-g5 { background: #ee46bc; }
 .dc2-dot-none { background: #b9b9c0; }
-.dc2-chip-g0 { background: color-mix(in srgb, rgb(1, 113, 227) 14%, #fff); color: #015cb8; border-color: color-mix(in srgb, rgb(1, 113, 227) 45%, transparent); }
-.dc2-chip-g1 { background: color-mix(in srgb, #0e9384 14%, #fff); color: #067647; border-color: color-mix(in srgb, #0e9384 45%, transparent); }
-.dc2-chip-g2 { background: color-mix(in srgb, #12b76a 14%, #fff); color: #027a48; border-color: color-mix(in srgb, #12b76a 45%, transparent); }
-.dc2-chip-g3 { background: color-mix(in srgb, #f79009 16%, #fff); color: #b54708; border-color: color-mix(in srgb, #f79009 50%, transparent); }
-.dc2-chip-g4 { background: color-mix(in srgb, #7a5af8 14%, #fff); color: #5925dc; border-color: color-mix(in srgb, #7a5af8 45%, transparent); }
-.dc2-chip-g5 { background: color-mix(in srgb, #ee46bc 12%, #fff); color: #c01048; border-color: color-mix(in srgb, #ee46bc 45%, transparent); }
 
 /* 3번 — 상단 Map / 하단 PGM */
 .dc2-inspector {
@@ -518,28 +512,6 @@
 .dc2-pgm-grid { display: grid; grid-template-columns: 1fr; }
 .dc2-pgm-grid label { font-size: 12px; font-weight: 600; color: var(--dc2-sub); }
 .dc2-pgm-grid button { height: 34px; }
-
-.dc2-col3-foot {
-  margin: auto 16px 0;
-  display: flex; flex-direction: column; gap: 9px;
-}
-.dc2-issues {
-  display: flex; align-items: center; gap: 8px;
-  padding: 9px 12px; border-radius: 8px; font-size: 12.5px;
-  background: color-mix(in srgb, #f79009 12%, #fff);
-  color: #b54708;
-}
-.dc2-group-wafers { display: flex; flex-direction: column; gap: 6px; }
-.dc2-mini-chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 56px; overflow-y: auto; overscroll-behavior: contain; align-content: flex-start; }
-.dc2-mini {
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 11.5px; font-weight: 600; padding: 3px 4px 3px 8px;
-  border: 1px solid var(--dc2-line); border-radius: 999px;
-}
-.dc2-mini button {
-  border: 0; background: none; color: inherit; cursor: pointer;
-  display: inline-flex; padding: 2px; border-radius: 999px;
-}
 
 /* 하단 도크 — 좌우 끝선이 본문과 일치, 제출 버튼 42px */
 .dc2-dock {

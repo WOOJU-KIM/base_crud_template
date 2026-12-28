@@ -813,12 +813,6 @@ export function DcMeasurementRequestV2Page() {
     </div>
   );
 
-  const lotBreakdown = (g: Group) => {
-    const counts = new Map<string, number>();
-    g.waferIds.forEach((id) => counts.set(parseWid(id).lotId, (counts.get(parseWid(id).lotId) ?? 0) + 1));
-    return [...counts.entries()].map(([lot, n]) => `${lot} ${n}매`).join(' · ');
-  };
-
   const stepOptions = MEASURE_STEPS.map((s) => ({ value: s, label: s }));
   const tempLabel = (g: Group) => `${g.temp || '—'}°C${g.bake ? ' · Bake' : ''}`;
   const activeMapFile = activeGroup ? mapFileOf(activeGroup.mapFile) : MAP_FILES[0];
@@ -1412,41 +1406,6 @@ export function DcMeasurementRequestV2Page() {
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          <div className="dc2-col3-foot">
-            {groupIssues(activeGroup).length > 0 && (
-              <div className="dc2-issues">
-                <AlertTriangle size={14} />
-                <span>{groupIssues(activeGroup).join(' · ')}</span>
-              </div>
-            )}
-            <div className="dc2-group-wafers">
-              <Text type="supporting" weight="semibold">이 그룹 웨이퍼</Text>
-              <Text type="supporting" color="secondary">
-                {lotBreakdown(activeGroup) || '없음'}
-              </Text>
-              <div className="dc2-mini-chips">
-                {activeGroup.waferIds.map((id) => {
-                  const { lotId, slot } = parseWid(id);
-                  return (
-                    <span key={id} className={`dc2-mini dc2-chip-g${activeGroup.color}`} title={lotId}>
-                      {lotId.slice(-2)}#{slot}
-                      <button
-                        type="button" aria-label={`${id} 그룹에서 해제`}
-                        onClick={() =>
-                          updateGroup(activeGroup.id, {
-                            waferIds: activeGroup.waferIds.filter((w) => w !== id),
-                          })
-                        }
-                      >
-                        <X size={10} />
-                      </button>
-                    </span>
-                  );
-                })}
-              </div>
             </div>
           </div>
         </div>
