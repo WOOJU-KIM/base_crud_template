@@ -13,36 +13,78 @@
   --dc2-accent: var(--color-data-categorical-blue, #0171e3);
   --dc2-line: var(--color-border-subtle, rgba(15, 23, 42, 0.12));
 }
-.dc2-root > .dc2-columns { flex: 1; min-height: 0; }
+.dc2-root > .dc2-stack { flex: 1; min-height: 0; }
 
-/* 흐름 스트립 */
-.dc2-flow {
-  display: flex; align-items: center; gap: 18px;
-  padding: 10px 16px;
-  background: var(--color-background-surface);
-  border: 1px solid var(--dc2-line); border-radius: 12px;
+/* 슬라이딩 포커스 — 인접한 2개 섹션만 열리고, 미사용 섹션은
+   완전히 닫히지 않고 그래픽 요약 스트립으로 좁아진다 */
+.dc2-stack {
+  display: flex; flex-direction: column; gap: 12px; min-height: 0;
 }
-.dc2-flow-item { display: inline-flex; align-items: center; gap: 8px; }
-.dc2-flow-arrow { color: var(--color-text-secondary); margin-right: 2px; }
+.dc2-section {
+  flex: 1 1 0; min-height: 0; overflow: hidden;
+  transition: flex-grow 0.45s ease, flex-basis 0.45s ease;
+}
+.dc2-section-1 { flex-grow: 1.5; }
+.dc2-section-2 { flex-grow: 0.85; }
+.dc2-section-3 { flex-grow: 1.1; }
+.dc2-section.is-narrow { flex: 0 0 62px; }
+.dc2-section .dc2-strip { display: none; }
+.dc2-section.is-narrow .dc2-strip { display: flex; }
+.dc2-section.is-narrow .dc2-panel { display: none; }
+.dc2-strip {
+  width: 100%; height: 62px; box-sizing: border-box;
+  align-items: center; gap: 14px; padding: 0 16px;
+  font: inherit; cursor: pointer; text-align: left;
+  background: var(--color-background-surface); border: 0; color: inherit;
+}
+.dc2-strip:hover { background: var(--color-background-muted, #f6f8fb); }
+.dc2-strip-title { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.dc2-strip-summary {
+  margin-left: auto; font-size: 12px; color: var(--color-text-secondary);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.dc2-rail-icon { color: var(--color-text-secondary); flex: none; }
+.dc2-strip:hover .dc2-rail-icon { color: var(--dc2-accent); }
 .dc2-step-num {
-  width: 20px; height: 20px; border-radius: 999px;
+  width: 20px; height: 20px; border-radius: 999px; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 700;
   background: var(--color-background-muted, #eef1f5);
   color: var(--color-text-secondary);
 }
 .dc2-step-num.is-done { background: var(--dc2-accent); color: #fff; }
-.dc2-flow-label { font-size: 13px; font-weight: 600; }
-.dc2-flow-detail { font-size: 12px; color: var(--color-text-secondary); }
 .dc2-flow-spacer { flex: 1; }
-
-/* 3열 */
-.dc2-columns {
-  display: grid;
-  grid-template-columns: minmax(520px, 1.25fr) minmax(430px, 1fr) minmax(460px, 1.05fr);
-  gap: 12px; min-height: 0;
+.dc2-collapse-btn {
+  font: inherit; font-size: 12px; padding: 4px 9px;
+  display: inline-flex; align-items: center; gap: 3px;
+  border: 1px solid var(--dc2-line); border-radius: 999px;
+  background: var(--color-background-surface); color: var(--color-text-secondary);
+  cursor: pointer;
 }
-.dc2-columns > * { min-height: 0; overflow: hidden; }
+.dc2-collapse-btn:hover { border-color: var(--dc2-accent); color: var(--dc2-accent); }
+/* 1번 좁은 상태: Lot별 웨이퍼 미니맵 (점 색 = 그룹, 회색 = 미할당) */
+.dc2-minimap { display: flex; gap: 18px; overflow: hidden; }
+.dc2-minimap-lot { display: inline-flex; align-items: center; gap: 7px; }
+.dc2-minimap-id { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dc2-minimap-dots { display: inline-flex; gap: 2px; }
+.dc2-mini-dot { width: 7px; height: 7px; border-radius: 2px; background: var(--dc2-accent); }
+.dc2-mini-dot.is-none { background: var(--color-background-muted, #d7dee8); }
+/* 3번 좁은 상태: 그룹별 완료 도트 + 진행 바 */
+.dc2-strip-groups { display: flex; gap: 14px; overflow: hidden; }
+.dc2-strip-group {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; white-space: nowrap;
+}
+.dc2-strip-ok { color: var(--color-text-green, #027a48); }
+.dc2-strip-warn { color: var(--color-text-orange, #b54708); }
+.dc2-progress {
+  width: 140px; height: 6px; border-radius: 999px; flex: none;
+  background: var(--color-background-muted, #e6ebf2); overflow: hidden;
+}
+.dc2-progress-fill {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--dc2-accent); transition: width 0.35s ease;
+}
 .dc2-panel {
   height: 100%; min-height: 0;
   display: flex; flex-direction: column; gap: 12px;
@@ -54,7 +96,7 @@
 }
 
 /* 왼쪽 */
-.dc2-query { display: flex; flex-direction: column; gap: 8px; }
+.dc2-query { display: flex; flex-direction: column; gap: 8px; max-width: 920px; }
 .dc2-notfound { font-size: 12.5px; color: var(--color-text-error, #d92d20); }
 .dc2-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .dc2-quick-btn {
@@ -63,7 +105,7 @@
   background: var(--color-background-surface); color: inherit; cursor: pointer;
 }
 .dc2-quick-btn:hover { border-color: var(--dc2-accent); color: var(--dc2-accent); }
-.dc2-lots { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding-right: 2px; }
+.dc2-lots { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 16px 28px; padding-right: 2px; }
 .dc2-lot-head { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
 .dc2-lot-id { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dc2-lot-meta { font-size: 12px; color: var(--color-text-secondary); }
@@ -96,7 +138,7 @@
 }
 
 /* 가운데 그룹 */
-.dc2-groups { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.dc2-groups { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); align-content: start; gap: 10px; padding-right: 2px; }
 .dc2-group {
   border: 1px solid var(--dc2-line); border-left: 4px solid var(--dc2-line);
   border-radius: 10px; padding: 15px 16px; cursor: pointer;
@@ -135,7 +177,7 @@
 .dc2-cond-missing { color: var(--color-text-orange, #b54708); }
 
 /* 오른쪽 인스펙터 */
-.dc2-inspector { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding-right: 2px; }
+.dc2-inspector { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 2px; }
 .dc2-points { display: flex; flex-wrap: wrap; gap: 6px; }
 .dc2-point {
   font: inherit; font-size: 12.5px; padding: 6px 11px;
