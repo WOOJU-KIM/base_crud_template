@@ -677,7 +677,7 @@ export function DcMeasurementRequestV2Page() {
               {groups.map((g) => (
                 <span key={g.id} className="dc2-strip-group" title={`${g.name} — ${groupIssues(g).length === 0 ? '조건 완료' : groupIssues(g).join(' · ')}`}>
                   <span className={`dc2-dot dc2-dot-g${g.color}`} />
-                  {g.name}
+                  <span className="dc2-strip-group-name">{g.name}</span>
                   {groupIssues(g).length === 0
                     ? <Check size={12} className="dc2-strip-ok" />
                     : <AlertTriangle size={12} className="dc2-strip-warn" />}
