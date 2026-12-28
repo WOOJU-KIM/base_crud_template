@@ -37,8 +37,12 @@ import './dcRequestV2.css';
  * 데이터는 샘플(시뮬레이션)이다.
  */
 
+type DcLine = 'DC 1' | 'DC 2' | 'DC 3';
+const DC_LINES: DcLine[] = ['DC 1', 'DC 2', 'DC 3'];
+
 interface LotInfo {
   id: string;
+  line: DcLine;
   product: string;
   step: string;
   slots: number[];
@@ -63,12 +67,12 @@ const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 const LOT_CATALOG: Record<string, LotInfo> = {
-  'N2P-2612-01': { id: 'N2P-2612-01', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: range(1, 25) },
-  'N2P-2612-02': { id: 'N2P-2612-02', product: 'PRD-N2P-GAA01', step: 'M4_BEOL_DC', slots: range(1, 25) },
-  'N3E-2612-08': { id: 'N3E-2612-08', product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: range(1, 25) },
-  'N3E-2612-09': { id: 'N3E-2612-09', product: 'PRD-N3E-SOC04', step: 'FINAL_ET', slots: range(1, 13) },
-  'HBM-2612-03': { id: 'HBM-2612-03', product: 'PRD-HBM4-CELL', step: 'CELL_DC', slots: range(1, 25) },
-  'N2P-2612-07': { id: 'N2P-2612-07', product: 'PRD-N2P-GAA02', step: 'M1_PCM_DC', slots: range(1, 19) },
+  'N2P-2612-01': { id: 'N2P-2612-01', line: 'DC 1', product: 'PRD-N2P-GAA01', step: 'M1_PCM_DC', slots: range(1, 25) },
+  'N2P-2612-02': { id: 'N2P-2612-02', line: 'DC 1', product: 'PRD-N2P-GAA01', step: 'M4_BEOL_DC', slots: range(1, 25) },
+  'N3E-2612-08': { id: 'N3E-2612-08', line: 'DC 1', product: 'PRD-N3E-SOC04', step: 'M1_PCM_DC', slots: range(1, 25) },
+  'N3E-2612-09': { id: 'N3E-2612-09', line: 'DC 1', product: 'PRD-N3E-SOC04', step: 'FINAL_ET', slots: range(1, 13) },
+  'HBM-2612-03': { id: 'HBM-2612-03', line: 'DC 2', product: 'PRD-HBM4-CELL', step: 'CELL_DC', slots: range(1, 25) },
+  'N2P-2612-07': { id: 'N2P-2612-07', line: 'DC 3', product: 'PRD-N2P-GAA02', step: 'M1_PCM_DC', slots: range(1, 19) },
 };
 
 /** 측정 스텝 → PGM → 측정 Point 호환 체인 */
@@ -149,6 +153,10 @@ export function DcMeasurementRequestV2Page() {
     LOT_CATALOG['N3E-2612-09'],
   ]);
   const [notFound, setNotFound] = useState<string[]>([]);
+  const [wrongLine, setWrongLine] = useState<string[]>([]);
+  // 셀렉터는 조회 조건(pending), queriedLine은 조회에 실제 적용된 라인이다
+  const [line, setLine] = useState<DcLine>('DC 1');
+  const [queriedLine, setQueriedLine] = useState<DcLine>('DC 1');
   const [groups, setGroups] = useState<Group[]>(initialGroups);
   const [activeGroupId, setActiveGroupId] = useState<string>('g1');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -197,10 +205,14 @@ export function DcMeasurementRequestV2Page() {
   /* ---------- Lot 조회 ---------- */
   const queryLots = () => {
     const ids = [...new Set(lotInput.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
-    const found = ids.map((id) => LOT_CATALOG[id]).filter(Boolean);
+    const catalogued = ids.map((id) => LOT_CATALOG[id]).filter(Boolean);
+    const found = catalogued.filter((lot) => lot.line === line);
+    const otherLine = catalogued.filter((lot) => lot.line !== line);
     const missing = ids.filter((id) => !LOT_CATALOG[id]);
     setLots(found);
+    setQueriedLine(line);
     setNotFound(missing);
+    setWrongLine(otherLine.map((lot) => `${lot.id} (${lot.line})`));
     setSelected(new Set());
     // 조회에서 빠진 Lot의 웨이퍼는 그룹에서도 정리한다
     const keep = new Set(found.flatMap((lot) => lot.slots.map((s) => wid(lot.id, s))));
@@ -209,8 +221,8 @@ export function DcMeasurementRequestV2Page() {
     );
     setMessage(
       found.length
-        ? `Lot ${found.length}개, 웨이퍼 ${keep.size}매를 조회했습니다.`
-        : '조회된 Lot이 없습니다. Lot ID를 확인해 주세요.',
+        ? `${line}에서 Lot ${found.length}개, 웨이퍼 ${keep.size}매를 조회했습니다.`
+        : `${line}에서 조회된 Lot이 없습니다. 라인과 Lot ID를 확인해 주세요.`,
     );
   };
 
@@ -363,25 +375,40 @@ export function DcMeasurementRequestV2Page() {
               </HStack>
               <HStack gap={2} vAlign="center">
                 <Text type="supporting" color="secondary">
-                  Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 · 선택 {selected.size}매
+                  {queriedLine} · Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 · 선택 {selected.size}매
                 </Text>
               </HStack>
             </div>
             <div className="dc2-query">
-              <TextArea
-                label="Lot ID (쉼표 · 줄바꿈으로 복수 입력)"
-                value={lotInput}
-                onChange={setLotInput}
-                placeholder={'예: N2P-2612-01, N2P-2612-02\n엑셀에서 붙여넣어도 됩니다'}
-                rows={2}
-                width="100%"
-              />
-              <HStack gap={2} vAlign="center">
+              <div className="dc2-query-row">
+                <Selector
+                  label="라인"
+                  size="sm"
+                  width={92}
+                  value={line}
+                  onChange={(v) => setLine(v as DcLine)}
+                  options={DC_LINES.map((v) => ({ value: v, label: v }))}
+                />
+                <div className="dc2-query-input">
+                  <TextArea
+                    label="Lot ID (쉼표 · 줄바꿈으로 복수 입력)"
+                    value={lotInput}
+                    onChange={setLotInput}
+                    placeholder={'예: N2P-2612-01, N2P-2612-02\n엑셀에서 붙여넣어도 됩니다'}
+                    rows={2}
+                    width="100%"
+                  />
+                </div>
                 <Button size="sm" variant="primary" icon={<Search size={14} />} label="조회" onClick={queryLots} />
-                <Text type="supporting" color="secondary">
-                  샘플 Lot: N2P-2612-01/02/07, N3E-2612-08/09, HBM-2612-03
-                </Text>
-              </HStack>
+              </div>
+              <Text type="supporting" color="secondary">
+                샘플 Lot — DC 1: N2P-2612-01/02, N3E-2612-08/09 · DC 2: HBM-2612-03 · DC 3: N2P-2612-07
+              </Text>
+              {wrongLine.length > 0 && (
+                <span className="dc2-notfound">
+                  {queriedLine} 소속이 아니라 제외됨: {wrongLine.join(', ')}
+                </span>
+              )}
               {notFound.length > 0 && (
                 <span className="dc2-notfound">조회 안 됨: {notFound.join(', ')}</span>
               )}
@@ -744,7 +771,7 @@ export function DcMeasurementRequestV2Page() {
         <Layers size={16} className="dc2-dock-icon" />
         <Badge variant="neutral" label="샘플 데이터" />
         <span>
-          Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 중 할당 {assignedCount}매
+          {queriedLine} · Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 중 할당 {assignedCount}매
           {overlapCount > 0 && <> (그룹 합계 {groupWaferTotal}매 · 중복 소속 {overlapCount}매)</>}
           {unassigned.length > 0 && <strong className="dc2-warn"> · 미할당 {unassigned.length}매</strong>}
           {' '}· 그룹 {groups.length}개 ({readyGroups.length}개 완료)
@@ -770,7 +797,7 @@ export function DcMeasurementRequestV2Page() {
             <LayoutContent>
               <VStack gap={2}>
                 <Text type="supporting">
-                  Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매(그룹 합계 {groupWaferTotal}매{overlapCount > 0 ? `, 중복 소속 ${overlapCount}매 포함` : ''}) · 그룹 {groups.length}개로 제출합니다.
+                  {queriedLine} · Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매(그룹 합계 {groupWaferTotal}매{overlapCount > 0 ? `, 중복 소속 ${overlapCount}매 포함` : ''}) · 그룹 {groups.length}개로 제출합니다.
                 </Text>
                 {groups.map((g) => (
                   <div key={g.id} className="dc2-submit-row">

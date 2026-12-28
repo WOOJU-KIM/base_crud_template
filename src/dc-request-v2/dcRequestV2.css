@@ -44,6 +44,10 @@
 
 /* 왼쪽 */
 .dc2-query { display: flex; flex-direction: column; gap: 8px; max-width: none; }
+.dc2-query-row { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.dc2-query-row > :first-child { flex: none; }
+.dc2-query-input { flex: 1; min-width: 0; }
+.dc2-query-row > button { flex: none; margin-bottom: 2px; }
 .dc2-notfound { font-size: 12.5px; color: var(--color-text-error, #d92d20); }
 .dc2-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .dc2-quick-btn {
