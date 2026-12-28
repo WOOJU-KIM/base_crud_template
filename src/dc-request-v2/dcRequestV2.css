@@ -233,13 +233,23 @@
 /* 선택 트레이 — 버튼 2열 높이 32px */
 .dc2-tray {
   flex: none;
-  border-top: 1px solid var(--dc2-line);
-  padding-top: 10px;
-  display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--dc2-line); border-radius: 12px;
+  background: var(--dc2-strip);
+  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  box-sizing: border-box;
 }
-.dc2-tray-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dc2-tray-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-.dc2-tray-grid button, .dc2-tray-grid input { height: 32px; width: 100%; }
+.dc2-tray-head {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 4px 10px; line-height: 1.5;
+}
+.dc2-tray-head > * { white-space: normal; overflow-wrap: anywhere; }
+.dc2-tray-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dc2-tray-grid button, .dc2-tray-grid input {
+  min-height: 32px; height: auto; width: 100%;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.4;
+  padding-top: 6px; padding-bottom: 6px; box-sizing: border-box;
+}
 
 /* 2번 — 그룹 카드 (우측 작은 맵 없음) */
 .dc2-groups {
