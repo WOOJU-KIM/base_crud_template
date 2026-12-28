@@ -348,6 +348,10 @@
 .dc2-sub-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
+/* Map 파일 이름 선택 — 웨이퍼 맵 위 자리 */
+.dc2-map-file { flex: none; }
+.dc2-map-file .astryx-selector { height: 34px; box-sizing: border-box; }
+.dc2-map-file button { height: 34px; font-variant-numeric: tabular-nums; }
 .dc2-map-body {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: 1fr 156px; gap: 12px; align-items: stretch;

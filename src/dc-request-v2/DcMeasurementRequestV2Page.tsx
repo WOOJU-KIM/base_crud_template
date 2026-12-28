@@ -60,6 +60,8 @@ interface Group {
   waferIds: string[];
   step: string;
   pgm: string;
+  /** Map 파일 이름 */
+  mapFile: string;
   /** 측정포인트 map 프리셋 id (std-1 등). ''이면 미지정 */
   mapPreset: string;
   /** 온도(℃) 정수 문자열 — 음수 가능, 예: '-40' */
@@ -152,7 +154,65 @@ const MAP_PRESETS: MapPreset[] = [
   { id: 'notch-1', label: 'notch-1', desc: '노치 주변 7pt', coords: [[0, -130], [-35, -118], [35, -118], [-65, -95], [65, -95], [0, -95], [0, -60]] },
 ];
 
-const mapPresetOf = (id: string) => MAP_PRESETS.find((m) => m.id === id);
+/**
+ * Map 파일 — 파일마다 들어 있는 측정포인트 프리셋 구성과 좌표가 다르다.
+ * 같은 프리셋 이름이라도 파일에 따라 좌표(반경·회전)가 달라진다.
+ */
+interface MapFile {
+  name: string;
+  presets: MapPreset[];
+}
+
+const pickPresets = (ids: string[], scale = 1, rotateDeg = 0): MapPreset[] => {
+  const rad = (rotateDeg * Math.PI) / 180;
+  return ids.flatMap((id) => {
+    const base = MAP_PRESETS.find((m) => m.id === id);
+    if (!base) return [];
+    return [{
+      ...base,
+      coords: base.coords.map(([x, y]) => [
+        Math.round((x * Math.cos(rad) - y * Math.sin(rad)) * scale),
+        Math.round((x * Math.sin(rad) + y * Math.cos(rad)) * scale),
+      ] as [number, number]),
+    }];
+  });
+};
+
+const MAP_FILES: MapFile[] = [
+  {
+    name: 'MAP_N2P_STD_V3.map',
+    presets: pickPresets([
+      'std-1', 'std-2', 'std-3', 'std-4', 'std-5', 'std-6', 'std-7', 'std-8',
+      'edge-1', 'edge-2', 'edge-3', 'edge-4', 'center-1', 'center-2',
+      'full-1', 'quad-1', 'diag-1', 'notch-1',
+    ]),
+  },
+  {
+    name: 'MAP_N3E_EDGE_V1.map',
+    presets: pickPresets([
+      'edge-1', 'edge-2', 'edge-3', 'edge-4', 'edge-5', 'edge-6',
+      'std-2', 'std-3', 'std-6', 'std-7', 'center-2', 'full-3', 'notch-1', 'diag-1',
+    ], 0.95, 15),
+  },
+  {
+    name: 'MAP_HBM_CELL_V2.map',
+    presets: pickPresets([
+      'center-1', 'center-2', 'center-3', 'full-1', 'full-2', 'full-3',
+      'quad-1', 'diag-1', 'diag-2', 'std-1', 'std-2', 'std-5', 'edge-3',
+    ], 0.9, -10),
+  },
+  {
+    name: 'MAP_ET_FULL_V1.map',
+    presets: pickPresets([
+      'full-1', 'full-2', 'full-3', 'std-3', 'std-4', 'std-5', 'std-7', 'std-8',
+      'edge-2', 'edge-4', 'edge-5', 'center-3', 'quad-1', 'diag-2',
+    ], 1, 22.5),
+  },
+];
+
+const mapFileOf = (name: string) => MAP_FILES.find((f) => f.name === name) ?? MAP_FILES[0];
+const mapPresetOf = (fileName: string, id: string) =>
+  mapFileOf(fileName).presets.find((m) => m.id === id);
 
 /** 웨이퍼 맵 SVG 148px — 프리셋 좌표(mm)를 번호 점으로 찍는다 */
 function WaferMapSvg({ preset, color }: { preset?: MapPreset; color: number }) {
@@ -227,14 +287,14 @@ const initialGroups = (): Group[] => [
   {
     id: 'g1', name: '센터 대표', color: 0,
     waferIds: [1, 2, 3, 4, 5].map((s) => wid('N2P-2612-01', s)),
-    step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapPreset: 'std-2',
+    step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: 'std-2',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
   },
   {
     id: 'g2', name: '엣지 비교', color: 1,
     waferIds: [6, 7, 8, 9, 10].map((s) => wid('N2P-2612-01', s)),
-    step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapPreset: '',
+    step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: '',
     temp: '85', bake: true,
     probe: 'PC-N2P-A01',
   },
@@ -245,7 +305,7 @@ const initialGroups = (): Group[] => [
       ...[3, 4, 5].map((s) => wid('N2P-2612-01', s)),
       ...[11, 12, 13].map((s) => wid('N2P-2612-02', s)),
     ],
-    step: 'M4_BEOL_DC', pgm: 'PGM_N2P_BEOL_V07', mapPreset: 'edge-1',
+    step: 'M4_BEOL_DC', pgm: 'PGM_N2P_BEOL_V07', mapFile: 'MAP_N3E_EDGE_V1.map', mapPreset: 'edge-1',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
   },
@@ -256,7 +316,7 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   name: `그룹 ${index + 1}`,
   color: index % GROUP_COLORS.length,
   waferIds,
-  step: '', pgm: '', mapPreset: '',
+  step: '', pgm: '', mapFile: MAP_FILES[0].name, mapPreset: '',
   temp: '25', bake: false,
   probe: 'PC-N2P-A01',
 });
@@ -328,7 +388,8 @@ export function DcMeasurementRequestV2Page() {
     if (g.waferIds.length === 0) issues.push('웨이퍼 없음');
     if (!g.step) issues.push('측정 스텝 미지정');
     if (!/^-?\d+$/.test(g.temp)) issues.push('온도 미입력');
-    if (!g.mapPreset) issues.push('측정포인트 미지정');
+    if (!g.mapFile) issues.push('Map 파일 미지정');
+    if (!mapPresetOf(g.mapFile, g.mapPreset)) issues.push('측정포인트 미지정');
     if (!g.pgm) issues.push('PGM ID 미지정');
     return issues;
   };
@@ -530,7 +591,8 @@ export function DcMeasurementRequestV2Page() {
 
   const stepOptions = MEASURE_STEPS.map((s) => ({ value: s, label: s }));
   const tempLabel = (g: Group) => `${g.temp || '—'}°C${g.bake ? ' · Bake' : ''}`;
-  const activePreset = activeGroup ? mapPresetOf(activeGroup.mapPreset) : undefined;
+  const activeMapFile = activeGroup ? mapFileOf(activeGroup.mapFile) : MAP_FILES[0];
+  const activePreset = activeGroup ? mapPresetOf(activeGroup.mapFile, activeGroup.mapPreset) : undefined;
   const recentLots = Object.values(LOT_CATALOG).filter((lot) => lot.line === line);
 
   const panelHead = (num: number, title: string, right: React.ReactNode) => (
@@ -933,9 +995,24 @@ export function DcMeasurementRequestV2Page() {
                   : '미선택'}
               </Text>
             </div>
+            <div className="dc2-map-file">
+              <Selector
+                label="Map 파일" isLabelHidden size="md" width="100%"
+                value={activeGroup.mapFile}
+                placeholder="Map 파일 선택"
+                onChange={(mapFile) =>
+                  updateGroup(activeGroup.id, {
+                    mapFile,
+                    // 파일을 바꾸면 그 파일의 첫 프리셋을 자동 선택한다
+                    mapPreset: mapFileOf(mapFile).presets[0]?.id ?? '',
+                  })
+                }
+                options={MAP_FILES.map((f) => ({ value: f.name, label: f.name }))}
+              />
+            </div>
             <div className="dc2-map-body">
               <div className="dc2-map-presets">
-                {MAP_PRESETS.map((preset) => {
+                {activeMapFile.presets.map((preset) => {
                   const on = activeGroup.mapPreset === preset.id;
                   return (
                     <button
@@ -1147,7 +1224,7 @@ export function DcMeasurementRequestV2Page() {
                     <strong>G{i + 1} {g.name}</strong>
                     <span>{g.waferIds.length}매</span>
                     <span className="dc2-submit-cond">
-                      {g.step} · {tempLabel(g)} · {g.probe} · map {g.mapPreset} ({mapPresetOf(g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm}
+                      {g.step} · {tempLabel(g)} · {g.probe} · {g.mapFile} · {g.mapPreset} ({mapPresetOf(g.mapFile, g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm}
                     </span>
                   </div>
                 ))}
