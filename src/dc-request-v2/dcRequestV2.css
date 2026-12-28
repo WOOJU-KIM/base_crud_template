@@ -77,7 +77,16 @@
 .dc2-chip:hover { border-color: var(--dc2-accent); }
 .dc2-chip.is-selected {
   outline: 2px solid var(--dc2-accent); outline-offset: 1px;
+  background: color-mix(in srgb, var(--dc2-accent) 13%, var(--color-background-surface));
   color: var(--color-text-primary);
+}
+/* 드래그 페인트 선택 — 지나간 칩이 살짝 떠오르며 하이라이트된다 */
+.dc2-chips.is-painting .dc2-chip { cursor: grabbing; }
+.dc2-chip { touch-action: none; transition: transform 0.08s ease, box-shadow 0.08s ease; }
+.dc2-chip.is-painting {
+  transform: scale(1.07);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dc2-accent) 45%, transparent);
+  position: relative; z-index: 1;
 }
 /* 그룹 색 — 칩 배경 틴트 + 진한 글자 */
 .dc2-chip-g0 { background: color-mix(in srgb, var(--color-data-categorical-blue, #0171e3) 16%, var(--color-background-surface)); color: var(--color-text-blue, #015cb8); border-color: color-mix(in srgb, var(--color-data-categorical-blue, #0171e3) 45%, transparent); }

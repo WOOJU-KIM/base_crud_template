@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -165,7 +165,10 @@ export function DcMeasurementRequestV2Page() {
   const [message, setMessage] = useState<string>('');
   const [submitOpen, setSubmitOpen] = useState(false);
   const lastClicked = useRef<string | null>(null);
-  const paintValue = useRef<boolean | null>(null);
+  // 드래그 페인트 선택: 시작 칩의 상태(선택/해제)를 같은 Lot 안에서 지나가는 칩에 그대로 입힌다
+  const [paint, setPaint] = useState<{ lotId: string; value: boolean; touched: Set<string> } | null>(null);
+  const paintRef = useRef(paint);
+  paintRef.current = paint;
 
   const allWaferIds = useMemo(
     () => lots.flatMap((lot) => lot.slots.map((s) => wid(lot.id, s))),
@@ -244,7 +247,16 @@ export function DcMeasurementRequestV2Page() {
     }
   };
 
-  const onChipDown = (id: string, e: React.MouseEvent) => {
+  const setChipSelected = (id: string, value: boolean) =>
+    setSelected((prev) => {
+      if (prev.has(id) === value) return prev;
+      const copy = new Set(prev);
+      if (value) copy.add(id); else copy.delete(id);
+      return copy;
+    });
+
+  const onChipDown = (id: string, e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     if (e.shiftKey && lastClicked.current) {
       const { lotId } = parseWid(id);
@@ -256,24 +268,39 @@ export function DcMeasurementRequestV2Page() {
         return;
       }
     }
-    const next = !selected.has(id);
-    paintValue.current = next;
-    setSelected((prev) => {
-      const copy = new Set(prev);
-      if (next) copy.add(id); else copy.delete(id);
-      return copy;
-    });
+    // 시작 칩이 선택되면 드래그 내내 선택, 해제되면 드래그 내내 해제
+    const value = !selected.has(id);
+    setChipSelected(id, value);
+    setPaint({ lotId: parseWid(id).lotId, value, touched: new Set([id]) });
     lastClicked.current = id;
   };
-  const onChipEnter = (id: string, e: React.MouseEvent) => {
-    if (e.buttons !== 1 || paintValue.current === null) return;
-    setSelected((prev) => {
-      if (prev.has(id) === paintValue.current) return prev;
-      const copy = new Set(prev);
-      if (paintValue.current) copy.add(id); else copy.delete(id);
-      return copy;
-    });
-  };
+
+  // 드래그 중 포인터 아래 칩을 찾아 같은 Lot일 때만 페인트한다.
+  // 칩 사이 간격·빠른 이동에서도 끊기지 않게 elementFromPoint로 찾고,
+  // 다른 Lot으로 넘어가면 그 웨이퍼는 건드리지 않는다.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const current = paintRef.current;
+      if (!current) return;
+      if (e.buttons !== 1) { setPaint(null); return; }
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-wafer-id]');
+      const id = el?.dataset.waferId;
+      if (!id || parseWid(id).lotId !== current.lotId || current.touched.has(id)) return;
+      setChipSelected(id, current.value);
+      setPaint({ ...current, touched: new Set([...current.touched, id]) });
+    };
+    const onUp = () => setPaint(null);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
+    };
+  }, []);
 
   /* ---------- 그룹 조작 ---------- */
   const assignToGroup = (groupId: string, ids: string[]) => {
@@ -447,7 +474,7 @@ export function DcMeasurementRequestV2Page() {
                         Lot 전체 선택
                       </button>
                     </div>
-                    <div className="dc2-chips" onMouseUp={() => { paintValue.current = null; }}>
+                    <div className={`dc2-chips ${paint?.lotId === lot.id ? 'is-painting' : ''}`}>
                       {lot.slots.map((slot) => {
                         const id = wid(lot.id, slot);
                         const gs = groupsOf.get(id) ?? [];
@@ -456,17 +483,20 @@ export function DcMeasurementRequestV2Page() {
                           <button
                             key={id}
                             type="button"
-                            draggable
-                            onDragStart={(e) => {
-                              const ids = isSel ? [...selected] : [id];
-                              e.dataTransfer.setData('text/plain', JSON.stringify(ids));
+                            data-wafer-id={id}
+                            onPointerDown={(e) => onChipDown(id, e)}
+                            onClick={(e) => {
+                              // 마우스 클릭은 pointerdown에서 이미 토글했다 — 뒤따라오는 click이 중복 토글하지 않게 막는다.
+                              // detail 0인 키보드(Enter/Space) 클릭만 여기서 토글한다.
+                              if (e.detail !== 0) return;
+                              setChipSelected(id, !selected.has(id));
+                              lastClicked.current = id;
                             }}
-                            onMouseDown={(e) => onChipDown(id, e)}
-                            onMouseEnter={(e) => onChipEnter(id, e)}
                             className={[
                               'dc2-chip',
                               gs.length ? 'is-assigned' : 'dc2-chip-none',
                               isSel ? 'is-selected' : '',
+                              paint?.touched.has(id) ? 'is-painting' : '',
                             ].join(' ')}
                             title={gs.length ? `${lot.id} #${slot} — ${gs.map((g) => g.name).join(' · ')}` : `${lot.id} #${slot} — 미할당`}
                           >
@@ -513,7 +543,7 @@ export function DcMeasurementRequestV2Page() {
               />
             </div>
             <Text type="supporting" color="secondary">
-              한 웨이퍼가 여러 그룹에 속할 수 있습니다. 클릭·드래그 선택, Shift+클릭 범위 선택, 그룹 카드로 끌어다 놓으면 그 그룹에 추가됩니다.
+              한 웨이퍼가 여러 그룹에 속할 수 있습니다. 클릭으로 하나씩, 같은 Lot 안에서 드래그하면 지나가는 웨이퍼가 한 번에 선택·해제되고, Shift+클릭은 범위 선택입니다.
             </Text>
           </div>
         </Card>
@@ -548,13 +578,6 @@ export function DcMeasurementRequestV2Page() {
                     tabIndex={0}
                     onClick={() => setActiveGroupId(g.id)}
                     onKeyDown={(e) => e.key === 'Enter' && setActiveGroupId(g.id)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      try {
-                        assignToGroup(g.id, JSON.parse(e.dataTransfer.getData('text/plain')));
-                      } catch { /* 드래그 데이터 없음 */ }
-                    }}
                     className={`dc2-group dc2-group-g${g.color} ${g.id === activeGroup?.id ? 'is-active' : ''}`}
                   >
                     <div className="dc2-group-top">
