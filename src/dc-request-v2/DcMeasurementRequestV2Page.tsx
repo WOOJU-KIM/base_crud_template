@@ -676,10 +676,10 @@ export function DcMeasurementRequestV2Page() {
             </span>
             <span className="dc2-progress" title={sections[2].summary}>
               <span className="dc2-progress-fill"
-                style={{ width: `${groups.length ? (readyGroups.length / groups.length) * 100 : 0}%` }} />
+                style={{ height: `${groups.length ? (readyGroups.length / groups.length) * 100 : 0}%` }} />
             </span>
             <span className="dc2-strip-summary">{sections[2].summary}</span>
-            <ChevronsRight size={14} className="dc2-rail-icon" />
+            <ChevronsLeft size={14} className="dc2-rail-icon" />
           </button>
 
           <div className="dc2-panel">
@@ -705,7 +705,7 @@ export function DcMeasurementRequestV2Page() {
                   onClick={() => narrowSection(3)}
                   title="3번 섹션 좁히고 1+2번 열기"
                 >
-                  <ChevronsLeft size={14} /> 좁히기
+                  좁히기 <ChevronsRight size={14} />
                 </button>
               </HStack>
             </div>
