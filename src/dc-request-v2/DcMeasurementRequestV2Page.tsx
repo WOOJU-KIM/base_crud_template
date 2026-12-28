@@ -135,6 +135,25 @@ const MAP_PRESETS: MapPreset[] = [
         .map((x) => [x, y] as [number, number]),
     ),
   },
+  // 프리셋은 실제로 수십 개까지 늘어날 수 있다 — 목록 창 안에서만 스크롤된다
+  { id: 'std-4', label: 'std-4', desc: '표준 17pt · 3링', coords: [[0, 0], ...ringMm(45, 4), ...ringMm(90, 8, 22.5), ...ringMm(130, 4)] },
+  { id: 'std-5', label: 'std-5', desc: '표준 25pt · 5×5 격자', coords: [-110, -55, 0, 55, 110].flatMap((y) => [-110, -55, 0, 55, 110].filter((x) => x * x + y * y <= 135 * 135).map((x) => [x, y] as [number, number])) },
+  { id: 'std-6', label: 'std-6', desc: '표준 9pt · 십자', coords: [[0, 0], ...ringMm(65, 4), ...ringMm(125, 4)] },
+  { id: 'std-7', label: 'std-7', desc: '표준 13pt · 대각', coords: [[0, 0], ...ringMm(60, 4, 45), ...ringMm(120, 8)] },
+  { id: 'std-8', label: 'std-8', desc: '표준 21pt · 3링', coords: [[0, 0], ...ringMm(40, 4), ...ringMm(85, 8, 22.5), ...ringMm(128, 8)] },
+  { id: 'edge-3', label: 'edge-3', desc: '엣지 12pt · 최외곽 링', coords: ringMm(132, 12) },
+  { id: 'edge-4', label: 'edge-4', desc: '엣지 16pt · 외곽 링', coords: ringMm(130, 16, 11.25) },
+  { id: 'edge-5', label: 'edge-5', desc: '엣지 24pt · 외곽 2링', coords: [...ringMm(132, 16), ...ringMm(105, 8, 22.5)] },
+  { id: 'edge-6', label: 'edge-6', desc: '엣지 10pt · 상하 집중', coords: [...ringMm(132, 6, 90), ...ringMm(100, 4, 90)] },
+  { id: 'center-1', label: 'center-1', desc: '센터 5pt', coords: [[0, 0], ...ringMm(35, 4)] },
+  { id: 'center-2', label: 'center-2', desc: '센터 9pt · 3×3', coords: [-40, 0, 40].flatMap((y) => [-40, 0, 40].map((x) => [x, y] as [number, number])) },
+  { id: 'center-3', label: 'center-3', desc: '센터 13pt · 2링', coords: [[0, 0], ...ringMm(30, 4), ...ringMm(60, 8, 22.5)] },
+  { id: 'full-2', label: 'full-2', desc: '전면 33pt · 격자', coords: [-125, -85, -45, 0, 45, 85, 125].flatMap((y) => [-125, -85, -45, 0, 45, 85, 125].filter((x) => x * x + y * y <= 135 * 135).map((x) => [x, y] as [number, number])) },
+  { id: 'full-3', label: 'full-3', desc: '전면 17pt · 링', coords: [[0, 0], ...ringMm(50, 8), ...ringMm(110, 8, 22.5)] },
+  { id: 'quad-1', label: 'quad-1', desc: '사분면 12pt', coords: [45, 135, 225, 315].flatMap((a) => ringMm(70, 1, a).concat(ringMm(115, 2, a - 20))) },
+  { id: 'diag-1', label: 'diag-1', desc: '대각 9pt', coords: [-120, -90, -60, -30, 0, 30, 60, 90, 120].map((v) => [v, v] as [number, number]) },
+  { id: 'diag-2', label: 'diag-2', desc: '대각 교차 17pt', coords: [...[-120, -90, -60, -30, 30, 60, 90, 120].map((v) => [v, v] as [number, number]), ...[-120, -90, -60, -30, 0, 30, 60, 90, 120].map((v) => [v, -v] as [number, number])] },
+  { id: 'notch-1', label: 'notch-1', desc: '노치 주변 7pt', coords: [[0, -130], [-35, -118], [35, -118], [-65, -95], [65, -95], [0, -95], [0, -60]] },
 ];
 
 const mapPresetOf = (id: string) => MAP_PRESETS.find((m) => m.id === id);
@@ -802,6 +821,8 @@ export function DcMeasurementRequestV2Page() {
                     onChange={(step) => updateGroup(g.id, { step, pgm: '' })}
                     options={stepOptions}
                   />
+                  {/* 온도+Bake는 한 세트 — 줄바꿈 없이 항상 붙어 있다 */}
+                  <span className="dc2-temp-bake">
                   <label className="dc2-temp-input">
                     <input
                       type="text" inputMode="numeric" aria-label="온도(℃)"
@@ -819,6 +840,7 @@ export function DcMeasurementRequestV2Page() {
                     value={g.bake}
                     onChange={(bake) => updateGroup(g.id, { bake })}
                   />
+                  </span>
                   <Selector
                     label="probe card" isLabelHidden size="sm" width="100%"
                     value={g.probe}

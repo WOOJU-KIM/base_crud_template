@@ -259,8 +259,15 @@
 }
 .dc2-range-empty { font-size: 12px; color: var(--dc2-sub); }
 .dc2-group-selects {
-  margin-top: 9px; display: grid; grid-template-columns: 140px 82px auto minmax(0, 1fr); gap: 8px; align-items: center;
+  margin-top: 9px; display: grid; grid-template-columns: 140px auto minmax(0, 1fr); gap: 8px; align-items: center;
 }
+/* 온도+Bake 세트 — 줄바꿈 없이 한 행에 붙어 있고 줄어들지 않는다 */
+.dc2-temp-bake {
+  display: inline-flex; align-items: center; gap: 8px;
+  flex-wrap: nowrap; white-space: nowrap; flex: none;
+}
+.dc2-temp-bake .dc2-temp-input { width: 82px; flex: none; }
+.dc2-temp-bake label { white-space: nowrap; flex: none; }
 .dc2-group-selects button { height: 32px; }
 .dc2-temp-input {
   display: inline-flex; align-items: center; height: 32px; box-sizing: border-box;
@@ -316,7 +323,7 @@
 
 /* 3번 — 상단 Map / 하단 PGM */
 .dc2-inspector {
-  flex: 1; min-height: 0; overflow-y: auto;
+  flex: 1; min-height: 0; overflow: hidden;
   display: flex; flex-direction: column; gap: 9px;
   padding-bottom: 12px; box-sizing: border-box;
 }
@@ -335,7 +342,12 @@
 .dc2-map-body {
   display: grid; grid-template-columns: 1fr 156px; gap: 12px; align-items: start;
 }
-.dc2-map-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dc2-map-presets {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  align-content: start;
+  height: 174px; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 2px; box-sizing: border-box;
+}
 .dc2-map-preset {
   font: inherit; font-size: 12.5px; padding: 7px 10px; height: 34px; box-sizing: border-box;
   border: 1px solid var(--dc2-line); border-radius: 8px;
@@ -370,7 +382,7 @@
   text-anchor: middle; dominant-baseline: central;
   font-variant-numeric: tabular-nums;
 }
-.dc2-coord-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.dc2-coord-list { display: flex; flex-wrap: wrap; gap: 5px; max-height: 52px; overflow-y: auto; overscroll-behavior: contain; align-content: flex-start; }
 .dc2-coord-chip {
   font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
   padding: 3px 8px; border-radius: 999px; background: #eef1f5;
@@ -395,7 +407,7 @@
 .dc2-copy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .dc2-copy button { height: 32px; }
 .dc2-group-wafers { display: flex; flex-direction: column; gap: 6px; }
-.dc2-mini-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.dc2-mini-chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 56px; overflow-y: auto; overscroll-behavior: contain; align-content: flex-start; }
 .dc2-mini {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 11.5px; font-weight: 600; padding: 3px 4px 3px 8px;
