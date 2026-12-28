@@ -27,9 +27,9 @@ import './dcRequestV2.css';
 /**
  * DC공정 측정의뢰 (메뉴 12) — 미리보기 Space 12번과 같은 구조·토큰.
  * 상단 단계 현황판 → 컬럼 비율 바 → 세로로 긴 컬럼 3개 가로 배치 → 하단 도크.
- *   1번: Lot 조회 + 웨이퍼 선택 (대상만 다룬다)
- *   2번: 그룹 목록 (묶음 + 그룹별 측정 스텝·온도, 우측 작은 맵 없음)
- *   3번: 선택 그룹의 map/측정포인트(상단)와 pgm/측정 plan(하단)
+ *   ① Lot 조회 + 웨이퍼 선택 (대상만 다룬다)
+ *   ② 그룹 목록 (묶음 + 그룹별 측정 스텝·온도, 우측 작은 맵 없음)
+ *   ③ 선택 그룹의 map/측정포인트(상단)와 pgm/측정 plan(하단)
  * 비율은 3.3 균등 기본, 3:4:3, 4:4:2·4.5:4.5:1은 인접 2개만 넓게 여는
  * 슬라이딩(미사용 컬럼은 그래픽 요약 레일). 웨이퍼는 여러 그룹에 동시 소속 가능.
  * 데이터는 샘플(시뮬레이션)이다.
@@ -75,8 +75,6 @@ interface Group {
   requestStep: string;
   /** SPC HOLD 여부 */
   spcHold: boolean;
-  /** 그룹 카드 구성안 비교용 — C: 라벨 그리드, D: 요약 칩 접기/펼치기 */
-  variant: 'C' | 'D';
   /** 선택한 test 조건 — 항목 id + 파라미터 값(기본값에서 바꾼 값 포함) */
   testConds: SelectedTestCond[];
 }
@@ -377,7 +375,7 @@ const waferRanges = (g: Group): string[] => {
   return out;
 };
 
-/** 샘플 — Lot 2개 · 그룹 2개(G1 C안·G2 D안 비교), G2 활성·측정포인트 미지정 */
+/** 샘플 — Lot 2개 · 그룹 2개, G2 활성·측정포인트 미지정 */
 const initialGroups = (): Group[] => [
   {
     id: 'g1', name: '센터 대표', color: 0,
@@ -385,7 +383,7 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: 'std-2',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
-    requestStep: 'M1_PCM_REQ', spcHold: false, variant: 'C',
+    requestStep: 'M1_PCM_REQ', spcHold: false,
     testConds: [
       pickTestCond('FET/NFET_01/VT_LIN'),
       pickTestCond('FET/NFET_01/IDD', { VGS: '0.8' }),
@@ -398,7 +396,7 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: '',
     temp: '85', bake: true,
     probe: 'PC-N2P-A01',
-    requestStep: 'M1_PCM_REQ', spcHold: true, variant: 'D',
+    requestStep: 'M1_PCM_REQ', spcHold: true,
     testConds: [pickTestCond('FET/NFET_01/I_OFF')],
   },
 ];
@@ -411,7 +409,7 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   step: '', pgm: '', mapFile: MAP_FILES[0].name, mapPreset: '',
   temp: '25', bake: false,
   probe: 'PC-N2P-A01',
-  requestStep: '', spcHold: false, variant: 'C',
+  requestStep: '', spcHold: false,
   testConds: [],
 });
 
@@ -440,7 +438,7 @@ export function DcMeasurementRequestV2Page() {
 
   const [groups, setGroups] = useState<Group[]>(initialGroups);
   const [activeGroupId, setActiveGroupId] = useState<string>('g2');
-  /* D안 그룹 카드 펼침 상태 — 기본은 접힌 요약 칩 */
+  /* 그룹 카드 펼침 상태 — 기본은 접힌 요약 칩 */
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moveTarget, setMoveTarget] = useState<string>('');
@@ -671,7 +669,7 @@ export function DcMeasurementRequestV2Page() {
     setActiveGroupId(group.id);
     setSelected(new Set());
     if (isSliding) setFocusPair('23');
-    setMessage(`선택한 웨이퍼 ${group.waferIds.length}매로 새 그룹을 만들었습니다. 2번 카드에서 스텝·온도를, 3번에서 map을 지정해 주세요.`);
+    setMessage(`선택한 웨이퍼 ${group.waferIds.length}매로 새 그룹을 만들었습니다. 그룹 카드에서 스텝·온도를, 우측에서 map을 지정해 주세요.`);
   };
 
   const addEmptyGroup = () => {
@@ -830,9 +828,8 @@ export function DcMeasurementRequestV2Page() {
   const panelHead = (num: number, title: string, right: React.ReactNode) => (
     <div className="dc2-panel-head">
       <HStack gap={2} vAlign="center">
-        <span className={`dc2-step-num ${sectionDone[num - 1] ? 'is-done' : ''}`}>
-          {sectionDone[num - 1] ? <Check size={12} /> : num}
-        </span>
+        {/* 번호 뱃지는 완료 여부와 무관하게 숫자 그대로 — 현황은 상단 현황판이 담당 */}
+        <span className="dc2-step-num">{num}</span>
         <Text type="supporting" weight="semibold">{title}</Text>
       </HStack>
       <HStack gap={2} vAlign="center">{right}</HStack>
@@ -842,7 +839,7 @@ export function DcMeasurementRequestV2Page() {
   /* 접힌 레일 — 그래픽 요약만 남기고 클릭하면 창 쌍이 이동한다 */
   const renderRail1 = () => (
     <button type="button" className="dc2-rail" onClick={() => setFocusPair('12')}
-      aria-label="1번 Lot 조회 · 웨이퍼 선택 펼치기">
+      aria-label="Lot 조회 · 웨이퍼 선택 펼치기">
       <span className="dc2-rail-num">1</span>
       <span className="dc2-rail-title">Lot 조회 · 웨이퍼 선택</span>
       <span className="dc2-rail-minimaps">
@@ -871,7 +868,7 @@ export function DcMeasurementRequestV2Page() {
 
   const renderRail3 = () => (
     <button type="button" className="dc2-rail" onClick={() => setFocusPair('23')}
-      aria-label="3번 그룹 측정 조건 펼치기">
+      aria-label="그룹 측정 조건 펼치기">
       <span className="dc2-rail-num">3</span>
       <span className="dc2-rail-title">그룹 측정 조건</span>
       <span className="dc2-rail-groups">
@@ -894,7 +891,7 @@ export function DcMeasurementRequestV2Page() {
 
   const renderCol1 = () => (
     <div className="dc2-panel">
-      {panelHead(1, '1번 Lot 조회 · 웨이퍼 선택',
+      {panelHead(1, 'Lot 조회 · 웨이퍼 선택',
         <Text type="supporting" color="secondary">
           {queriedLine} · Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 · 선택 {selected.size}매
         </Text>)}
@@ -1049,7 +1046,7 @@ export function DcMeasurementRequestV2Page() {
 
   const renderCol2 = () => (
     <div className="dc2-panel">
-      {panelHead(2, '2번 웨이퍼 그룹핑', (
+      {panelHead(2, '웨이퍼 그룹핑', (
         <>
           <Text type="supporting" color="secondary">그룹 {groups.length}개</Text>
           {unassigned.length > 0 ? (
@@ -1089,7 +1086,6 @@ export function DcMeasurementRequestV2Page() {
                     aria-label="그룹 이름"
                   />
                   <span className="dc2-group-count">{g.waferIds.length}매</span>
-                  <span className="dc2-variant-tag">{g.variant}안</span>
                   {g.id === activeGroup?.id && <span className="dc2-selected-badge">선택됨</span>}
                   {issues.length === 0 ? (
                     <Badge variant="green" label="완료" />
@@ -1114,7 +1110,7 @@ export function DcMeasurementRequestV2Page() {
                     ? waferRanges(g).map((r) => <span key={r} className="dc2-range-chip">{r}</span>)
                     : <span className="dc2-range-empty">웨이퍼를 선택해 묶어 주세요</span>}
                 </div>
-                {/* 그룹 정보 구성안 비교 — G1 C안(라벨 그리드) / G2 D안(요약 칩 접기) */}
+                {/* 그룹 정보 — 평소 요약 칩으로 접고, 눌러서 펼치면 라벨 그리드로 편집 */}
                 {(() => {
                   const stepControl = (
                     <Selector
@@ -1185,7 +1181,7 @@ export function DcMeasurementRequestV2Page() {
                       {control}
                     </div>
                   );
-                  /* C안 본체 — D안 펼침에서도 같은 라벨 그리드로 편집한다 */
+                  /* 펼침 편집 — 라벨 그리드 */
                   const fieldGrid = (
                     <div className="dc2-field-grid">
                       {field('측정스텝', stepControl)}
@@ -1196,7 +1192,6 @@ export function DcMeasurementRequestV2Page() {
                       {field('SPC HOLD', spcHoldControl)}
                     </div>
                   );
-                  if (g.variant === 'C') return fieldGrid;
                   const expanded = expandedGroups.has(g.id);
                   const toggleExpanded = () =>
                     setExpandedGroups((prev) => {
@@ -1281,7 +1276,7 @@ export function DcMeasurementRequestV2Page() {
 
   const renderCol3 = () => (
     <div className="dc2-panel">
-      {panelHead(3, '3번 그룹 측정 조건', (
+      {panelHead(3, '그룹 측정 조건', (
         <>
           <Text type="supporting" color="secondary">
             조건 완료 {readyGroups.length}/{groups.length} 그룹
@@ -1594,7 +1589,7 @@ export function DcMeasurementRequestV2Page() {
         <span className="dc2-flow-spacer" />
         <span className="dc2-ratio-state">
           {isSliding
-            ? focusPair === '12' ? '1+2 열림 · 3번 요약 레일' : '2+3 열림 · 1번 요약 레일'
+            ? focusPair === '12' ? '1+2 열림 · 3 요약 레일' : '2+3 열림 · 1 요약 레일'
             : '세 컬럼 모두 열림'}
         </span>
         <Badge variant="neutral" label="샘플 데이터" />
