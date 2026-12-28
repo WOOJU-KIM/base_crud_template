@@ -451,6 +451,7 @@ export function DcMeasurementRequestV2Page() {
   const [condFocusId, setCondFocusId] = useState<string>('');
   const [condExpanded, setCondExpanded] = useState<Set<string>>(new Set());
   const [condAccordionId, setCondAccordionId] = useState<string>('');
+  const [condListSearch, setCondListSearch] = useState('');
   const lastClicked = useRef<string | null>(null);
   /* 러버밴드 네모 선택 — 드래그 중 네모 좌표(client 기준) */
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
@@ -1358,6 +1359,13 @@ export function DcMeasurementRequestV2Page() {
               <Text type="supporting" weight="semibold">
                 Test 조건 {activeGroup.testConds.length}건
               </Text>
+              <div className="dc2-cond-list-search">
+                <TextInput
+                  label="검색" isLabelHidden size="sm" width="100%"
+                  value={condListSearch} onChange={setCondListSearch}
+                  placeholder="모듈 · DUT · Category 검색"
+                />
+              </div>
               <Button
                 size="sm" variant="secondary" icon={<Plus size={14} />}
                 label="조건 추가" onClick={openCondModal}
@@ -1369,7 +1377,16 @@ export function DcMeasurementRequestV2Page() {
                   선택된 test 조건이 없습니다. 조건 추가를 눌러 주세요.
                 </span>
               )}
-              {activeGroup.testConds.map((sel) => {
+              {activeGroup.testConds.length > 0
+                && condListSearch.trim()
+                && !activeGroup.testConds.some((sel) =>
+                  sel.id.toLowerCase().includes(condListSearch.trim().toLowerCase())) && (
+                <span className="dc2-cond-empty">검색 결과가 없습니다.</span>
+              )}
+              {activeGroup.testConds
+                .filter((sel) => !condListSearch.trim()
+                  || sel.id.toLowerCase().includes(condListSearch.trim().toLowerCase()))
+                .map((sel) => {
                 const item = testCondOf(sel.id);
                 if (!item) return null;
                 const modified = modifiedParamCount(sel);
@@ -1581,10 +1598,6 @@ export function DcMeasurementRequestV2Page() {
         </span>
         <span className="dc2-flow-spacer" />
         {message && <span className="dc2-message">{message}</span>}
-        <Button
-          size="md" variant="secondary" label="임시저장"
-          onClick={() => setMessage('임시저장했습니다. (샘플 화면이라 실제로 저장되지는 않습니다)')}
-        />
         <span className="dc2-submit-btn">
           <Button
             size="lg" variant="primary" label="측정의뢰 제출"

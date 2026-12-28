@@ -550,6 +550,9 @@
   border-top: 1px solid var(--dc2-line); padding-top: 10px;
 }
 .dc2-cond-head button { height: 28px; }
+.dc2-cond-head > :first-child { flex: none; white-space: nowrap; }
+.dc2-cond-list-search { flex: 1; min-width: 0; }
+.dc2-cond-list-search .astryx-text-input { height: 28px; box-sizing: border-box; }
 .dc2-cond-list {
   flex: 1; min-height: 0;
   display: flex; flex-direction: column; gap: 5px;
