@@ -169,7 +169,13 @@
 .dc2-lot-count { margin-left: auto; font-size: 12px; color: var(--dc2-sub); white-space: nowrap; }
 .dc2-chips {
   display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
-  user-select: none;
+  user-select: none; touch-action: none;
+}
+.dc2-marquee {
+  position: fixed; z-index: 60; pointer-events: none;
+  border: 1.5px solid var(--dc2-accent);
+  background: color-mix(in srgb, var(--dc2-accent) 14%, transparent);
+  border-radius: 3px;
 }
 .dc2-chip {
   height: 29px; border-radius: 7px; box-sizing: border-box;
@@ -193,12 +199,6 @@
   outline: 2px solid var(--dc2-accent); outline-offset: 1px;
   background: color-mix(in srgb, var(--dc2-accent) 13%, #fff);
   color: var(--dc2-ink);
-}
-.dc2-chips.is-painting .dc2-chip { cursor: grabbing; }
-.dc2-chip.is-painting {
-  transform: scale(1.07);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dc2-accent) 45%, transparent);
-  position: relative; z-index: 1;
 }
 
 /* 선택 트레이 — 버튼 2열 높이 32px */

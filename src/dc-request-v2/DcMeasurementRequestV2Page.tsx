@@ -306,9 +306,12 @@ export function DcMeasurementRequestV2Page() {
   const [message, setMessage] = useState<string>('');
   const [submitOpen, setSubmitOpen] = useState(false);
   const lastClicked = useRef<string | null>(null);
-  const [paint, setPaint] = useState<{ lotId: string; value: boolean; touched: Set<string> } | null>(null);
-  const paintRef = useRef(paint);
-  paintRef.current = paint;
+  /* 러버밴드 네모 선택 — 드래그 중 네모 좌표(client 기준) */
+  const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const marqueeRef = useRef<{
+    lotId: string; startId: string | null;
+    startX: number; startY: number; moved: boolean;
+  } | null>(null);
 
   const allWaferIds = useMemo(
     () => lots.flatMap((lot) => lot.slots.map((s) => wid(lot.id, s))),
@@ -369,7 +372,7 @@ export function DcMeasurementRequestV2Page() {
     );
   };
 
-  /* 웨이퍼 선택 — 클릭, 같은 Lot 안 드래그 페인트, Shift 범위 */
+  /* 웨이퍼 선택 — 클릭, 같은 Lot 안 네모(러버밴드) 드래그, Shift 범위 */
   const applySelection = (ids: string[], mode: 'replace' | 'add') =>
     setSelected((prev) => (mode === 'replace' ? new Set(ids) : new Set([...prev, ...ids])));
 
@@ -395,41 +398,67 @@ export function DcMeasurementRequestV2Page() {
       return copy;
     });
 
-  const onChipDown = (id: string, e: React.PointerEvent) => {
+  /* 네모 안에 (부분이라도) 겹치는, 시작 Lot의 웨이퍼만 선택 */
+  const selectInRect = (lotId: string, x1: number, y1: number, x2: number, y2: number) => {
+    const [left, right] = [Math.min(x1, x2), Math.max(x1, x2)];
+    const [top, bottom] = [Math.min(y1, y2), Math.max(y1, y2)];
+    const ids: string[] = [];
+    document.querySelectorAll<HTMLElement>('[data-wafer-id]').forEach((el) => {
+      const id = el.dataset.waferId;
+      if (!id || parseWid(id).lotId !== lotId) return;
+      const r = el.getBoundingClientRect();
+      if (r.left < right && r.right > left && r.top < bottom && r.bottom > top) ids.push(id);
+    });
+    setSelected(new Set(ids));
+  };
+
+  const onChipsDown = (lotId: string, e: React.PointerEvent) => {
     if (e.button !== 0) return;
-    e.preventDefault();
-    if (e.shiftKey && lastClicked.current) {
-      const { lotId } = parseWid(id);
+    const chipEl = (e.target as HTMLElement).closest<HTMLElement>('[data-wafer-id]');
+    const id = chipEl?.dataset.waferId ?? null;
+    if (e.shiftKey && id && lastClicked.current) {
       const lot = lots.find((l) => l.id === lotId);
       const last = parseWid(lastClicked.current);
       if (lot && last.lotId === lotId) {
+        e.preventDefault();
         const [a, b] = [Math.min(last.slot, parseWid(id).slot), Math.max(last.slot, parseWid(id).slot)];
         applySelection(lot.slots.filter((s) => s >= a && s <= b).map((s) => wid(lotId, s)), 'add');
         return;
       }
     }
-    const value = !selected.has(id);
-    setChipSelected(id, value);
-    const next = { lotId: parseWid(id).lotId, value, touched: new Set([id]) };
-    paintRef.current = next;
-    setPaint(next);
-    lastClicked.current = id;
+    e.preventDefault();
+    marqueeRef.current = { lotId, startId: id, startX: e.clientX, startY: e.clientY, moved: false };
   };
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
-      const current = paintRef.current;
+      const current = marqueeRef.current;
       if (!current) return;
-      if (e.buttons !== 1) { setPaint(null); return; }
-      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-wafer-id]');
-      const id = el?.dataset.waferId;
-      if (!id || parseWid(id).lotId !== current.lotId || current.touched.has(id)) return;
-      setChipSelected(id, current.value);
-      const next = { ...current, touched: new Set([...current.touched, id]) };
-      paintRef.current = next;
-      setPaint(next);
+      if (e.buttons !== 1) { marqueeRef.current = null; setMarquee(null); return; }
+      if (!current.moved
+        && Math.hypot(e.clientX - current.startX, e.clientY - current.startY) < 4) return;
+      current.moved = true;
+      setMarquee({ x1: current.startX, y1: current.startY, x2: e.clientX, y2: e.clientY });
+      selectInRect(current.lotId, current.startX, current.startY, e.clientX, e.clientY);
     };
-    const onUp = () => setPaint(null);
+    const onUp = () => {
+      const current = marqueeRef.current;
+      marqueeRef.current = null;
+      setMarquee(null);
+      if (!current) return;
+      if (!current.moved && current.startId) {
+        /* 짧은 드래그 = 클릭 토글 */
+        const id = current.startId;
+        setSelected((prev) => {
+          const copy = new Set(prev);
+          if (copy.has(id)) copy.delete(id); else copy.add(id);
+          return copy;
+        });
+        lastClicked.current = id;
+      } else if (current.startId) {
+        lastClicked.current = current.startId;
+      }
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -666,7 +695,7 @@ export function DcMeasurementRequestV2Page() {
                     Lot 전체 선택
                   </button>
                 </div>
-                <div className={`dc2-chips ${paint?.lotId === lot.id ? 'is-painting' : ''}`}>
+                <div className="dc2-chips" onPointerDown={(e) => onChipsDown(lot.id, e)}>
                   {lot.slots.map((slot) => {
                     const id = wid(lot.id, slot);
                     const gs = groupsOf.get(id) ?? [];
@@ -676,7 +705,6 @@ export function DcMeasurementRequestV2Page() {
                         key={id}
                         type="button"
                         data-wafer-id={id}
-                        onPointerDown={(e) => onChipDown(id, e)}
                         onClick={(e) => {
                           if (e.detail !== 0) return;
                           setChipSelected(id, !selected.has(id));
@@ -686,7 +714,6 @@ export function DcMeasurementRequestV2Page() {
                           'dc2-chip',
                           gs.length ? 'is-assigned' : 'dc2-chip-none',
                           isSel ? 'is-selected' : '',
-                          paint?.touched.has(id) ? 'is-painting' : '',
                         ].join(' ')}
                         title={gs.length ? `${lot.id} #${slot} — ${gs.map((g) => g.name).join(' · ')}` : `${lot.id} #${slot} — 미할당`}
                       >
@@ -710,7 +737,7 @@ export function DcMeasurementRequestV2Page() {
         <div className="dc2-tray">
           <div className="dc2-tray-head">
             <Text type="supporting" weight="semibold">선택 {selected.size}매</Text>
-            <Text type="supporting" color="secondary">Lot 안에서 드래그 선택 · Shift 범위</Text>
+            <Text type="supporting" color="secondary">드래그로 네모 선택 · Shift 범위</Text>
           </div>
           <div className="dc2-tray-grid">
             <Button
@@ -1073,6 +1100,17 @@ export function DcMeasurementRequestV2Page() {
 
   return (
     <div className="dc2-root">
+      {marquee && (
+        <div
+          className="dc2-marquee"
+          style={{
+            left: Math.min(marquee.x1, marquee.x2),
+            top: Math.min(marquee.y1, marquee.y2),
+            width: Math.abs(marquee.x2 - marquee.x1),
+            height: Math.abs(marquee.y2 - marquee.y1),
+          }}
+        />
+      )}
       {/* 상단 기본정보 */}
       <Card padding={0} variant="default" className="dc2-card dc2-basic">
         <div className="dc2-basic-grid">
