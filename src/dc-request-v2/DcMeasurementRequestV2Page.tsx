@@ -14,7 +14,6 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  Layers,
   Plus,
   RotateCcw,
   Search,
@@ -25,7 +24,7 @@ import './dcRequestV2.css';
 
 /**
  * DC공정 측정의뢰 (메뉴 12) — 미리보기 Space 12번과 같은 구조·토큰.
- * 상단 단계 현황판 → 세로로 긴 컬럼 3개 가로 배치(3.3:3.3:3.3 균등 고정) → 하단 도크.
+ * 상단 단계 현황판(제출 버튼 포함) → 세로로 긴 컬럼 3개 가로 배치(3.3:3.3:3.3 균등 고정).
  *   ① Lot 조회 + 웨이퍼 선택 (대상만 다룬다)
  *   ② 그룹 목록 (묶음 + 그룹별 측정 스텝·온도, 우측 작은 맵 없음)
  *   ③ 선택 그룹의 map/측정포인트(상단)와 pgm/측정 plan(하단)
@@ -490,7 +489,7 @@ export function DcMeasurementRequestV2Page() {
       label: '그룹 지정',
       done: sectionDone[1],
       detail: groups.length > 0
-        ? `그룹 ${groups.length}개 · 할당 ${assignedCount}/${allWaferIds.length}매${unassigned.length > 0 ? ` · 미할당 ${unassigned.length}매` : ''}`
+        ? `그룹 ${groups.length}개 · 할당 ${assignedCount}/${allWaferIds.length}매${unassigned.length > 0 ? ` · 미할당 ${unassigned.length}매` : ''}${overlapCount > 0 ? ` · 중복 소속 ${overlapCount}매` : ''}`
         : '그룹이 없습니다',
     },
     {
@@ -501,7 +500,13 @@ export function DcMeasurementRequestV2Page() {
     {
       label: '제출',
       done: canSubmit,
-      detail: canSubmit ? '제출할 수 있습니다' : '앞 단계를 완료해 주세요',
+      detail: canSubmit
+        ? '제출할 수 있습니다'
+        : lots.length === 0
+          ? 'Lot 조회가 필요합니다'
+          : unassigned.length > 0
+            ? `미할당 웨이퍼 ${unassigned.length}매가 있습니다`
+            : `미완료 그룹 ${groups.length - readyGroups.length}개가 있습니다`,
     },
   ];
   const currentStep = boardSteps.findIndex((step) => !step.done);
@@ -755,14 +760,31 @@ export function DcMeasurementRequestV2Page() {
           branch(`m:${module}/${dut}`, dut, dutList.map(leaf)))));
   }, [condSearch]);
 
-  /* pairs=true면 한 줄에 k=v 두 쌍씩 배치한다 (test 조건 행 펼침) */
+  /* pairs=true면 한 줄에 k=v 두 쌍씩, 단위 없이 문자열로만 표시한다
+     (test 조건 행 펼침 — 이 칸에서는 수정 불가, 수정은 모달에서) */
   const renderParamInputs = (
     item: TestCondItem,
     values: Record<string, string>,
     onChange: (key: string, value: string) => void,
     pairs = false,
-  ) => (
-    <div className={`dc2-cond-params ${pairs ? 'is-pairs' : ''}`}>
+  ) => pairs ? (
+    <div className="dc2-cond-params is-pairs">
+      {item.params.map((param) => {
+        const value = values[param.key] ?? param.def;
+        const modified = value !== param.def;
+        return (
+          <span
+            key={param.key}
+            className={`dc2-cond-param-pair ${modified ? 'is-modified' : ''}`}
+            title={modified ? `기본 ${param.def}` : undefined}
+          >
+            {param.key}={value}
+          </span>
+        );
+      })}
+    </div>
+  ) : (
+    <div className="dc2-cond-params">
       {item.params.map((param) => {
         const value = values[param.key] ?? param.def;
         const modified = value !== param.def;
@@ -770,10 +792,8 @@ export function DcMeasurementRequestV2Page() {
           <label
             key={param.key}
             className={`dc2-cond-param ${modified ? 'is-modified' : ''}`}
-            title={pairs ? `기본 ${param.def}${param.unit ?? ''}` : undefined}
           >
             <span className="dc2-cond-param-key">{param.key}</span>
-            {pairs && <span className="dc2-cond-param-eq">=</span>}
             <span className="dc2-cond-param-input">
               <input
                 type="text" value={value} aria-label={`${item.id} ${param.key}`}
@@ -781,9 +801,7 @@ export function DcMeasurementRequestV2Page() {
               />
               {param.unit && <span className="dc2-cond-param-unit">{param.unit}</span>}
             </span>
-            {!pairs && (
-              <span className="dc2-cond-param-def">기본 {param.def}{param.unit ?? ''}</span>
-            )}
+            <span className="dc2-cond-param-def">기본 {param.def}{param.unit ?? ''}</span>
             {modified && (
               <button
                 type="button" className="dc2-cond-param-reset" aria-label={`${param.key} 기본값으로`}
@@ -1443,19 +1461,33 @@ export function DcMeasurementRequestV2Page() {
             return (
               <li key={step.label} className={`dc2-stepboard-item ${state}`}>
                 <span className="dc2-stepboard-num">
-                  {step.done ? <Check size={14} /> : i + 1}
+                  {step.done && i < 3 ? <Check size={14} /> : i + 1}
                 </span>
                 <span className="dc2-stepboard-text">
                   <span className="dc2-stepboard-title">
                     {i + 1}. {step.label}
-                    {step.done
-                      ? <Badge variant="green" label="완료" />
-                      : i === currentStep
-                        ? <span className="dc2-stepboard-badge is-current">진행 중</span>
-                        : <span className="dc2-stepboard-badge">대기</span>}
+                    {i === 3
+                      ? canSubmit
+                        ? <Badge variant="green" label="제출 가능" />
+                        : <span className="dc2-stepboard-badge">제출 불가</span>
+                      : step.done
+                        ? <Badge variant="green" label="완료" />
+                        : i === currentStep
+                          ? <span className="dc2-stepboard-badge is-current">진행 중</span>
+                          : <span className="dc2-stepboard-badge">대기</span>}
+                    {i === 3 && <Badge variant="neutral" label="샘플 데이터" />}
                   </span>
                   <span className="dc2-stepboard-detail">{step.detail}</span>
                 </span>
+                {i === 3 && (
+                  <span className="dc2-submit-btn">
+                    <Button
+                      size="lg" variant="primary" label="측정의뢰 제출"
+                      isDisabled={!canSubmit}
+                      onClick={() => setSubmitOpen(true)}
+                    />
+                  </span>
+                )}
                 {i < boardSteps.length - 1 && (
                   <ChevronRight size={18} className="dc2-stepboard-arrow" aria-hidden="true" />
                 )}
@@ -1481,27 +1513,14 @@ export function DcMeasurementRequestV2Page() {
         </Card>
       </div>
 
-      {/* 하단 도크 — 좌우 끝선이 본문과 일치 */}
-      <div className="dc2-dock">
-        <Layers size={16} className="dc2-dock-icon" />
-        <span className="dc2-dock-summary">
-          {queriedLine} · Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 중 할당 {assignedCount}매
-          {overlapCount > 0 && <> (그룹 합계 {groupWaferTotal}매 · 중복 소속 {overlapCount}매)</>}
-          {unassigned.length > 0 && <strong className="dc2-warn"> · 미할당 {unassigned.length}매</strong>}
-          {' '}· 그룹 {groups.length}개 ({readyGroups.length}개 완료)
-        </span>
-        <span className="dc2-flow-spacer" />
-        <Badge variant="neutral" label="샘플 데이터" />
-        {message && <span className="dc2-message">{message}</span>}
-        <span className="dc2-submit-btn">
-          <Button
-            size="lg" variant="primary" label="측정의뢰 제출"
-            isDisabled={!canSubmit}
-            onClick={() => setSubmitOpen(true)}
-          />
-        </span>
-      </div>
-
+      {message && (
+        <div className="dc2-message-toast" role="status">
+          <span>{message}</span>
+          <button type="button" aria-label="메시지 닫기" onClick={() => setMessage('')}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* test 조건 추가/편집 모달 — 왼쪽 목록(60%) + 오른쪽 파라미터(40%) */}
       <Dialog isOpen={condModalOpen} onOpenChange={setCondModalOpen} width={1200} purpose="info">
