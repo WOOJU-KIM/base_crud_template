@@ -43,6 +43,7 @@ import { DesignMasterPage } from './design-master';
 import { MainDashboardPage } from './main-dashboard/MainDashboardPage';
 import { Dashboard2Page } from './dashboard2/Dashboard2Page';
 import { TestplanV20Page, type TestplanShellStatus } from './testplan-v20';
+import { DcMeasurementRequestV2Page } from './dc-request-v2/DcMeasurementRequestV2Page';
 import {
   analysisSpecDomainConfig,
   analysisSpreadsheetDomainConfig,
@@ -258,6 +259,7 @@ export function App() {
               />
             )}
             {activeTab === 'design-master' && <DesignMasterPage />}
+            {activeTab === 'dc-measurement-request' && <DcMeasurementRequestV2Page />}
             {activeTab.startsWith('testplan-') && (
               <TestplanV20Page
                 onStatusChange={setTestplanStatus}

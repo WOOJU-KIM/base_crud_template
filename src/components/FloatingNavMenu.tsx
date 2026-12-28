@@ -17,6 +17,7 @@ import {
   FlaskConical,
   Stamp,
   LayoutDashboard,
+  ClipboardList,
 } from 'lucide-react';
 
 export type ActivePageTab =
@@ -31,7 +32,8 @@ export type ActivePageTab =
   | 'design-master'
   | 'testplan-master'
   | 'testplan-dut-spec'
-  | 'testplan-approvals';
+  | 'testplan-approvals'
+  | 'dc-measurement-request';
 
 export type NavMenuGroupId =
   | 'main'
@@ -196,6 +198,16 @@ const RAW_NAV_MENU_ITEMS: (Omit<NavMenuItem, 'number'> & { number?: number })[] 
     shortLabel: '결재함',
     description: 'N단 결재 · 전·후 비교(Diff) · 승인/반려',
     icon: <Stamp size={15} />,
+  },
+  {
+    // 11번은 통합 의뢰(feat/unified-request-20261225, main 미머지) 자리라 비워두고 12번으로 둔다
+    id: 'dc-measurement-request',
+    number: 12,
+    group: 'testplan',
+    label: 'DC공정 측정의뢰',
+    shortLabel: 'DC 측정의뢰',
+    description: '복수 Lot 조회 · 웨이퍼 그룹핑 · 그룹별 조건 할당',
+    icon: <ClipboardList size={15} />,
   },
 ];
 
