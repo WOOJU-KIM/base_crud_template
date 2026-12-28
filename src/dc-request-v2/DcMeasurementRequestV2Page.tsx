@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
@@ -76,8 +75,8 @@ interface Group {
   requestStep: string;
   /** SPC HOLD 여부 */
   spcHold: boolean;
-  /** 그룹 카드 구성안 비교용 — A: 2행 3열 그리드, B: 라벨 두 묶음 */
-  variant: 'A' | 'B';
+  /** 그룹 카드 구성안 비교용 — C: 라벨 그리드, D: 요약 칩 접기/펼치기 */
+  variant: 'C' | 'D';
   /** 선택한 test 조건 — 항목 id + 파라미터 값(기본값에서 바꾼 값 포함) */
   testConds: SelectedTestCond[];
 }
@@ -378,7 +377,7 @@ const waferRanges = (g: Group): string[] => {
   return out;
 };
 
-/** 샘플 — Lot 2개 · 그룹 2개(G1 A안·G2 B안 비교), G2 활성·측정포인트 미지정 */
+/** 샘플 — Lot 2개 · 그룹 2개(G1 C안·G2 D안 비교), G2 활성·측정포인트 미지정 */
 const initialGroups = (): Group[] => [
   {
     id: 'g1', name: '센터 대표', color: 0,
@@ -386,7 +385,7 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: 'std-2',
     temp: '25', bake: false,
     probe: 'PC-N2P-A01',
-    requestStep: 'M1_PCM_REQ', spcHold: false, variant: 'A',
+    requestStep: 'M1_PCM_REQ', spcHold: false, variant: 'C',
     testConds: [
       pickTestCond('FET/NFET_01/VT_LIN'),
       pickTestCond('FET/NFET_01/IDD', { VGS: '0.8' }),
@@ -399,7 +398,7 @@ const initialGroups = (): Group[] => [
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapFile: 'MAP_N2P_STD_V3.map', mapPreset: '',
     temp: '85', bake: true,
     probe: 'PC-N2P-A01',
-    requestStep: 'M1_PCM_REQ', spcHold: true, variant: 'B',
+    requestStep: 'M1_PCM_REQ', spcHold: true, variant: 'D',
     testConds: [pickTestCond('FET/NFET_01/I_OFF')],
   },
 ];
@@ -412,7 +411,7 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   step: '', pgm: '', mapFile: MAP_FILES[0].name, mapPreset: '',
   temp: '25', bake: false,
   probe: 'PC-N2P-A01',
-  requestStep: '', spcHold: false, variant: 'A',
+  requestStep: '', spcHold: false, variant: 'C',
   testConds: [],
 });
 
@@ -441,6 +440,8 @@ export function DcMeasurementRequestV2Page() {
 
   const [groups, setGroups] = useState<Group[]>(initialGroups);
   const [activeGroupId, setActiveGroupId] = useState<string>('g2');
+  /* D안 그룹 카드 펼침 상태 — 기본은 접힌 요약 칩 */
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moveTarget, setMoveTarget] = useState<string>('');
   const [message, setMessage] = useState<string>('');
@@ -1113,7 +1114,7 @@ export function DcMeasurementRequestV2Page() {
                     ? waferRanges(g).map((r) => <span key={r} className="dc2-range-chip">{r}</span>)
                     : <span className="dc2-range-empty">웨이퍼를 선택해 묶어 주세요</span>}
                 </div>
-                {/* 그룹 정보 구성안 비교 — G1 A안(2행 3열) / G2 B안(라벨 두 묶음) */}
+                {/* 그룹 정보 구성안 비교 — G1 C안(라벨 그리드) / G2 D안(요약 칩 접기) */}
                 {(() => {
                   const stepControl = (
                     <Selector
@@ -1124,27 +1125,30 @@ export function DcMeasurementRequestV2Page() {
                       options={stepOptions}
                     />
                   );
-                  const tempBakeControl = (
-                    /* 온도+Bake는 한 세트 — 줄바꿈 없이 항상 붙어 있다 */
-                    <span className="dc2-temp-bake">
-                      <label className="dc2-temp-input">
-                        <input
-                          type="text" inputMode="numeric" aria-label="온도(℃)"
-                          value={g.temp}
-                          placeholder="25"
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            if (/^-?\d*$/.test(v)) updateGroup(g.id, { temp: v });
-                          }}
-                        />
-                        <span>°C</span>
-                      </label>
-                      <CheckboxInput
-                        label="Bake" size="sm"
-                        value={g.bake}
-                        onChange={(bake) => updateGroup(g.id, { bake })}
+                  const tempControl = (
+                    <label className="dc2-temp-input dc2-temp-flat">
+                      <input
+                        type="text" inputMode="numeric" aria-label="온도(℃)"
+                        value={g.temp}
+                        placeholder="25"
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (/^-?\d*$/.test(v)) updateGroup(g.id, { temp: v });
+                        }}
                       />
-                    </span>
+                      <span>°C</span>
+                    </label>
+                  );
+                  const bakeControl = (
+                    <button
+                      type="button" role="switch" aria-checked={g.bake}
+                      aria-label="Bake 여부"
+                      className={`dc2-flat-switch ${g.bake ? 'is-on' : ''}`}
+                      onClick={() => updateGroup(g.id, { bake: !g.bake })}
+                    >
+                      <span className="dc2-spc-track"><span className="dc2-spc-thumb" /></span>
+                      {g.bake ? 'ON' : 'OFF'}
+                    </button>
                   );
                   const probeControl = (
                     <Selector
@@ -1168,41 +1172,62 @@ export function DcMeasurementRequestV2Page() {
                     <button
                       type="button" role="switch" aria-checked={g.spcHold}
                       aria-label="SPC HOLD 여부"
-                      className={`dc2-spc-toggle ${g.spcHold ? 'is-on' : ''}`}
+                      className={`dc2-flat-switch dc2-flat-switch-spc ${g.spcHold ? 'is-on' : ''}`}
                       onClick={() => updateGroup(g.id, { spcHold: !g.spcHold })}
                     >
                       <span className="dc2-spc-track"><span className="dc2-spc-thumb" /></span>
-                      SPC HOLD {g.spcHold ? 'ON' : 'OFF'}
+                      {g.spcHold ? 'ON' : 'OFF'}
                     </button>
                   );
-                  const requestStatus = (
-                    <span className={`dc2-request-status ${g.spcHold ? 'is-hold' : ''}`}>
-                      {g.spcHold ? 'HOLD 상태' : '정상 진행'}
-                    </span>
-                  );
-                  return g.variant === 'A' ? (
-                    <div className="dc2-group-grid-a">
-                      <div className="dc2-group-selects">
-                        {stepControl}{tempBakeControl}{probeControl}
-                      </div>
-                      <div className="dc2-group-selects dc2-group-selects-row2">
-                        {requestStepControl}{spcHoldControl}{requestStatus}
-                      </div>
+                  const field = (label: string, control: React.ReactNode) => (
+                    <div className="dc2-field">
+                      <span className="dc2-field-label">{label}</span>
+                      {control}
                     </div>
-                  ) : (
-                    <div className="dc2-group-bundles">
-                      <div className="dc2-bundle">
-                        <span className="dc2-bundle-label">측정 조건</span>
-                        <div className="dc2-group-selects">
-                          {stepControl}{tempBakeControl}{probeControl}
-                        </div>
-                      </div>
-                      <div className="dc2-bundle">
-                        <span className="dc2-bundle-label">요청 정보</span>
-                        <div className="dc2-group-selects">
-                          {requestStepControl}{spcHoldControl}{requestStatus}
-                        </div>
-                      </div>
+                  );
+                  /* C안 본체 — D안 펼침에서도 같은 라벨 그리드로 편집한다 */
+                  const fieldGrid = (
+                    <div className="dc2-field-grid">
+                      {field('측정스텝', stepControl)}
+                      {field('온도', tempControl)}
+                      {field('Bake', bakeControl)}
+                      {field('probe card', probeControl)}
+                      {field('요청STEP', requestStepControl)}
+                      {field('SPC HOLD', spcHoldControl)}
+                    </div>
+                  );
+                  if (g.variant === 'C') return fieldGrid;
+                  const expanded = expandedGroups.has(g.id);
+                  const toggleExpanded = () =>
+                    setExpandedGroups((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(g.id)) next.delete(g.id);
+                      else next.add(g.id);
+                      return next;
+                    });
+                  return (
+                    <div className="dc2-summary-wrap">
+                      <button
+                        type="button" className="dc2-summary-strip"
+                        aria-expanded={expanded}
+                        aria-label={expanded ? '그룹 정보 접기' : '그룹 정보 펼치기'}
+                        onClick={toggleExpanded}
+                      >
+                        <span className="dc2-summary-chip">{g.step || '스텝 미지정'}</span>
+                        <span className="dc2-summary-chip">
+                          {g.temp === '' ? '온도 미입력' : `${g.temp}°C`}{g.bake ? ' · Bake' : ''}
+                        </span>
+                        <span className="dc2-summary-chip">{g.probe || 'probe card 미지정'}</span>
+                        <span className="dc2-summary-chip">요청 {g.requestStep || '미지정'}</span>
+                        <span className={`dc2-summary-chip ${g.spcHold ? 'is-hold' : ''}`}>
+                          SPC {g.spcHold ? 'HOLD' : 'OFF'}
+                        </span>
+                        <span className="dc2-summary-toggle">
+                          {expanded ? '접기' : '편집'}
+                          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </span>
+                      </button>
+                      {expanded && fieldGrid}
                     </div>
                   );
                 })()}
