@@ -760,25 +760,28 @@ export function DcMeasurementRequestV2Page() {
           branch(`m:${module}/${dut}`, dut, dutList.map(leaf)))));
   }, [condSearch]);
 
-  /* pairs=true면 한 줄에 k=v 두 쌍씩, 단위 없이 문자열로만 표시한다
-     (test 조건 행 펼침 — 이 칸에서는 수정 불가, 수정은 모달에서) */
+  /* pairs=true면 k=v를 구분자로 이어붙인 한 줄 문자열로만 표시한다
+     (test 조건 행 펼침 — 단위 없음, 이 칸에서는 수정 불가, 수정은 모달에서.
+      길면 자연스럽게 줄바꿈된다) */
   const renderParamInputs = (
     item: TestCondItem,
     values: Record<string, string>,
     onChange: (key: string, value: string) => void,
     pairs = false,
   ) => pairs ? (
-    <div className="dc2-cond-params is-pairs">
-      {item.params.map((param) => {
+    <div className="dc2-cond-params is-oneline">
+      {item.params.map((param, index) => {
         const value = values[param.key] ?? param.def;
         const modified = value !== param.def;
         return (
-          <span
-            key={param.key}
-            className={`dc2-cond-param-pair ${modified ? 'is-modified' : ''}`}
-            title={modified ? `기본 ${param.def}` : undefined}
-          >
-            {param.key}={value}
+          <span key={param.key}>
+            {index > 0 && ', '}
+            <span
+              className={`dc2-cond-param-pair ${modified ? 'is-modified' : ''}`}
+              title={modified ? `기본 ${param.def}` : undefined}
+            >
+              {param.key}={value}
+            </span>
           </span>
         );
       })}
