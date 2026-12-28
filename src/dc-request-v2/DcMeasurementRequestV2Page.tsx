@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -13,8 +13,6 @@ import { VStack } from '@astryxdesign/core/VStack';
 import {
   AlertTriangle,
   Check,
-  ChevronsLeft,
-  ChevronsRight,
   Copy,
   Layers,
   Plus,
@@ -28,15 +26,14 @@ import './dcRequestV2.css';
  * DC공정 측정의뢰 (메뉴 12) — 그룹핑 중심 설계.
  *
  * 지저분해지기 쉬운 지점은 "웨이퍼 × 조건"을 행으로 펼치는 것이다.
- * 그래서 화면을 1~3번 섹션 세로 배치로 나눴다.
+ * 그래서 화면을 세로로 긴 컬럼 3개 가로 배치로 나눴다.
  *   1번: Lot 조회 + 웨이퍼 선택 (대상만 다룬다)
  *   2번: 그룹 목록 (묶음과 할당 요약만 다룬다)
  *   3번: 선택한 그룹 하나의 측정 조건 (조건만 다룬다)
- * 섹션이 완료되면 왼쪽 세로 레일로 접혀 번호·제목·요약만 남고,
- * 다음 섹션이 펼쳐진다. 접힌 섹션은 눌러서 다시 펼칠 수 있고,
- * 수동으로 펼친 섹션은 자동으로 다시 접지 않는다.
- * 웨이퍼 칩 색 = 그룹 색이라, 어느 웨이퍼가 어디에 속했는지가
- * 표를 읽지 않고도 보이고 미할당은 회색으로 남는다.
+ * 비율은 3.3:3.3:3.3 균등 고정 — 세 컬럼이 항상 같은 폭으로 열려 있어
+ * 조회·그룹핑·조건 할당을 한눈에 오가며 볼 수 있다.
+ * 웨이퍼 칩의 그룹 색 도트로 소속을 보이고(다중 소속 가능),
+ * 미할당은 도트 없이 회색으로 남는다.
  * 데이터는 샘플(시뮬레이션)이다.
  */
 
@@ -159,10 +156,6 @@ export function DcMeasurementRequestV2Page() {
   const [copyTarget, setCopyTarget] = useState<string>('');
   const [message, setMessage] = useState<string>('');
   const [submitOpen, setSubmitOpen] = useState(false);
-  // 항상 인접한 2개 섹션이 열려 있다 (1+2 또는 2+3).
-  // 미사용 섹션은 완전히 닫히지 않고 그래픽 요약 스트립으로 좁아진다.
-  const [pair, setPair] = useState<'12' | '23'>('12');
-  const pinnedRef = useRef(false);
   const lastClicked = useRef<string | null>(null);
   const paintValue = useRef<boolean | null>(null);
 
@@ -194,50 +187,12 @@ export function DcMeasurementRequestV2Page() {
   const canSubmit =
     lots.length > 0 && unassigned.length === 0 && readyGroups.length === groups.length && groups.length > 0;
 
-  /* ---------- 섹션 완료 판정과 창 쌍 슬라이딩 ---------- */
+  /* ---------- 섹션 완료 판정 ---------- */
   const sectionDone = [
     lots.length > 0,
     lots.length > 0 && groups.length > 0 && unassigned.length === 0,
     groups.length > 0 && readyGroups.length === groups.length,
   ];
-  const prevGroupingDoneRef = useRef(false);
-
-  // 좁아진 섹션을 누르면 창 쌍이 그쪽으로 이동한다
-  const focusSection = (n: number) => {
-    if (n === 1) { pinnedRef.current = true; setPair('12'); }
-    if (n === 3) { pinnedRef.current = false; setPair('23'); }
-  };
-  // 펼쳐진 1/3번을 좁히면 반대쪽 쌍으로 이동한다 (2번은 항상 열려 있다)
-  const narrowSection = (n: number) => {
-    if (n === 1) { pinnedRef.current = false; setPair('23'); }
-    if (n === 3) { pinnedRef.current = true; setPair('12'); }
-  };
-
-  useEffect(() => {
-    const groupingDone = sectionDone[1];
-    if (groupingDone && !prevGroupingDoneRef.current && !pinnedRef.current) {
-      // 그룹핑이 끝나면 2+3으로 슬라이딩해 조건 할당에 집중한다
-      setPair('23');
-    }
-    prevGroupingDoneRef.current = groupingDone;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sectionDone[1]]);
-
-  const sections = [
-    {
-      n: 1, title: 'Lot 조회 · 웨이퍼 선택', done: sectionDone[0],
-      summary: `Lot ${lots.length}개 · 웨이퍼 ${allWaferIds.length}매 · 미할당 ${unassigned.length}매`,
-    },
-    {
-      n: 2, title: '웨이퍼 그룹핑', done: sectionDone[1],
-      summary: `그룹 ${groups.length}개 · 미할당 ${unassigned.length}매`,
-    },
-    {
-      n: 3, title: '그룹별 조건 할당', done: sectionDone[2],
-      summary: `조건 완료 ${readyGroups.length}/${groups.length} 그룹`,
-    },
-  ];
-  const isNarrow = (n: number) => (pair === '12' ? n === 3 : n === 1);
 
   /* ---------- Lot 조회 ---------- */
   const queryLots = () => {
@@ -397,36 +352,7 @@ export function DcMeasurementRequestV2Page() {
       <div className="dc2-stack">
         {/* 1번 — Lot 조회와 웨이퍼 선택 */}
         <Card padding={0} variant="default"
-          className={`dc2-section dc2-section-1 ${isNarrow(1) ? 'is-narrow' : ''}`}>
-          <button type="button" className="dc2-strip" onClick={() => focusSection(1)}
-            title="1번 Lot 조회 · 웨이퍼 선택 펼치기">
-            <span className={`dc2-step-num ${sectionDone[0] ? 'is-done' : ''}`}>
-              {sectionDone[0] ? <Check size={12} /> : 1}
-            </span>
-            <span className="dc2-strip-title">1번 Lot 조회 · 웨이퍼 선택</span>
-            <span className="dc2-minimap">
-              {lots.map((lot) => (
-                <span key={lot.id} className="dc2-minimap-lot" title={lot.id}>
-                  <span className="dc2-minimap-id">{lot.id}</span>
-                  <span className="dc2-minimap-dots">
-                    {lot.slots.map((slot) => {
-                      const gs = groupsOf.get(wid(lot.id, slot)) ?? [];
-                      return (
-                        <span key={slot} className="dc2-mini-cell" title={gs.map((g) => g.name).join(' · ') || '미할당'}>
-                          {gs.length === 0
-                            ? <span className="dc2-mini-dot is-none" />
-                            : gs.map((g) => <span key={g.id} className={`dc2-mini-dot dc2-dot-g${g.color}`} />)}
-                        </span>
-                      );
-                    })}
-                  </span>
-                </span>
-              ))}
-            </span>
-            <span className="dc2-strip-summary">{sections[0].summary}</span>
-            <ChevronsRight size={14} className="dc2-rail-icon" />
-          </button>
-
+          className="dc2-section dc2-section-1">
           <div className="dc2-panel">
             <div className="dc2-panel-head">
               <HStack gap={2} vAlign="center">
@@ -439,13 +365,6 @@ export function DcMeasurementRequestV2Page() {
                 <Text type="supporting" color="secondary">
                   Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 · 선택 {selected.size}매
                 </Text>
-                <button
-                  type="button" className="dc2-collapse-btn"
-                  onClick={() => narrowSection(1)}
-                  title="1번 섹션 좁히고 2+3번 열기"
-                >
-                  <ChevronsLeft size={14} /> 좁히기
-                </button>
               </HStack>
             </div>
             <div className="dc2-query">
@@ -573,16 +492,7 @@ export function DcMeasurementRequestV2Page() {
         </Card>
 
         <Card padding={0} variant="default"
-          className={`dc2-section dc2-section-2 ${isNarrow(2) ? 'is-narrow' : ''}`}>
-          <button type="button" className="dc2-strip" onClick={() => focusSection(2)}
-            title="2번 웨이퍼 그룹핑">
-            <span className={`dc2-step-num ${sectionDone[1] ? 'is-done' : ''}`}>
-              {sectionDone[1] ? <Check size={12} /> : 2}
-            </span>
-            <span className="dc2-strip-title">2번 웨이퍼 그룹핑</span>
-            <span className="dc2-strip-summary">{sections[1].summary}</span>
-          </button>
-
+          className="dc2-section dc2-section-2">
           <div className="dc2-panel">
             <div className="dc2-panel-head">
               <HStack gap={2} vAlign="center">
@@ -666,32 +576,7 @@ export function DcMeasurementRequestV2Page() {
         </Card>
 
         <Card padding={0} variant="default"
-          className={`dc2-section dc2-section-3 ${isNarrow(3) ? 'is-narrow' : ''}`}>
-          <button type="button" className="dc2-strip" onClick={() => focusSection(3)}
-            title="3번 그룹별 조건 할당 펼치기">
-            <span className={`dc2-step-num ${sectionDone[2] ? 'is-done' : ''}`}>
-              {sectionDone[2] ? <Check size={12} /> : 3}
-            </span>
-            <span className="dc2-strip-title">3번 그룹별 조건 할당</span>
-            <span className="dc2-strip-groups">
-              {groups.map((g) => (
-                <span key={g.id} className="dc2-strip-group" title={`${g.name} — ${groupIssues(g).length === 0 ? '조건 완료' : groupIssues(g).join(' · ')}`}>
-                  <span className={`dc2-dot dc2-dot-g${g.color}`} />
-                  <span className="dc2-strip-group-name">{g.name}</span>
-                  {groupIssues(g).length === 0
-                    ? <Check size={12} className="dc2-strip-ok" />
-                    : <AlertTriangle size={12} className="dc2-strip-warn" />}
-                </span>
-              ))}
-            </span>
-            <span className="dc2-progress" title={sections[2].summary}>
-              <span className="dc2-progress-fill"
-                style={{ width: `${groups.length ? (readyGroups.length / groups.length) * 100 : 0}%` }} />
-            </span>
-            <span className="dc2-strip-summary">{sections[2].summary}</span>
-            <ChevronsLeft size={14} className="dc2-rail-icon" />
-          </button>
-
+          className="dc2-section dc2-section-3">
           <div className="dc2-panel">
             <div className="dc2-panel-head">
               <HStack gap={2} vAlign="center">
@@ -710,13 +595,6 @@ export function DcMeasurementRequestV2Page() {
                     <Text type="supporting">{activeGroup.name} · {activeGroup.waferIds.length}매</Text>
                   </HStack>
                 )}
-                <button
-                  type="button" className="dc2-collapse-btn"
-                  onClick={() => narrowSection(3)}
-                  title="3번 섹션 좁히고 1+2번 열기"
-                >
-                  좁히기 <ChevronsRight size={14} />
-                </button>
               </HStack>
             </div>
             {activeGroup ? (

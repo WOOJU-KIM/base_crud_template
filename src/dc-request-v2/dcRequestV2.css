@@ -16,34 +16,13 @@
 .dc2-root > .dc2-stack { flex: 1; min-height: 0; }
 
 /* 가로 배치 — 1·2·3번이 세로로 긴 컬럼으로 나란히 서고,
-   인접한 2개만 넓게 열리며 미사용 컬럼은 좁은 세로 레일로 남는다 */
+   비율 3.3:3.3:3.3 균등 고정으로 세 컬럼이 항상 같은 폭으로 열려 있다 */
 .dc2-stack {
   display: flex; flex-direction: row; gap: 12px; min-height: 0; min-width: 0;
 }
-/* 비율 — 안 접힌 컬럼 4.5, 접힌 레일 1 (4.5:4.5:1 또는 1:4.5:4.5) */
 .dc2-section {
-  flex: 4.5 1 0; min-height: 0; min-width: 0; overflow: hidden;
-  transition: flex-grow 0.45s ease;
+  flex: 3.3 1 0; min-height: 0; min-width: 0; overflow: hidden;
 }
-.dc2-section.is-narrow { flex: 1 1 0; }
-.dc2-section .dc2-strip { display: none; }
-.dc2-section.is-narrow .dc2-strip { display: flex; }
-.dc2-section.is-narrow .dc2-panel { display: none; }
-.dc2-strip {
-  width: 100%; height: 100%; box-sizing: border-box;
-  flex-direction: column; align-items: center; gap: 12px; padding: 16px 10px;
-  font: inherit; cursor: pointer; text-align: center;
-  background: var(--color-background-surface); border: 0; color: inherit;
-  overflow: hidden;
-}
-.dc2-strip:hover { background: var(--color-background-muted, #f6f8fb); }
-.dc2-strip-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; letter-spacing: 0.02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.dc2-strip-summary {
-  margin-top: auto; font-size: 12px; color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums; line-height: 1.5;
-}
-.dc2-rail-icon { color: var(--color-text-secondary); flex: none; }
-.dc2-strip:hover .dc2-rail-icon { color: var(--dc2-accent); }
 .dc2-step-num {
   width: 20px; height: 20px; border-radius: 999px; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
@@ -53,42 +32,6 @@
 }
 .dc2-step-num.is-done { background: var(--dc2-accent); color: #fff; }
 .dc2-flow-spacer { flex: 1; }
-.dc2-collapse-btn {
-  font: inherit; font-size: 12px; padding: 4px 9px;
-  display: inline-flex; align-items: center; gap: 3px;
-  border: 1px solid var(--dc2-line); border-radius: 999px;
-  background: var(--color-background-surface); color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.dc2-collapse-btn:hover { border-color: var(--dc2-accent); color: var(--dc2-accent); }
-/* 1번 좁은 상태: Lot별 웨이퍼 미니맵 (점 색 = 그룹, 회색 = 미할당) */
-.dc2-minimap { display: flex; flex-direction: column; gap: 14px; overflow: hidden; align-items: stretch; width: 100%; }
-.dc2-minimap-lot { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
-.dc2-minimap-id { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.dc2-minimap-dots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; width: 100%; }
-.dc2-mini-cell { display: flex; gap: 1px; height: 9px; }
-.dc2-mini-cell .dc2-mini-dot { flex: 1; height: 9px; }
-.dc2-mini-dot { width: 7px; height: 7px; border-radius: 2px; background: var(--dc2-accent); }
-.dc2-mini-dot.is-none { background: var(--color-background-muted, #d7dee8); }
-/* 3번 좁은 상태: 그룹별 완료 도트 + 진행 바 */
-.dc2-strip-groups { display: flex; flex-direction: column; gap: 9px; overflow: hidden; align-items: stretch; width: 100%; }
-.dc2-strip-group {
-  display: flex; align-items: center; gap: 6px;
-  font-size: 12px; white-space: nowrap; min-width: 0;
-}
-.dc2-strip-group-name { overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; }
-.dc2-strip-group svg { flex: none; }
-.dc2-strip-ok { color: var(--color-text-green, #027a48); }
-.dc2-strip-warn { color: var(--color-text-orange, #b54708); }
-.dc2-progress {
-  width: 100%; height: 6px; border-radius: 999px; flex: none;
-  background: var(--color-background-muted, #e6ebf2); overflow: hidden;
-  display: flex;
-}
-.dc2-progress-fill {
-  display: block; height: 100%; border-radius: 999px;
-  background: var(--dc2-accent); transition: width 0.35s ease;
-}
 .dc2-panel {
   height: 100%; min-height: 0;
   display: flex; flex-direction: column; gap: 12px;
@@ -110,9 +53,9 @@
 }
 .dc2-quick-btn:hover { border-color: var(--dc2-accent); color: var(--dc2-accent); }
 .dc2-lots { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr; align-content: start; gap: 16px; padding-right: 2px; }
-.dc2-lot-head { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+.dc2-lot-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
 .dc2-lot-id { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.dc2-lot-meta { font-size: 12px; color: var(--color-text-secondary); }
+.dc2-lot-meta { font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dc2-lot-count { margin-left: auto; font-size: 12px; color: var(--color-text-secondary); }
 .dc2-chips { display: flex; flex-wrap: wrap; gap: 5px; user-select: none; }
 .dc2-chip {
@@ -140,7 +83,7 @@
 .dc2-chip-g4 { background: color-mix(in srgb, var(--color-data-categorical-purple, #7a5af8) 16%, var(--color-background-surface)); color: var(--color-text-purple, #5925dc); border-color: color-mix(in srgb, var(--color-data-categorical-purple, #7a5af8) 45%, transparent); }
 .dc2-chip-g5 { background: color-mix(in srgb, var(--color-data-categorical-pink, #ee46bc) 14%, var(--color-background-surface)); color: var(--color-text-pink, #c01048); border-color: color-mix(in srgb, var(--color-data-categorical-pink, #ee46bc) 45%, transparent); }
 .dc2-assign {
-  display: flex; gap: 8px; flex-wrap: wrap;
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;
   padding-top: 10px; border-top: 1px solid var(--dc2-line);
 }
 
@@ -215,7 +158,7 @@
   color: var(--color-text-orange, #b54708);
 }
 .dc2-copy {
-  display: flex; gap: 8px;
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end;
   padding-top: 12px; border-top: 1px solid var(--dc2-line);
 }
 .dc2-group-wafers { display: flex; flex-direction: column; gap: 6px; }
