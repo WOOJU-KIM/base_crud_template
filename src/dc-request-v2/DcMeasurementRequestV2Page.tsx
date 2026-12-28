@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
@@ -61,7 +62,10 @@ interface Group {
   pgm: string;
   /** 측정포인트 map 프리셋 id (std-1 등). ''이면 미지정 */
   mapPreset: string;
+  /** 온도(℃) 정수 문자열 — 음수 가능, 예: '-40' */
   temp: string;
+  /** Bake 여부 */
+  bake: boolean;
   voltage: string;
   repeat: string;
   probe: string;
@@ -82,8 +86,8 @@ const LOT_CATALOG: Record<string, LotInfo> = {
 };
 
 const MEASURE_STEPS = ['M1_PCM_DC', 'M4_BEOL_DC', 'FINAL_ET', 'CELL_DC'];
-const TEMP_OPTIONS = ['-40°C', '25°C', '85°C', '125°C'];
 const PGM_OPTIONS = ['PGM_N2P_PCM_V12', 'PGM_N2P_BEOL_V07', 'PGM_ET_FULL_V03', 'PGM_CELL_DC_V05'];
+const PROBE_OPTIONS = ['PC-N2P-A01', 'PC-N3E-B02', 'PC-HBM4-C01'];
 
 /**
  * 측정포인트 map 프리셋 — 좌표는 웨이퍼 중심 (0,0) 기준 mm.
@@ -209,7 +213,7 @@ const initialGroups = (): Group[] => [
     id: 'g1', name: '센터 대표', color: 0,
     waferIds: [1, 2, 3, 4, 5].map((s) => wid('N2P-2612-01', s)),
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapPreset: 'std-2',
-    temp: '25°C', voltage: 'VDD 0.75V', repeat: '1회',
+    temp: '25', bake: false, voltage: 'VDD 0.75V', repeat: '1회',
     probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
     measureItems: 'VT · IDD / Ioff · Ig 누설',
   },
@@ -217,7 +221,7 @@ const initialGroups = (): Group[] => [
     id: 'g2', name: '엣지 비교', color: 1,
     waferIds: [6, 7, 8, 9, 10].map((s) => wid('N2P-2612-01', s)),
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapPreset: '',
-    temp: '85°C', voltage: 'VDD 0.75V', repeat: '1회',
+    temp: '85', bake: true, voltage: 'VDD 0.75V', repeat: '1회',
     probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
     measureItems: 'VT · IDD / Ioff · Ig 누설',
   },
@@ -229,7 +233,7 @@ const initialGroups = (): Group[] => [
       ...[11, 12, 13].map((s) => wid('N2P-2612-02', s)),
     ],
     step: 'M4_BEOL_DC', pgm: 'PGM_N2P_BEOL_V07', mapPreset: 'edge-1',
-    temp: '25°C', voltage: 'VDD 0.85V', repeat: '2회',
+    temp: '25', bake: false, voltage: 'VDD 0.85V', repeat: '2회',
     probe: 'PC-N2P-A01', priority: '긴급 Hot (8h 이내)',
     measureItems: 'Cres 접촉저항 / VBD · BV',
   },
@@ -241,7 +245,7 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   color: index % GROUP_COLORS.length,
   waferIds,
   step: '', pgm: '', mapPreset: '',
-  temp: '25°C', voltage: 'VDD 0.75V', repeat: '1회',
+  temp: '25', bake: false, voltage: 'VDD 0.75V', repeat: '1회',
   probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
   measureItems: 'VT · IDD / Ioff · Ig 누설',
 });
@@ -310,6 +314,7 @@ export function DcMeasurementRequestV2Page() {
     const issues: string[] = [];
     if (g.waferIds.length === 0) issues.push('웨이퍼 없음');
     if (!g.step) issues.push('측정 스텝 미지정');
+    if (!/^-?\d+$/.test(g.temp)) issues.push('온도 미입력');
     if (!g.mapPreset) issues.push('측정포인트 미지정');
     if (!g.pgm) issues.push('PGM ID 미지정');
     return issues;
@@ -479,8 +484,8 @@ export function DcMeasurementRequestV2Page() {
 
   const copyConditions = () => {
     if (!activeGroup || !copyTarget) return;
-    const { step, pgm, mapPreset, temp, voltage, repeat, probe, priority, measureItems } = activeGroup;
-    updateGroup(copyTarget, { step, pgm, mapPreset, temp, voltage, repeat, probe, priority, measureItems });
+    const { step, pgm, mapPreset, temp, bake, voltage, repeat, probe, priority, measureItems } = activeGroup;
+    updateGroup(copyTarget, { step, pgm, mapPreset, temp, bake, voltage, repeat, probe, priority, measureItems });
     const target = groups.find((g) => g.id === copyTarget);
     setMessage(`'${activeGroup.name}' 조건을 '${target?.name}' 그룹에 복사했습니다.`);
   };
@@ -492,6 +497,7 @@ export function DcMeasurementRequestV2Page() {
   };
 
   const stepOptions = MEASURE_STEPS.map((s) => ({ value: s, label: s }));
+  const tempLabel = (g: Group) => `${g.temp || '—'}°C${g.bake ? ' · Bake' : ''}`;
   const activePreset = activeGroup ? mapPresetOf(activeGroup.mapPreset) : undefined;
   const recentLots = Object.values(LOT_CATALOG).filter((lot) => lot.line === line);
 
@@ -790,34 +796,36 @@ export function DcMeasurementRequestV2Page() {
                   onKeyDown={(e) => e.stopPropagation()}
                 >
                   <Selector
-                    label="측정 스텝" isLabelHidden size="md" width="100%"
+                    label="측정 스텝" isLabelHidden size="sm" width="100%"
                     value={g.step}
                     placeholder="측정 스텝"
                     onChange={(step) => updateGroup(g.id, { step, pgm: '' })}
                     options={stepOptions}
                   />
-                  <div className="dc2-temp-seg" role="group" aria-label="온도">
-                    {TEMP_OPTIONS.map((t) => (
-                      <button
-                        key={t} type="button"
-                        className={g.temp === t ? 'is-on' : ''}
-                        onClick={() => updateGroup(g.id, { temp: t })}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="dc2-group-cond">
-                  <span>
-                    <em>map</em>
-                    {g.mapPreset
-                      ? `${g.mapPreset} · ${mapPresetOf(g.mapPreset)?.coords.length ?? 0}pt`
-                      : <span className="dc2-cond-missing">미지정 — 3번에서 선택</span>}
-                  </span>
-                  <span><em>PGM</em>{g.pgm || '미지정'}</span>
-                  <span><em>바이어스</em>{g.voltage}</span>
-                  <span><em>우선순위</em>{g.priority}</span>
+                  <label className="dc2-temp-input">
+                    <input
+                      type="text" inputMode="numeric" aria-label="온도(℃)"
+                      value={g.temp}
+                      placeholder="25"
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (/^-?\d*$/.test(v)) updateGroup(g.id, { temp: v });
+                      }}
+                    />
+                    <span>°C</span>
+                  </label>
+                  <CheckboxInput
+                    label="Bake" size="sm"
+                    value={g.bake}
+                    onChange={(bake) => updateGroup(g.id, { bake })}
+                  />
+                  <Selector
+                    label="probe card" isLabelHidden size="sm" width="100%"
+                    value={g.probe}
+                    placeholder="probe card"
+                    onChange={(probe) => updateGroup(g.id, { probe })}
+                    options={PROBE_OPTIONS.map((v) => ({ value: v, label: v }))}
+                  />
                 </div>
               </div>
             );
@@ -937,23 +945,19 @@ export function DcMeasurementRequestV2Page() {
             <div className="dc2-sub-head">
               <Text type="supporting" weight="semibold">PGM · 측정 Plan</Text>
               <Text type="supporting" color="secondary">
-                {activeGroup.step || '스텝 미지정'} · {activeGroup.temp}
+                {activeGroup.step || '스텝 미지정'} · {tempLabel(activeGroup)}
               </Text>
             </div>
             <div className="dc2-pgm-grid">
-              <Selector
-                label="PGM ID" size="md" width="100%"
-                value={activeGroup.pgm}
-                placeholder="PGM ID 선택"
-                onChange={(pgm) => updateGroup(activeGroup.id, { pgm })}
-                options={PGM_OPTIONS.map((v) => ({ value: v, label: v }))}
-              />
-              <Selector
-                label="프로브카드" size="md" width="100%"
-                value={activeGroup.probe}
-                onChange={(probe) => updateGroup(activeGroup.id, { probe })}
-                options={['PC-N2P-A01', 'PC-N3E-B02', 'PC-HBM4-C01'].map((v) => ({ value: v, label: v }))}
-              />
+              <div className="dc2-pgm-wide">
+                <Selector
+                  label="PGM ID" size="md" width="100%"
+                  value={activeGroup.pgm}
+                  placeholder="PGM ID 선택"
+                  onChange={(pgm) => updateGroup(activeGroup.id, { pgm })}
+                  options={PGM_OPTIONS.map((v) => ({ value: v, label: v }))}
+                />
+              </div>
               <div className="dc2-pgm-wide">
                 <Selector
                   label="측정 항목" size="md" width="100%"
@@ -1162,7 +1166,7 @@ export function DcMeasurementRequestV2Page() {
                     <strong>G{i + 1} {g.name}</strong>
                     <span>{g.waferIds.length}매</span>
                     <span className="dc2-submit-cond">
-                      {g.step} · {g.temp} · map {g.mapPreset} ({mapPresetOf(g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm} · {g.voltage} · {g.repeat}
+                      {g.step} · {tempLabel(g)} · {g.probe} · map {g.mapPreset} ({mapPresetOf(g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm} · {g.voltage} · {g.repeat}
                     </span>
                   </div>
                 ))}

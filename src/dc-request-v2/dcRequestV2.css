@@ -259,32 +259,19 @@
 }
 .dc2-range-empty { font-size: 12px; color: var(--dc2-sub); }
 .dc2-group-selects {
-  margin-top: 9px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+  margin-top: 9px; display: grid; grid-template-columns: 140px 82px auto minmax(0, 1fr); gap: 8px; align-items: center;
 }
 .dc2-group-selects button { height: 32px; }
-.dc2-temp-seg {
-  display: inline-flex; height: 32px; box-sizing: border-box;
-  border: 1px solid var(--dc2-line); border-radius: 8px; overflow: hidden; background: #fff;
+.dc2-temp-input {
+  display: inline-flex; align-items: center; height: 32px; box-sizing: border-box;
+  border: 1px solid var(--dc2-line); border-radius: 8px; background: #fff; padding: 0 8px 0 10px; gap: 2px;
 }
-.dc2-temp-seg button {
-  font: inherit; font-size: 12px; font-weight: 600;
-  border: 0; background: none; color: var(--dc2-sub);
-  padding: 0 9px; cursor: pointer; height: 100%;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
+.dc2-temp-input:focus-within { border-color: var(--dc2-accent); box-shadow: 0 0 0 2px rgba(1,113,227,.18); }
+.dc2-temp-input input {
+  width: 100%; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 13px; font-weight: 600;
+  text-align: right; font-variant-numeric: tabular-nums; color: var(--dc2-ink); background: none; padding: 0;
 }
-.dc2-temp-seg button + button { border-left: 1px solid var(--dc2-line); }
-.dc2-temp-seg button.is-on { background: var(--dc2-accent); color: #fff; }
-.dc2-group-cond {
-  margin-top: 9px; display: grid; grid-template-columns: 1fr 1.4fr; gap: 4px 14px;
-  font-size: 12.5px; font-variant-numeric: tabular-nums;
-}
-.dc2-group-cond > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dc2-group-cond em {
-  font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
-  color: var(--dc2-sub); margin-right: 7px;
-}
-.dc2-cond-missing { color: #b54708; }
-
+.dc2-temp-input span { font-size: 12px; font-weight: 600; color: var(--dc2-sub); white-space: nowrap; }
 /* 배정 현황 — 하단 고정 */
 .dc2-status {
   flex: none;
