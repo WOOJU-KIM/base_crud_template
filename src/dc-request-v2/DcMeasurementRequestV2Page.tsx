@@ -112,7 +112,7 @@ const initialGroups = (): Group[] => [
   },
   {
     id: 'g2', name: '엣지 비교', color: 1,
-    waferIds: [1, 2, 3, 23, 24, 25].map((s) => wid('N2P-2612-01', s)),
+    waferIds: [1, 2, 3, 13, 23, 24, 25].map((s) => wid('N2P-2612-01', s)), // #13은 '센터 대표'에도 속함 (다중 소속 예시)
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12',
     points: ['NFET_01 · VT_LIN'],
     temp: '85℃ 고온', voltage: 'VDD 0.75V', repeat: '1회',
@@ -170,12 +170,16 @@ export function DcMeasurementRequestV2Page() {
     () => lots.flatMap((lot) => lot.slots.map((s) => wid(lot.id, s))),
     [lots],
   );
-  const groupOf = useMemo(() => {
-    const map = new Map<string, Group>();
-    groups.forEach((g) => g.waferIds.forEach((id) => map.set(id, g)));
+  // 한 웨이퍼는 여러 그룹에 동시에 속할 수 있다
+  const groupsOf = useMemo(() => {
+    const map = new Map<string, Group[]>();
+    groups.forEach((g) => g.waferIds.forEach((id) => map.set(id, [...(map.get(id) ?? []), g])));
     return map;
   }, [groups]);
-  const unassigned = allWaferIds.filter((id) => !groupOf.has(id));
+  const unassigned = allWaferIds.filter((id) => !groupsOf.has(id));
+  const assignedCount = allWaferIds.length - unassigned.length;
+  const groupWaferTotal = groups.reduce((n, g) => n + g.waferIds.length, 0);
+  const overlapCount = groupWaferTotal - assignedCount;
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? groups[0];
 
   const groupIssues = (g: Group): string[] => {
@@ -307,14 +311,11 @@ export function DcMeasurementRequestV2Page() {
   /* ---------- 그룹 조작 ---------- */
   const assignToGroup = (groupId: string, ids: string[]) => {
     if (!ids.length) return;
+    // 다른 그룹 소속은 유지한 채 이 그룹에만 추가한다
     setGroups((prev) =>
-      prev.map((g) => ({
-        ...g,
-        waferIds:
-          g.id === groupId
-            ? [...new Set([...g.waferIds, ...ids])]
-            : g.waferIds.filter((id) => !ids.includes(id)),
-      })),
+      prev.map((g) =>
+        g.id === groupId ? { ...g, waferIds: [...new Set([...g.waferIds, ...ids])] } : g,
+      ),
     );
     setActiveGroupId(groupId);
     setSelected(new Set());
@@ -331,10 +332,7 @@ export function DcMeasurementRequestV2Page() {
       temp: '25℃ 상온', voltage: 'VDD 0.75V', repeat: '1회',
       probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
     };
-    setGroups((prev) => [
-      ...prev.map((g) => ({ ...g, waferIds: g.waferIds.filter((id) => !ids.includes(id)) })),
-      { ...group, waferIds: ids },
-    ]);
+    setGroups((prev) => [...prev, { ...group, waferIds: ids }]);
     setActiveGroupId(group.id);
     setSelected(new Set());
     setMessage(`선택한 웨이퍼 ${ids.length}매로 새 그룹을 만들었습니다. 3번에서 측정 조건을 지정해 주세요.`);
@@ -412,8 +410,14 @@ export function DcMeasurementRequestV2Page() {
                   <span className="dc2-minimap-id">{lot.id}</span>
                   <span className="dc2-minimap-dots">
                     {lot.slots.map((slot) => {
-                      const g = groupOf.get(wid(lot.id, slot));
-                      return <span key={slot} className={`dc2-mini-dot ${g ? `dc2-dot-g${g.color}` : 'is-none'}`} />;
+                      const gs = groupsOf.get(wid(lot.id, slot)) ?? [];
+                      return (
+                        <span key={slot} className="dc2-mini-cell" title={gs.map((g) => g.name).join(' · ') || '미할당'}>
+                          {gs.length === 0
+                            ? <span className="dc2-mini-dot is-none" />
+                            : gs.map((g) => <span key={g.id} className={`dc2-mini-dot dc2-dot-g${g.color}`} />)}
+                        </span>
+                      );
                     })}
                   </span>
                 </span>
@@ -482,7 +486,7 @@ export function DcMeasurementRequestV2Page() {
                 </Text>
               )}
               {lots.map((lot) => {
-                const assigned = lot.slots.filter((s) => groupOf.has(wid(lot.id, s))).length;
+                const assigned = lot.slots.filter((s) => groupsOf.has(wid(lot.id, s))).length;
                 return (
                   <div key={lot.id} className="dc2-lot">
                     <div className="dc2-lot-head">
@@ -500,7 +504,7 @@ export function DcMeasurementRequestV2Page() {
                     <div className="dc2-chips" onMouseUp={() => { paintValue.current = null; }}>
                       {lot.slots.map((slot) => {
                         const id = wid(lot.id, slot);
-                        const g = groupOf.get(id);
+                        const gs = groupsOf.get(id) ?? [];
                         const isSel = selected.has(id);
                         return (
                           <button
@@ -515,12 +519,15 @@ export function DcMeasurementRequestV2Page() {
                             onMouseEnter={(e) => onChipEnter(id, e)}
                             className={[
                               'dc2-chip',
-                              g ? `dc2-chip-g${g.color}` : 'dc2-chip-none',
+                              gs.length ? 'is-assigned' : 'dc2-chip-none',
                               isSel ? 'is-selected' : '',
                             ].join(' ')}
-                            title={g ? `${lot.id} #${slot} — ${g.name}` : `${lot.id} #${slot} — 미할당`}
+                            title={gs.length ? `${lot.id} #${slot} — ${gs.map((g) => g.name).join(' · ')}` : `${lot.id} #${slot} — 미할당`}
                           >
-                            {slot}
+                            <span>{slot}</span>
+                            <span className="dc2-chip-dots">
+                              {gs.map((g) => <span key={g.id} className={`dc2-chip-dot dc2-dot-g${g.color}`} />)}
+                            </span>
                           </button>
                         );
                       })}
@@ -541,7 +548,7 @@ export function DcMeasurementRequestV2Page() {
                 onClick={createGroupFromSelection}
               />
               <Selector
-                label="기존 그룹으로 이동"
+                label="기존 그룹에 추가"
                 size="sm"
                 width={170}
                 value={moveTarget}
@@ -549,18 +556,18 @@ export function DcMeasurementRequestV2Page() {
                 options={groups.map((g) => ({ value: g.id, label: g.name }))}
               />
               <Button
-                size="sm" variant="secondary" label="이동"
+                size="sm" variant="secondary" label="추가"
                 isDisabled={selected.size === 0 || !moveTarget}
                 onClick={() => assignToGroup(moveTarget, [...selected])}
               />
               <Button
-                size="sm" variant="ghost" label="그룹에서 해제"
+                size="sm" variant="ghost" label="모든 그룹에서 해제"
                 isDisabled={selected.size === 0}
                 onClick={unassignSelected}
               />
             </div>
             <Text type="supporting" color="secondary">
-              클릭·드래그로 선택, Shift+클릭으로 범위 선택, 그룹 카드로 끌어다 놓아도 됩니다.
+              한 웨이퍼가 여러 그룹에 속할 수 있습니다. 클릭·드래그 선택, Shift+클릭 범위 선택, 그룹 카드로 끌어다 놓으면 그 그룹에 추가됩니다.
             </Text>
           </div>
         </Card>
@@ -636,13 +643,16 @@ export function DcMeasurementRequestV2Page() {
                       </button>
                     </div>
                     <div className="dc2-group-lots">{lotBreakdown(g) || '웨이퍼를 선택해 묶어 주세요'}</div>
-                    <div className="dc2-group-cond">
-                      {g.step ? (
-                        <>{g.step} · {g.pgm || 'PGM 미지정'} · Point {g.points.length}개 · {g.temp} · {g.voltage}</>
-                      ) : (
-                        <span className="dc2-cond-missing">측정 조건 미지정 — 눌러서 3번에서 지정해 주세요</span>
-                      )}
-                    </div>
+                    {g.step ? (
+                      <div className="dc2-group-cond">
+                        <span><em>스텝</em>{g.step}</span>
+                        <span><em>PGM</em>{g.pgm || '미지정'}</span>
+                        <span><em>Point</em>{g.points.length}개</span>
+                        <span><em>조건</em>{g.temp} · {g.voltage}</span>
+                      </div>
+                    ) : (
+                      <div className="dc2-group-cond dc2-cond-missing">측정 조건 미지정 — 눌러서 3번에서 지정해 주세요</div>
+                    )}
                   </div>
                 );
               })}
@@ -676,7 +686,7 @@ export function DcMeasurementRequestV2Page() {
             </span>
             <span className="dc2-progress" title={sections[2].summary}>
               <span className="dc2-progress-fill"
-                style={{ height: `${groups.length ? (readyGroups.length / groups.length) * 100 : 0}%` }} />
+                style={{ width: `${groups.length ? (readyGroups.length / groups.length) * 100 : 0}%` }} />
             </span>
             <span className="dc2-strip-summary">{sections[2].summary}</span>
             <ChevronsLeft size={14} className="dc2-rail-icon" />
@@ -856,7 +866,8 @@ export function DcMeasurementRequestV2Page() {
         <Layers size={16} className="dc2-dock-icon" />
         <Badge variant="neutral" label="샘플 데이터" />
         <span>
-          Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 중 할당 {allWaferIds.length - unassigned.length}매
+          Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 중 할당 {assignedCount}매
+          {overlapCount > 0 && <> (그룹 합계 {groupWaferTotal}매 · 중복 소속 {overlapCount}매)</>}
           {unassigned.length > 0 && <strong className="dc2-warn"> · 미할당 {unassigned.length}매</strong>}
           {' '}· 그룹 {groups.length}개 ({readyGroups.length}개 완료)
         </span>
@@ -881,7 +892,7 @@ export function DcMeasurementRequestV2Page() {
             <LayoutContent>
               <VStack gap={2}>
                 <Text type="supporting">
-                  Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매 · 그룹 {groups.length}개로 제출합니다.
+                  Lot {lots.length}개 · 웨이퍼 {allWaferIds.length}매(그룹 합계 {groupWaferTotal}매{overlapCount > 0 ? `, 중복 소속 ${overlapCount}매 포함` : ''}) · 그룹 {groups.length}개로 제출합니다.
                 </Text>
                 {groups.map((g) => (
                   <div key={g.id} className="dc2-submit-row">
