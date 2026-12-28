@@ -98,7 +98,7 @@ const PGM_OPTIONS = ['PGM_N2P_PCM_V12', 'PGM_N2P_BEOL_V07', 'PGM_ET_FULL_V03', '
 const PROBE_OPTIONS = ['PC-N2P-A01', 'PC-N3E-B02', 'PC-HBM4-C01'];
 /**
  * test 조건 카탈로그 — 모듈 → DUT → Category 계층.
- * 모달에서 모듈별/DUT별/Category별 기준으로 재배열해 선택하고,
+ * 모달 트리 하나에서 각 레벨 체크로 모듈전체/DUT전체/카테고리를 선택하고,
  * 항목마다 파라미터 기본값을 수정할 수 있다.
  */
 interface TestCondParam {
@@ -459,7 +459,6 @@ export function DcMeasurementRequestV2Page() {
   /* test 조건 모달 — 적용 전까지 초안(draft)으로 편집한다 */
   const [condModalOpen, setCondModalOpen] = useState(false);
   const [condDraft, setCondDraft] = useState<SelectedTestCond[]>([]);
-  const [condGroupMode, setCondGroupMode] = useState<'module' | 'dut' | 'category'>('module');
   const [condSearch, setCondSearch] = useState('');
   const [condFocusId, setCondFocusId] = useState<string>('');
   const [condExpanded, setCondExpanded] = useState<Set<string>>(new Set());
@@ -737,7 +736,7 @@ export function DcMeasurementRequestV2Page() {
     children: CondTreeNode[];
   }
 
-  /* 그룹 기준에 따라 트리 뿌리를 재배열한다 */
+  /* 트리 하나 — 모듈 → DUT → Category. 검색 시 매칭 항목과 상위 경로만 남는다 */
   const condTree = useMemo<CondTreeNode[]>(() => {
     const q = condSearch.trim().toLowerCase();
     const items = TEST_COND_CATALOG.filter(
@@ -748,29 +747,18 @@ export function DcMeasurementRequestV2Page() {
       list.forEach((item) => map.set(keyOf(item), [...(map.get(keyOf(item)) ?? []), item]));
       return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
     };
-    const leaf = (item: TestCondItem, label: string, sub?: string): CondTreeNode => ({
-      key: item.id, label, sub, itemId: item.id, itemIds: [item.id], children: [],
+    const leaf = (item: TestCondItem): CondTreeNode => ({
+      key: item.id, label: item.category, itemId: item.id, itemIds: [item.id], children: [],
     });
     const branch = (key: string, label: string, children: CondTreeNode[]): CondTreeNode => ({
       key, label, children,
       itemIds: children.flatMap((child) => child.itemIds),
     });
-    if (condGroupMode === 'module') {
-      return groupBy(items, (i) => i.module).map(([module, list]) =>
-        branch(`m:${module}`, module,
-          groupBy(list, (i) => i.dut).map(([dut, dutList]) =>
-            branch(`m:${module}/${dut}`, dut,
-              dutList.map((item) => leaf(item, item.category))))));
-    }
-    if (condGroupMode === 'dut') {
-      return groupBy(items, (i) => i.dut).map(([dut, list]) =>
-        branch(`d:${dut}`, dut,
-          list.map((item) => leaf(item, item.category, item.module))));
-    }
-    return groupBy(items, (i) => i.category).map(([category, list]) =>
-      branch(`c:${category}`, category,
-        list.map((item) => leaf(item, `${item.module} · ${item.dut}`))));
-  }, [condGroupMode, condSearch]);
+    return groupBy(items, (i) => i.module).map(([module, list]) =>
+      branch(`m:${module}`, module,
+        groupBy(list, (i) => i.dut).map(([dut, dutList]) =>
+          branch(`m:${module}/${dut}`, dut, dutList.map(leaf)))));
+  }, [condSearch]);
 
   const renderParamInputs = (
     item: TestCondItem,
@@ -1564,19 +1552,6 @@ export function DcMeasurementRequestV2Page() {
               <div className="dc2-cond-modal">
                 <div className="dc2-cond-modal-left">
                   <div className="dc2-cond-modal-tools">
-                    <div className="dc2-cond-mode" role="group" aria-label="그룹 기준">
-                      {([
-                        ['module', '모듈별'], ['dut', 'DUT별'], ['category', 'Category별'],
-                      ] as const).map(([mode, label]) => (
-                        <button
-                          key={mode} type="button"
-                          className={condGroupMode === mode ? 'is-on' : ''}
-                          onClick={() => setCondGroupMode(mode)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
                     <div className="dc2-cond-search">
                       <TextInput
                         label="검색" isLabelHidden size="md" width="100%"
