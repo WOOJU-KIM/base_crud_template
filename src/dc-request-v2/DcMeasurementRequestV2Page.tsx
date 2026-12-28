@@ -10,7 +10,6 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
-  AlertTriangle,
   Check,
   ChevronDown,
   ChevronRight,
@@ -26,26 +25,16 @@ import './dcRequestV2.css';
 
 /**
  * DC공정 측정의뢰 (메뉴 12) — 미리보기 Space 12번과 같은 구조·토큰.
- * 상단 단계 현황판 → 컬럼 비율 바 → 세로로 긴 컬럼 3개 가로 배치 → 하단 도크.
+ * 상단 단계 현황판 → 세로로 긴 컬럼 3개 가로 배치(3.3:3.3:3.3 균등 고정) → 하단 도크.
  *   ① Lot 조회 + 웨이퍼 선택 (대상만 다룬다)
  *   ② 그룹 목록 (묶음 + 그룹별 측정 스텝·온도, 우측 작은 맵 없음)
  *   ③ 선택 그룹의 map/측정포인트(상단)와 pgm/측정 plan(하단)
- * 비율은 3.3 균등 기본, 3:4:3, 4:4:2·4.5:4.5:1은 인접 2개만 넓게 여는
- * 슬라이딩(미사용 컬럼은 그래픽 요약 레일). 웨이퍼는 여러 그룹에 동시 소속 가능.
+ * 웨이퍼는 여러 그룹에 동시 소속 가능.
  * 데이터는 샘플(시뮬레이션)이다.
  */
 
 type DcLine = 'DC 1' | 'DC 2' | 'DC 3';
 const DC_LINES: DcLine[] = ['DC 1', 'DC 2', 'DC 3'];
-
-type RatioMode = 'equal' | 'group' | 'slide442' | 'slide451';
-type FocusPair = '12' | '23';
-const RATIO_MODES: { id: RatioMode; label: string; parts: [number, number, number] }[] = [
-  { id: 'equal', label: '3.3 : 3.3 : 3.3', parts: [3.3, 3.3, 3.3] },
-  { id: 'group', label: '3 : 4 : 3', parts: [3, 4, 3] },
-  { id: 'slide442', label: '4 : 4 : 2', parts: [4, 4, 2] },
-  { id: 'slide451', label: '4.5 : 4.5 : 1', parts: [4.5, 4.5, 1] },
-];
 
 interface LotInfo {
   id: string;
@@ -414,17 +403,6 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
 });
 
 export function DcMeasurementRequestV2Page() {
-  /* 컬럼 비율 */
-  const [ratioMode, setRatioMode] = useState<RatioMode>('equal');
-  const [focusPair, setFocusPair] = useState<FocusPair>('12');
-  const isSliding = ratioMode === 'slide442' || ratioMode === 'slide451';
-  const flexParts = useMemo<[number, number, number]>(() => {
-    const base = RATIO_MODES.find((m) => m.id === ratioMode)?.parts ?? [3.3, 3.3, 3.3];
-    if (!isSliding || focusPair === '12') return base;
-    return [base[2], base[1], base[0]];
-  }, [ratioMode, focusPair, isSliding]);
-  const collapsedCol = isSliding ? (focusPair === '12' ? 3 : 1) : 0;
-
   /* Lot 조회 */
   const [lotInput, setLotInput] = useState('N2P-2612-01, N2P-2612-02');
   const [lots, setLots] = useState<LotInfo[]>([
@@ -669,7 +647,6 @@ export function DcMeasurementRequestV2Page() {
     setGroups((prev) => [...prev, group]);
     setActiveGroupId(group.id);
     setSelected(new Set());
-    if (isSliding) setFocusPair('23');
     setMessage(`선택한 웨이퍼 ${group.waferIds.length}매로 새 그룹을 만들었습니다. 그룹 카드에서 스텝·온도를, 우측에서 map을 지정해 주세요.`);
   };
 
@@ -677,7 +654,6 @@ export function DcMeasurementRequestV2Page() {
     const group = blankGroup(groups.length, []);
     setGroups((prev) => [...prev, group]);
     setActiveGroupId(group.id);
-    if (isSliding) setFocusPair('23');
   };
 
   const duplicateGroup = (g: Group) => {
@@ -779,18 +755,25 @@ export function DcMeasurementRequestV2Page() {
           branch(`m:${module}/${dut}`, dut, dutList.map(leaf)))));
   }, [condSearch]);
 
+  /* pairs=true면 한 줄에 k=v 두 쌍씩 배치한다 (test 조건 행 펼침) */
   const renderParamInputs = (
     item: TestCondItem,
     values: Record<string, string>,
     onChange: (key: string, value: string) => void,
+    pairs = false,
   ) => (
-    <div className="dc2-cond-params">
+    <div className={`dc2-cond-params ${pairs ? 'is-pairs' : ''}`}>
       {item.params.map((param) => {
         const value = values[param.key] ?? param.def;
         const modified = value !== param.def;
         return (
-          <label key={param.key} className={`dc2-cond-param ${modified ? 'is-modified' : ''}`}>
+          <label
+            key={param.key}
+            className={`dc2-cond-param ${modified ? 'is-modified' : ''}`}
+            title={pairs ? `기본 ${param.def}${param.unit ?? ''}` : undefined}
+          >
             <span className="dc2-cond-param-key">{param.key}</span>
+            {pairs && <span className="dc2-cond-param-eq">=</span>}
             <span className="dc2-cond-param-input">
               <input
                 type="text" value={value} aria-label={`${item.id} ${param.key}`}
@@ -798,7 +781,9 @@ export function DcMeasurementRequestV2Page() {
               />
               {param.unit && <span className="dc2-cond-param-unit">{param.unit}</span>}
             </span>
-            <span className="dc2-cond-param-def">기본 {param.def}{param.unit ?? ''}</span>
+            {!pairs && (
+              <span className="dc2-cond-param-def">기본 {param.def}{param.unit ?? ''}</span>
+            )}
             {modified && (
               <button
                 type="button" className="dc2-cond-param-reset" aria-label={`${param.key} 기본값으로`}
@@ -829,59 +814,6 @@ export function DcMeasurementRequestV2Page() {
       </HStack>
       <HStack gap={2} vAlign="center">{right}</HStack>
     </div>
-  );
-
-  /* 접힌 레일 — 그래픽 요약만 남기고 클릭하면 창 쌍이 이동한다 */
-  const renderRail1 = () => (
-    <button type="button" className="dc2-rail" onClick={() => setFocusPair('12')}
-      aria-label="Lot 조회 · 웨이퍼 선택 펼치기">
-      <span className="dc2-rail-num">1</span>
-      <span className="dc2-rail-title">Lot 조회 · 웨이퍼 선택</span>
-      <span className="dc2-rail-minimaps">
-        {lots.map((lot) => (
-          <span key={lot.id} className="dc2-rail-minimap">
-            <span className="dc2-rail-lot">{lot.id}</span>
-            <span className="dc2-rail-dots">
-              {lot.slots.map((slot) => {
-                const gs = groupsOf.get(wid(lot.id, slot)) ?? [];
-                return (
-                  <span
-                    key={slot}
-                    className={`dc2-rail-dot ${gs.length ? `dc2-dot-g${gs[0].color}` : 'is-none'} ${gs.length > 1 ? 'is-multi' : ''}`}
-                  />
-                );
-              })}
-            </span>
-          </span>
-        ))}
-      </span>
-      <span className="dc2-rail-summary">
-        {queriedLine} · Lot {lots.length}개 · 미할당 {unassigned.length}매
-      </span>
-    </button>
-  );
-
-  const renderRail3 = () => (
-    <button type="button" className="dc2-rail" onClick={() => setFocusPair('23')}
-      aria-label="그룹 측정 조건 펼치기">
-      <span className="dc2-rail-num">3</span>
-      <span className="dc2-rail-title">그룹 측정 조건</span>
-      <span className="dc2-rail-groups">
-        {groups.map((g, i) => (
-          <span key={g.id} className="dc2-rail-group">
-            <span className={`dc2-dot dc2-dot-g${g.color}`} />
-            <span className="dc2-rail-group-name">G{i + 1} {g.name}</span>
-            {groupIssues(g).length === 0
-              ? <Check size={13} className="dc2-rail-ok" />
-              : <AlertTriangle size={13} className="dc2-rail-warn" />}
-          </span>
-        ))}
-      </span>
-      <span className="dc2-rail-bar">
-        <span style={{ width: `${groups.length ? (readyGroups.length / groups.length) * 100 : 0}%` }} />
-      </span>
-      <span className="dc2-rail-summary">조건 완료 {readyGroups.length}/{groups.length} 그룹</span>
-    </button>
   );
 
   const renderCol1 = () => (
@@ -1048,13 +980,6 @@ export function DcMeasurementRequestV2Page() {
             <Badge variant="orange" label={`미할당 ${unassigned.length}매`} />
           ) : (
             <Badge variant="green" label="전 웨이퍼 할당" />
-          )}
-          {isSliding && (
-            <Button
-              size="sm" variant="secondary"
-              label={focusPair === '12' ? '조건 지정 →' : '← 웨이퍼 배정'}
-              onClick={() => setFocusPair(focusPair === '12' ? '23' : '12')}
-            />
           )}
           <Button size="sm" variant="secondary" icon={<Plus size={14} />} label="그룹 추가" onClick={addEmptyGroup} />
         </>
@@ -1419,7 +1344,7 @@ export function DcMeasurementRequestV2Page() {
                       </button>
                     </div>
                     {open && renderParamInputs(item, sel.params, (key, value) =>
-                      setGroupParam(activeGroup.id, sel.id, key, value))}
+                      setGroupParam(activeGroup.id, sel.id, key, value), true)}
                   </div>
                 );
               })}
@@ -1540,50 +1465,19 @@ export function DcMeasurementRequestV2Page() {
         </ol>
       </Card>
 
-      {/* 컬럼 비율 전환 바 */}
-      <div className="dc2-ratio-bar">
-        <span className="dc2-ratio-label">컬럼 비율</span>
-        {RATIO_MODES.map((mode) => {
-          const parts = isSliding && mode.id === ratioMode && focusPair === '23'
-            ? [mode.parts[2], mode.parts[1], mode.parts[0]]
-            : mode.parts;
-          return (
-            <button
-              key={mode.id} type="button"
-              className={`dc2-ratio-btn ${ratioMode === mode.id ? 'is-on' : ''}`}
-              onClick={() => setRatioMode(mode.id)}
-            >
-              <span className="dc2-ratio-mini" aria-hidden="true">
-                {parts.map((p, i) => (
-                  <span key={i} style={{ flexGrow: p }} className={i === 1 ? 'is-mid' : ''} />
-                ))}
-              </span>
-              {mode.label}
-            </button>
-          );
-        })}
-        <span className="dc2-flow-spacer" />
-        <span className="dc2-ratio-state">
-          {isSliding
-            ? focusPair === '12' ? '1+2 열림 · 3 요약 레일' : '2+3 열림 · 1 요약 레일'
-            : '세 컬럼 모두 열림'}
-        </span>
-        <Badge variant="neutral" label="샘플 데이터" />
-      </div>
-
-      {/* 세로로 긴 컬럼 3개 가로 배치 */}
+      {/* 세로로 긴 컬럼 3개 가로 배치 — 3.3:3.3:3.3 균등 고정 */}
       <div className="dc2-stack">
         <Card padding={0} variant="default" className="dc2-card dc2-section"
-          style={{ flexGrow: flexParts[0] }}>
-          {collapsedCol === 1 ? renderRail1() : renderCol1()}
+          style={{ flexGrow: 3.3 }}>
+          {renderCol1()}
         </Card>
         <Card padding={0} variant="default" className="dc2-card dc2-section"
-          style={{ flexGrow: flexParts[1] }}>
+          style={{ flexGrow: 3.3 }}>
           {renderCol2()}
         </Card>
         <Card padding={0} variant="default" className="dc2-card dc2-section"
-          style={{ flexGrow: flexParts[2] }}>
-          {collapsedCol === 3 ? renderRail3() : renderCol3()}
+          style={{ flexGrow: 3.3 }}>
+          {renderCol3()}
         </Card>
       </div>
 
@@ -1597,6 +1491,7 @@ export function DcMeasurementRequestV2Page() {
           {' '}· 그룹 {groups.length}개 ({readyGroups.length}개 완료)
         </span>
         <span className="dc2-flow-spacer" />
+        <Badge variant="neutral" label="샘플 데이터" />
         {message && <span className="dc2-message">{message}</span>}
         <span className="dc2-submit-btn">
           <Button

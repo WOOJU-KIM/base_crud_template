@@ -71,38 +71,6 @@
 }
 .dc2-stepboard-arrow { flex: none; color: #c4c9d1; margin-left: auto; }
 
-/* 컬럼 비율 전환 바 */
-.dc2-ratio-bar {
-  flex: none;
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 12px;
-  background: var(--dc2-strip);
-  border: 1px solid var(--dc2-line);
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.05);
-}
-.dc2-ratio-label { font-size: 12px; font-weight: 700; color: var(--dc2-sub); }
-.dc2-ratio-btn {
-  font: inherit; font-size: 12px; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 7px;
-  height: 28px; padding: 0 10px;
-  border: 1px solid var(--dc2-line); border-radius: 8px;
-  background: #fff; color: var(--dc2-ink); cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-.dc2-ratio-btn:hover { border-color: var(--dc2-accent); }
-.dc2-ratio-btn.is-on {
-  border-color: var(--dc2-accent); color: var(--dc2-accent);
-  background: color-mix(in srgb, var(--dc2-accent) 8%, #fff);
-}
-.dc2-ratio-mini { display: inline-flex; gap: 2px; width: 42px; height: 10px; }
-.dc2-ratio-mini > span {
-  flex-basis: 0; border-radius: 2px;
-  background: #c7d7ea;
-}
-.dc2-ratio-mini > span.is-mid { background: var(--dc2-accent); }
-.dc2-ratio-state { font-size: 12px; color: var(--dc2-sub); white-space: nowrap; }
-
 /* 세로로 긴 컬럼 3개 가로 배치 — 하단선이 같은 y에서 끝난다 */
 .dc2-stack {
   flex: 1; min-height: 0; min-width: 0;
@@ -110,7 +78,6 @@
 }
 .dc2-section {
   flex-basis: 0; flex-shrink: 1; min-height: 0; min-width: 0;
-  transition: flex-grow 0.45s ease;
 }
 .dc2-panel {
   height: 100%; min-height: 0;
@@ -137,39 +104,6 @@
   padding: 12px 16px;
   box-sizing: border-box;
 }
-
-/* 접힌 레일 — 그래픽 요약 */
-.dc2-rail {
-  width: 100%; height: 100%; box-sizing: border-box;
-  font: inherit; text-align: left; cursor: pointer;
-  border: 0; background: var(--dc2-strip); color: var(--dc2-ink);
-  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
-  padding: 14px 12px; overflow: hidden;
-}
-.dc2-rail:hover { background: color-mix(in srgb, var(--dc2-accent) 6%, var(--dc2-strip)); }
-.dc2-rail-num {
-  width: 22px; height: 22px; border-radius: 999px; flex: none;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 11px; font-weight: 700; background: var(--dc2-accent); color: #fff;
-}
-.dc2-rail-title { font-size: 13px; font-weight: 700; writing-mode: vertical-rl; letter-spacing: 0.04em; }
-.dc2-rail-minimaps, .dc2-rail-groups {
-  display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden;
-}
-.dc2-rail-minimap { display: flex; flex-direction: column; gap: 4px; }
-.dc2-rail-lot { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dc2-rail-dots { display: grid; grid-template-columns: repeat(5, 10px); gap: 3px; }
-.dc2-rail-dot { width: 10px; height: 10px; border-radius: 999px; background: #d4d4d8; }
-.dc2-rail-dot.is-multi { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--dc2-accent); }
-.dc2-rail-group { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
-.dc2-rail-group-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dc2-rail-ok { color: #027a48; flex: none; }
-.dc2-rail-warn { color: #b54708; flex: none; }
-.dc2-rail-bar {
-  display: block; height: 6px; border-radius: 999px; background: #e3e8ef; overflow: hidden;
-}
-.dc2-rail-bar > span { display: block; height: 100%; background: var(--dc2-accent); border-radius: 999px; }
-.dc2-rail-summary { margin-top: auto; font-size: 12px; color: var(--dc2-sub); }
 
 /* 1번 — Lot 조회 */
 .dc2-query { flex: none; display: flex; flex-direction: column; gap: 7px; }
@@ -583,6 +517,22 @@
 .dc2-cond-params {
   display: flex; flex-direction: column; gap: 6px;
   padding: 8px 10px 10px; border-top: 1px dashed var(--dc2-line);
+}
+/* 행 펼침 param — 한 줄에 k=v 두 쌍씩, 많으면 두 쌍씩 줄바꿈 */
+.dc2-cond-params.is-pairs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+.dc2-cond-params.is-pairs .dc2-cond-param { gap: 4px; }
+.dc2-cond-params.is-pairs .dc2-cond-param-key {
+  width: auto; flex: 0 1 auto; min-width: 0;
+}
+.dc2-cond-param-eq { flex: none; color: var(--dc2-sub); font-weight: 700; }
+.dc2-cond-params.is-pairs .dc2-cond-param-input {
+  flex: 1; min-width: 0; padding: 0 6px;
+}
+.dc2-cond-params.is-pairs .dc2-cond-param-input input {
+  width: 100%; min-width: 0; text-align: left;
 }
 .dc2-cond-param {
   display: flex; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0;
