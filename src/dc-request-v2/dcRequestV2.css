@@ -352,16 +352,16 @@
   display: grid; grid-template-columns: 1fr 156px; gap: 12px; align-items: start;
 }
 .dc2-map-presets {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
   align-content: start;
   height: 174px; overflow-y: auto; overscroll-behavior: contain;
   padding-right: 2px; box-sizing: border-box;
 }
 .dc2-map-preset {
-  font: inherit; font-size: 12.5px; padding: 7px 10px; height: 34px; box-sizing: border-box;
+  font: inherit; font-size: 12px; padding: 7px 4px; height: 34px; white-space: nowrap; box-sizing: border-box;
   border: 1px solid var(--dc2-line); border-radius: 8px;
   background: #fff; color: inherit; cursor: pointer;
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
 }
 .dc2-map-preset:hover { border-color: var(--dc2-accent); }
 .dc2-map-preset.is-on {
@@ -369,8 +369,6 @@
   border-color: var(--dc2-accent); color: #015cb8; font-weight: 700;
 }
 .dc2-map-preset-name { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
-.dc2-map-preset-count { font-size: 11.5px; color: var(--dc2-sub); font-variant-numeric: tabular-nums; }
-.dc2-map-preset.is-on .dc2-map-preset-count { color: inherit; }
 .dc2-map-view {
   display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center;
 }
@@ -391,20 +389,13 @@
   text-anchor: middle; dominant-baseline: central;
   font-variant-numeric: tabular-nums;
 }
-.dc2-coord-list { display: flex; flex-wrap: wrap; gap: 5px; max-height: 52px; overflow-y: auto; overscroll-behavior: contain; align-content: flex-start; }
-.dc2-coord-chip {
-  font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
-  padding: 3px 8px; border-radius: 999px; background: #eef1f5;
-}
-.dc2-coord-empty { font-size: 12px; color: var(--dc2-sub); }
 
-.dc2-pgm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 14px; }
+.dc2-pgm-grid { display: grid; grid-template-columns: 1fr; }
 .dc2-pgm-grid label { font-size: 12px; font-weight: 600; color: var(--dc2-sub); }
 .dc2-pgm-grid button { height: 34px; }
-.dc2-pgm-wide { grid-column: 1 / -1; }
 
 .dc2-col3-foot {
-  margin: 0 16px;
+  margin: auto 16px 0;
   display: flex; flex-direction: column; gap: 9px;
 }
 .dc2-issues {
@@ -413,8 +404,6 @@
   background: color-mix(in srgb, #f79009 12%, #fff);
   color: #b54708;
 }
-.dc2-copy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.dc2-copy button { height: 32px; }
 .dc2-group-wafers { display: flex; flex-direction: column; gap: 6px; }
 .dc2-mini-chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 56px; overflow-y: auto; overscroll-behavior: contain; align-content: flex-start; }
 .dc2-mini {
@@ -452,8 +441,7 @@
 .dc2-query-row .astryx-selector,
 .dc2-pgm-grid .astryx-selector { height: 34px; box-sizing: border-box; }
 .dc2-tray-grid .astryx-selector,
-.dc2-group-selects .astryx-selector,
-.dc2-copy .astryx-selector { height: 32px; box-sizing: border-box; }
+.dc2-group-selects .astryx-selector { height: 32px; box-sizing: border-box; }
 .dc2-root .astryx-selector > button { height: 100%; }
 .dc2-basic-grid .astryx-text-input,
 .dc2-query-row .astryx-text-input { height: 34px; box-sizing: border-box; }

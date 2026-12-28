@@ -66,11 +66,7 @@ interface Group {
   temp: string;
   /** Bake 여부 */
   bake: boolean;
-  voltage: string;
-  repeat: string;
   probe: string;
-  priority: string;
-  measureItems: string;
 }
 
 const range = (from: number, to: number) =>
@@ -232,17 +228,15 @@ const initialGroups = (): Group[] => [
     id: 'g1', name: '센터 대표', color: 0,
     waferIds: [1, 2, 3, 4, 5].map((s) => wid('N2P-2612-01', s)),
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapPreset: 'std-2',
-    temp: '25', bake: false, voltage: 'VDD 0.75V', repeat: '1회',
-    probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
-    measureItems: 'VT · IDD / Ioff · Ig 누설',
+    temp: '25', bake: false,
+    probe: 'PC-N2P-A01',
   },
   {
     id: 'g2', name: '엣지 비교', color: 1,
     waferIds: [6, 7, 8, 9, 10].map((s) => wid('N2P-2612-01', s)),
     step: 'M1_PCM_DC', pgm: 'PGM_N2P_PCM_V12', mapPreset: '',
-    temp: '85', bake: true, voltage: 'VDD 0.75V', repeat: '1회',
-    probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
-    measureItems: 'VT · IDD / Ioff · Ig 누설',
+    temp: '85', bake: true,
+    probe: 'PC-N2P-A01',
   },
   {
     id: 'g3', name: '중복 확인', color: 2,
@@ -252,9 +246,8 @@ const initialGroups = (): Group[] => [
       ...[11, 12, 13].map((s) => wid('N2P-2612-02', s)),
     ],
     step: 'M4_BEOL_DC', pgm: 'PGM_N2P_BEOL_V07', mapPreset: 'edge-1',
-    temp: '25', bake: false, voltage: 'VDD 0.85V', repeat: '2회',
-    probe: 'PC-N2P-A01', priority: '긴급 Hot (8h 이내)',
-    measureItems: 'Cres 접촉저항 / VBD · BV',
+    temp: '25', bake: false,
+    probe: 'PC-N2P-A01',
   },
 ];
 
@@ -264,9 +257,8 @@ const blankGroup = (index: number, waferIds: string[]): Group => ({
   color: index % GROUP_COLORS.length,
   waferIds,
   step: '', pgm: '', mapPreset: '',
-  temp: '25', bake: false, voltage: 'VDD 0.75V', repeat: '1회',
-  probe: 'PC-N2P-A01', priority: '일반 (24h 이내)',
-  measureItems: 'VT · IDD / Ioff · Ig 누설',
+  temp: '25', bake: false,
+  probe: 'PC-N2P-A01',
 });
 
 export function DcMeasurementRequestV2Page() {
@@ -302,7 +294,6 @@ export function DcMeasurementRequestV2Page() {
   const [activeGroupId, setActiveGroupId] = useState<string>('g2');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moveTarget, setMoveTarget] = useState<string>('');
-  const [copyTarget, setCopyTarget] = useState<string>('');
   const [message, setMessage] = useState<string>('');
   const [submitOpen, setSubmitOpen] = useState(false);
   const lastClicked = useRef<string | null>(null);
@@ -530,13 +521,6 @@ export function DcMeasurementRequestV2Page() {
     setSelected(new Set());
   };
 
-  const copyConditions = () => {
-    if (!activeGroup || !copyTarget) return;
-    const { step, pgm, mapPreset, temp, bake, voltage, repeat, probe, priority, measureItems } = activeGroup;
-    updateGroup(copyTarget, { step, pgm, mapPreset, temp, bake, voltage, repeat, probe, priority, measureItems });
-    const target = groups.find((g) => g.id === copyTarget);
-    setMessage(`'${activeGroup.name}' 조건을 '${target?.name}' 그룹에 복사했습니다.`);
-  };
 
   const lotBreakdown = (g: Group) => {
     const counts = new Map<string, number>();
@@ -958,30 +942,16 @@ export function DcMeasurementRequestV2Page() {
                       key={preset.id} type="button"
                       className={`dc2-map-preset ${on ? 'is-on' : ''}`}
                       onClick={() => updateGroup(activeGroup.id, { mapPreset: preset.id })}
-                      title={preset.desc}
                     >
-                      <span className="dc2-map-preset-name">
-                        {on && <Check size={12} />}
-                        {preset.label}
-                      </span>
-                      <span className="dc2-map-preset-count">{preset.coords.length}pt</span>
+                      {on && <Check size={12} />}
+                      <span className="dc2-map-preset-name">{preset.label} · {preset.coords.length}pt</span>
                     </button>
                   );
                 })}
               </div>
               <div className="dc2-map-view">
                 <WaferMapSvg preset={activePreset} color={activeGroup.color} />
-                <Text type="supporting" color="secondary">
-                  {activePreset ? activePreset.desc : '프리셋을 선택해 주세요'}
-                </Text>
               </div>
-            </div>
-            <div className="dc2-coord-list">
-              {activePreset
-                ? activePreset.coords.map(([x, y], i) => (
-                    <span key={i} className="dc2-coord-chip">{i + 1}({x},{y})</span>
-                  ))
-                : <span className="dc2-coord-empty">프리셋을 선택하면 좌표가 wafer map에 찍힙니다.</span>}
             </div>
           </div>
 
@@ -1003,30 +973,6 @@ export function DcMeasurementRequestV2Page() {
                   options={PGM_OPTIONS.map((v) => ({ value: v, label: v }))}
                 />
               </div>
-              <div className="dc2-pgm-wide">
-                <Selector
-                  label="측정 항목" size="md" width="100%"
-                  value={activeGroup.measureItems}
-                  onChange={(measureItems) => updateGroup(activeGroup.id, { measureItems })}
-                  options={[
-                    'VT · IDD / Ioff · Ig 누설',
-                    'Cres 접촉저항 / VBD · BV',
-                    'IDDQ · Standby / Full DC',
-                  ].map((v) => ({ value: v, label: v }))}
-                />
-              </div>
-              <Selector
-                label="바이어스" size="md" width="100%"
-                value={activeGroup.voltage}
-                onChange={(voltage) => updateGroup(activeGroup.id, { voltage })}
-                options={['VDD 0.65V', 'VDD 0.75V', 'VDD 0.85V', 'VDD ±10% 스윕'].map((v) => ({ value: v, label: v }))}
-              />
-              <Selector
-                label="Retest" size="md" width="100%"
-                value={activeGroup.repeat}
-                onChange={(repeat) => updateGroup(activeGroup.id, { repeat })}
-                options={['1회', '2회', '3회'].map((v) => ({ value: v, label: v }))}
-              />
             </div>
           </div>
 
@@ -1037,27 +983,6 @@ export function DcMeasurementRequestV2Page() {
                 <span>{groupIssues(activeGroup).join(' · ')}</span>
               </div>
             )}
-            <div className="dc2-copy">
-              <Selector
-                label="이 조건을 복사할 그룹" isLabelHidden size="md" width={200}
-                value={copyTarget}
-                onChange={setCopyTarget}
-                placeholder="조건 복사할 그룹"
-                options={groups.filter((g) => g.id !== activeGroup.id).map((g) => ({ value: g.id, label: g.name }))}
-              />
-              <Button
-                size="md" variant="secondary" icon={<Copy size={14} />}
-                label="조건 복사"
-                isDisabled={!copyTarget || !activeGroup.step}
-                onClick={copyConditions}
-              />
-              <Selector
-                label="우선순위" isLabelHidden size="md" width={180}
-                value={activeGroup.priority}
-                onChange={(priority) => updateGroup(activeGroup.id, { priority })}
-                options={['일반 (24h 이내)', '긴급 Hot (8h 이내)', 'Super Hot (즉시 투입)'].map((v) => ({ value: v, label: v }))}
-              />
-            </div>
             <div className="dc2-group-wafers">
               <Text type="supporting" weight="semibold">이 그룹 웨이퍼</Text>
               <Text type="supporting" color="secondary">
@@ -1222,7 +1147,7 @@ export function DcMeasurementRequestV2Page() {
                     <strong>G{i + 1} {g.name}</strong>
                     <span>{g.waferIds.length}매</span>
                     <span className="dc2-submit-cond">
-                      {g.step} · {tempLabel(g)} · {g.probe} · map {g.mapPreset} ({mapPresetOf(g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm} · {g.voltage} · {g.repeat}
+                      {g.step} · {tempLabel(g)} · {g.probe} · map {g.mapPreset} ({mapPresetOf(g.mapPreset)?.coords.length ?? 0}pt) · {g.pgm}
                     </span>
                   </div>
                 ))}
